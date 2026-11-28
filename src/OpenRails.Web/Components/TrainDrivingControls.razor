@@ -137,9 +137,9 @@
             <table>
                 <thead><tr><th>Vehicle</th><th>Speed</th><th>Route position</th><th>Track grade</th><th>Brake-pipe pressure</th><th>Brake-cylinder pressure</th></tr></thead>
                 <tbody>
-                    @for (var i = 0; i < Controller.State.Cars.Count && i < DrivingCars.Count; i++)
+                    @for (var i = 0; i < DisplayState.Cars.Count && i < DrivingCars.Count; i++)
                     {
-                        var car = Controller.State.Cars[i];
+                        var car = DisplayState.Cars[i];
                         <tr>
                             <td>@DrivingCars[i].Name</td>
                             <td>@((car.SpeedMetersPerSecond * 3.6).ToString("N1")) km/h</td>
@@ -231,9 +231,12 @@
     private static string PressureFrontRear(IReadOnlyList<double> pressures) =>
         pressures.Count == 0 ? "—" : $"{pressures[0]:N0} / {pressures[^1]:N0} kPa";
 
-    private double speedKmh => Controller.State.Cars.Count == 0
+    // Keep cab/driver telemetry on the same render-only interpolation as the 3D consist.
+    // Physics, snapshots and discrete route-state evaluation continue to use Controller.State.
+    private TrainConsistMotionState DisplayState => Controller.InterpolatedState;
+    private double speedKmh => DisplayState.Cars.Count == 0
         ? 0
-        : Controller.State.Cars[0].SpeedMetersPerSecond * 3.6;
+        : DisplayState.Cars[0].SpeedMetersPerSecond * 3.6;
 
     private void ChangeThrottle(ChangeEventArgs args)
     {
