@@ -324,7 +324,7 @@ export function initialize(canvas) {
     gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
     if (!gl) return;
     createBaseProgram();
-    terrainProgram = shapeProgram = null;
+    terrainProgram = waterProgram = shapeProgram = null;
     terrainTextures = [];
     shapeTextures = [];
     uploadedTerrainPixels = uploadedShapePixels = null;
