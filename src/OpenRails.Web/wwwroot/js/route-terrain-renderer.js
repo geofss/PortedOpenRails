@@ -361,7 +361,41 @@ export function setRenderScale(scale){ renderScale=Math.max(0.5,Math.min(1,Numbe
 export function drawTerrain(vertices, indices, trackLines = []) {
   storedVertices=vertices; storedIndices=indices; storedTrackLines=trackLines; redraw();
 }
-function resizeCanvas(){ const dpr=(window.devicePixelRatio||1)*renderScale; const w=Math.max(1,Math.floor(canvasRef.clientWidth*dpr)),h=Math.max(1,Math.floor(canvasRef.clientHeight*dpr)); if(canvasRef.width!==w||canvasRef.height!==h){canvasRef.width=w;canvasRef.height=h;}}
+export function getCanvasBackingSize(cssWidth,cssHeight,devicePixelRatio=1,scale=1,
+  maximumDimension=16384,maximumPixels=16*1024*1024){
+  if(!Number.isFinite(cssWidth)||!Number.isFinite(cssHeight)||cssWidth<=0||cssHeight<=0||
+      !Number.isFinite(devicePixelRatio)||devicePixelRatio<=0||
+      !Number.isFinite(scale)||scale<=0||
+      !Number.isSafeInteger(maximumDimension)||maximumDimension<1||
+      !Number.isSafeInteger(maximumPixels)||maximumPixels<1)
+    return {width:1,height:1};
+  const ratio=devicePixelRatio*scale;
+  let width=Math.max(1,Math.min(maximumDimension,Math.floor(cssWidth*ratio)));
+  let height=Math.max(1,Math.min(maximumDimension,Math.floor(cssHeight*ratio)));
+  const pixels=width*height;
+  if(pixels>maximumPixels){
+    const reduction=Math.sqrt(maximumPixels/pixels);
+    width=Math.max(1,Math.floor(width*reduction));
+    height=Math.max(1,Math.floor(height*reduction));
+  }
+  return {width,height};
+}
+function resizeCanvas(){
+  if(!canvasRef) return;
+  let maximumDimension=16384;
+  if(gl){
+    const renderbufferLimit=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||maximumDimension;
+    const viewportLimits=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    maximumDimension=Math.max(1,Math.min(renderbufferLimit,
+      viewportLimits?.[0]||maximumDimension,viewportLimits?.[1]||maximumDimension));
+  }
+  const size=getCanvasBackingSize(canvasRef.clientWidth,canvasRef.clientHeight,
+    window.devicePixelRatio||1,renderScale,maximumDimension);
+  if(canvasRef.width!==size.width||canvasRef.height!==size.height){
+    canvasRef.width=size.width;
+    canvasRef.height=size.height;
+  }
+}
 function redraw(){
   if(storedTerrainPatches){drawTerrainTextured(storedTerrainPatches,storedTerrainPixels,storedTerrainLines,storedTrackMesh,storedShapeBatches,storedShapePixels,storedRollingStockBatches);return;}
   resizeCanvas();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
+import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry, getCanvasBackingSize } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
 
 const rgba = (width, height) => ({
   width,
@@ -41,6 +41,15 @@ assert.equal(isValidIndexedGeometry([0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1
 assert.equal(isValidLineGeometry(new Float32Array([0, 0, 0, 1, 1, 1])), true);
 assert.equal(isValidLineGeometry(new Float32Array([0, 0, Infinity])), false);
 assert.equal(isValidLineGeometry(new Float32Array([0, 0])), false);
+
+// High-DPI displays are constrained by the device's renderbuffer/viewport
+// dimensions and a fixed backing-store pixel budget.
+assert.deepEqual(getCanvasBackingSize(1920, 1080, 1, 1), { width: 1920, height: 1080 });
+assert.deepEqual(getCanvasBackingSize(100, 50, 2, 0.5), { width: 100, height: 50 });
+const boundedCanvas = getCanvasBackingSize(7680, 4320, 2, 1, 8192, 8_000_000);
+assert.ok(boundedCanvas.width <= 8192 && boundedCanvas.height <= 8192);
+assert.ok(boundedCanvas.width * boundedCanvas.height <= 8_000_000);
+assert.deepEqual(getCanvasBackingSize(0, 100), { width: 1, height: 1 });
 
 const rendererSource = await readFile(new URL("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js", import.meta.url), "utf8");
 assert.match(rendererSource, /gl = program = terrainProgram = shapeProgram = canvasRef = null;/,
