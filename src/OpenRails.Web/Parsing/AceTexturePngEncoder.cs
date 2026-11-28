@@ -55,10 +55,25 @@ public static class AceTexturePngEncoder
         ArgumentNullException.ThrowIfNull(texture);
         if (!texture.IsRawData && texture.PixelFormat == AceTexturePixelFormat.Rgba8)
             return texture;
-        var rgba = DecodeRgbaBaseLevel(texture);
+        var levels = new List<byte[]>(texture.MipLevels.Count);
+        long totalBytes = 0;
+        var width = texture.Width;
+        var height = texture.Height;
+        foreach (var source in texture.MipLevels)
+        {
+            var level = AceTextureData.CreateOwned(width, height, texture.PixelFormat,
+                false, true, texture.AlphaBits, new[] { source }, texture.Channels);
+            var rgba = DecodeRgbaBaseLevel(level);
+            totalBytes = checked(totalBytes + rgba.LongLength);
+            if (totalBytes > 128L * 1024 * 1024)
+                throw new InvalidDataException("ACE texture RGBA mip chain exceeds the supported browser decode limit.");
+            levels.Add(rgba);
+            width = Math.Max(1, width >> 1);
+            height = Math.Max(1, height >> 1);
+        }
         return AceTextureData.CreateOwned(texture.Width, texture.Height,
-            AceTexturePixelFormat.Rgba8, false, false, texture.AlphaBits,
-            new[] { rgba }, texture.Channels);
+            AceTexturePixelFormat.Rgba8, levels.Count > 1, false, texture.AlphaBits,
+            levels, texture.Channels);
     }
 
     public static byte[] DecodeRgbaBaseLevel(AceTextureData texture)
@@ -87,7 +102,9 @@ public static class AceTexturePngEncoder
                 DecodePacked16(texture, source, rgba);
                 return rgba;
             case AceTexturePixelFormat.Dxt1:
+            case AceTexturePixelFormat.Dxt2:
             case AceTexturePixelFormat.Dxt3:
+            case AceTexturePixelFormat.Dxt4:
             case AceTexturePixelFormat.Dxt5:
                 DecodeDxt(texture, source, rgba);
                 return rgba;
@@ -113,8 +130,8 @@ public static class AceTexturePngEncoder
             var colourOffset = isDxt1 ? offset : offset + 8;
             var alphaValues = texture.PixelFormat switch
             {
-                AceTexturePixelFormat.Dxt3 => DecodeDxt3Alpha(source.AsSpan(alphaOffset, 8)),
-                AceTexturePixelFormat.Dxt5 => DecodeDxt5Alpha(source.AsSpan(alphaOffset, 8)),
+                AceTexturePixelFormat.Dxt2 or AceTexturePixelFormat.Dxt3 => DecodeDxt3Alpha(source.AsSpan(alphaOffset, 8)),
+                AceTexturePixelFormat.Dxt4 or AceTexturePixelFormat.Dxt5 => DecodeDxt5Alpha(source.AsSpan(alphaOffset, 8)),
                 _ => null
             };
             var colours = DecodeDxtColours(source.AsSpan(colourOffset, 8), forceFourColours: !isDxt1);
@@ -132,6 +149,20 @@ public static class AceTexturePngEncoder
                 destination[target + 1] = colour.G;
                 destination[target + 2] = colour.B;
                 destination[target + 3] = alphaValues is null ? colour.A : alphaValues[pixel];
+                if (texture.PixelFormat is AceTexturePixelFormat.Dxt2 or AceTexturePixelFormat.Dxt4)
+                {
+                    var alpha = destination[target + 3];
+                    if (alpha == 0)
+                    {
+                        destination[target] = destination[target + 1] = destination[target + 2] = 0;
+                    }
+                    else if (alpha < 255)
+                    {
+                        destination[target] = (byte)Math.Min(255, (destination[target] * 255 + alpha / 2) / alpha);
+                        destination[target + 1] = (byte)Math.Min(255, (destination[target + 1] * 255 + alpha / 2) / alpha);
+                        destination[target + 2] = (byte)Math.Min(255, (destination[target + 2] * 255 + alpha / 2) / alpha);
+                    }
+                }
             }
         }
     }
