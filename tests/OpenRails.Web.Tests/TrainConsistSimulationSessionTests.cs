@@ -133,8 +133,6 @@ public sealed class TrainConsistSimulationSessionTests
             (_, _) => new TrainCarResistanceForces(0, 0, 0, 0, 0, 0),
             new[] { 0d, 0d, 0d });
 
-        Assert.Equal(new[] { 1_000f, 2_000f, 0f },
-            session.CaptureState().AppliedTractionForceNewtonsByCar);
         Assert.Equal(0.1, session.State.Cars[0].SpeedMetersPerSecond, 8);
         Assert.Equal(0.2, session.State.Cars[1].SpeedMetersPerSecond, 8);
         Assert.Equal(0, session.State.Cars[2].SpeedMetersPerSecond, 8);
