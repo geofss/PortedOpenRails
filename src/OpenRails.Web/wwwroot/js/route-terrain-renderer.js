@@ -310,27 +310,52 @@ export function cleanup() {
   renderScale = 1;
 }
 function createBaseProgram(){
-  const vertex = compile(gl.VERTEX_SHADER, `#version 300 es
+  program = createLinkedProgram(`#version 300 es
     in vec3 position;
     in vec3 color;
     out vec3 vColor;
-    void main(){ gl_Position=vec4(position,1.0); vColor=color; }`);
-  const fragment = compile(gl.FRAGMENT_SHADER, `#version 300 es
+    void main(){ gl_Position=vec4(position,1.0); vColor=color; }`,
+  `#version 300 es
     precision highp float;
     in vec3 vColor;
     out vec4 outColor;
     void main(){ outColor=vec4(vColor,1.0); }`);
-  program=gl.createProgram();
-  gl.attachShader(program,vertex);
-  gl.attachShader(program,fragment);
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
   gl.enable(gl.DEPTH_TEST);
 }
 function pointerDistance(a,b){const dx=a.x-b.x,dy=a.y-b.y;return Math.hypot(dx,dy);}
-function compile(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
+function compile(type,source){
+  const shader=gl.createShader(type);
+  if(!shader) throw new Error("WebGL could not allocate a shader.");
+  gl.shaderSource(shader,source);
+  gl.compileShader(shader);
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){
+    const message=gl.getShaderInfoLog(shader)||"Unknown shader compilation error.";
+    gl.deleteShader(shader);
+    throw new Error(message);
+  }
+  return shader;
+}
+function createLinkedProgram(vertexSource,fragmentSource){
+  let vertexShader=null,fragmentShader=null,linkedProgram=null;
+  try{
+    vertexShader=compile(gl.VERTEX_SHADER,vertexSource);
+    fragmentShader=compile(gl.FRAGMENT_SHADER,fragmentSource);
+    linkedProgram=gl.createProgram();
+    if(!linkedProgram) throw new Error("WebGL could not allocate a shader program.");
+    gl.attachShader(linkedProgram,vertexShader);
+    gl.attachShader(linkedProgram,fragmentShader);
+    gl.linkProgram(linkedProgram);
+    if(!gl.getProgramParameter(linkedProgram,gl.LINK_STATUS))
+      throw new Error(gl.getProgramInfoLog(linkedProgram)||"Unknown shader link error.");
+    return linkedProgram;
+  }catch(error){
+    if(linkedProgram) gl.deleteProgram(linkedProgram);
+    throw error;
+  }finally{
+    if(vertexShader) gl.deleteShader(vertexShader);
+    if(fragmentShader) gl.deleteShader(fragmentShader);
+  }
+}
 
 export function setRenderScale(scale){ renderScale=Math.max(0.5,Math.min(1,Number(scale)||1)); if(canvasRef) redraw(); }
 export function drawTerrain(vertices, indices, trackLines = []) {
@@ -412,10 +437,9 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     isValidIndexedGeometry(batch?.vertices, batch?.indices, 5));
   if (!gl) return;
   if (!terrainProgram) {
-    const vertex = compile(gl.VERTEX_SHADER, `#version 300 es
+    terrainProgram=createLinkedProgram(`#version 300 es
       in vec3 position; in vec2 uv; out vec2 vUv;
-      void main(){ gl_Position=vec4(position,1.0); vUv=uv; }`);
-    const fragment = compile(gl.FRAGMENT_SHADER, `#version 300 es
+      void main(){ gl_Position=vec4(position,1.0); vUv=uv; }`,`#version 300 es
       precision highp float; in vec2 vUv; uniform sampler2D terrainTexture; uniform sampler2D overlayTexture;
       uniform bool hasTexture; uniform bool hasOverlay; uniform float overlayScale; out vec4 outColor;
       void main(){
@@ -423,10 +447,6 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
         if(hasOverlay) color.rgb *= texture(overlayTexture,vUv*overlayScale).rgb*2.0;
         outColor=color;
       }`);
-    terrainProgram=gl.createProgram();
-    gl.attachShader(terrainProgram,vertex); gl.attachShader(terrainProgram,fragment); gl.linkProgram(terrainProgram);
-    if(!gl.getProgramParameter(terrainProgram,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(terrainProgram));
-    gl.deleteShader(vertex); gl.deleteShader(fragment);
   }
   if (uploadedTerrainPixels !== textures) {
     for (const oldTexture of terrainTextures) gl.deleteTexture(oldTexture);
@@ -535,14 +555,13 @@ export function updateRollingStockBatches(batches = []) {
 function drawTrackShapeBatches(batches,pixels,project){
   if(!batches.length) return;
   if(!shapeProgram){
-    const vertex=compile(gl.VERTEX_SHADER,`#version 300 es
+    shapeProgram=createLinkedProgram(`#version 300 es
       in vec3 position; in vec2 uv0; in vec2 uv1; in vec2 uv2; in vec2 uv3;
       out vec2 vUv0; out vec2 vUv1; out vec2 vUv2; out vec2 vUv3;
       void main(){
         gl_Position=vec4(position,1.0);
         vUv0=uv0; vUv1=uv1; vUv2=uv2; vUv3=uv3;
-      }`);
-    const fragment=compile(gl.FRAGMENT_SHADER,`#version 300 es
+      }`,`#version 300 es
       precision highp float;
       in vec2 vUv0; in vec2 vUv1; in vec2 vUv2; in vec2 vUv3;
       uniform sampler2D shapeTexture0; uniform sampler2D shapeTexture1;
@@ -567,9 +586,6 @@ function drawTrackShapeBatches(batches,pixels,project){
         if(alphaTest && color.a<0.5) discard;
         outColor=color;
       }`);
-    shapeProgram=gl.createProgram();gl.attachShader(shapeProgram,vertex);gl.attachShader(shapeProgram,fragment);gl.linkProgram(shapeProgram);
-    if(!gl.getProgramParameter(shapeProgram,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(shapeProgram));
-    gl.deleteShader(vertex);gl.deleteShader(fragment);
   }
   if(uploadedShapePixels!==pixels){
     for(const oldTexture of shapeTextures) gl.deleteTexture(oldTexture);
