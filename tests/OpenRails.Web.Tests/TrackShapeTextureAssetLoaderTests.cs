@@ -14,7 +14,7 @@ public sealed class TrackShapeTextureAssetLoaderTests
         var discovery = new TrackShapeTextureAssetDiscovery(
             new[]
             {
-                new TrackShapeTextureAssetReference(7, "texture.dds", null, "ROUTES/Test/TEXTURES/texture.dds"),
+                new TrackShapeTextureAssetReference(7, "texture.bmp", null, "ROUTES/Test/TEXTURES/texture.bmp"),
                 new TrackShapeTextureAssetReference(7, "broken.ace", null, "ROUTES/Test/TEXTURES/broken.ace")
             },
             new[]
@@ -22,15 +22,15 @@ public sealed class TrackShapeTextureAssetLoaderTests
                 new TrackShapeTextureAssetIssue(7, "missing.ace", "Texture was not found.")
             });
         using var store = CreateStore(
-            ("ROUTES/Test/TEXTURES/texture.dds", "dds placeholder"),
+            ("ROUTES/Test/TEXTURES/texture.bmp", "unsupported image placeholder"),
             ("ROUTES/Test/TEXTURES/broken.ace", "not an ACE file"));
 
         var result = new TrackShapeTextureAssetLoader().Load(store, discovery);
 
         Assert.Empty(result.Loaded);
         Assert.Equal(2, result.Failed.Count);
-        Assert.Contains(result.Failed, issue => issue.Path.EndsWith("texture.dds", StringComparison.OrdinalIgnoreCase)
-            && issue.Reason.Contains("not yet supported"));
+        Assert.Contains(result.Failed, issue => issue.Path.EndsWith("texture.bmp", StringComparison.OrdinalIgnoreCase)
+            && issue.Reason.Contains("Only ACE and DXT-compressed DDS"));
         Assert.Contains(result.Failed, issue => issue.Path.EndsWith("broken.ace", StringComparison.OrdinalIgnoreCase)
             && issue.Reason.Contains("SIMISA signature"));
         Assert.Single(result.Missing);
