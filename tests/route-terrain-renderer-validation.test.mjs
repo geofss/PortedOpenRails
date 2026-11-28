@@ -16,5 +16,12 @@ assert.equal(isValidRgbaTextureSource({ width: 2, height: 2, pixels: new Uint8Ar
 assert.equal(isValidRgbaTextureSource({ width: 2, height: 2, pixels: null }), false);
 assert.equal(isValidRgbaTextureSource({ width: Number.MAX_SAFE_INTEGER, height: 4, pixels: [] }), false);
 assert.equal(isValidRgbaTextureSource(rgba(1, 1), 0), false);
+assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new Uint8ClampedArray(4) }), true);
+assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new Int8Array(4) }), true);
+assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new DataView(new ArrayBuffer(4)) }), false);
+assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new Float32Array(1) }), false);
+assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new ArrayBuffer(4) }), true);
+const backing = new Uint8Array([99, 1, 2, 3, 4, 99]);
+assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: backing.subarray(1, 5) }), true);
 
 console.log("Route renderer texture validation tests passed.");

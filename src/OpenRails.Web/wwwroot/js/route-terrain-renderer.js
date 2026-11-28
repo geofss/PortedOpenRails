@@ -10,20 +10,34 @@ const qualityStorageKey = "ported-openrails-preview-quality";
 
 const supportedQualityPresets = new Set(["low", "medium", "high"]);
 
+// Convert byte-oriented pixel storage without changing typed-array element values.
+// In particular, new Uint8Array(Float32Array) performs numeric conversion rather than
+// viewing the original bytes, which silently corrupts decoded texture data.
+function getRgbaPixelBytes(pixels) {
+  if (pixels instanceof ArrayBuffer) return new Uint8Array(pixels);
+  if (!ArrayBuffer.isView(pixels) || pixels instanceof DataView ||
+      pixels.BYTES_PER_ELEMENT !== 1) return null;
+  try {
+    return new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+  } catch {
+    // A detached or otherwise invalid backing buffer is not uploadable.
+    return null;
+  }
+}
+
 // Reject malformed or device-incompatible decoded images before they reach WebGL.
 // Returning null from the uploader preserves texture indices while allowing the
 // renderer to fall back to the source material's untextured appearance.
 export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
   const width = source?.width;
   const height = source?.height;
-  const pixels = source?.pixels;
-  const pixelLength = pixels?.byteLength ?? pixels?.length;
+  const pixels = getRgbaPixelBytes(source?.pixels);
   return Number.isSafeInteger(width) && width > 0 &&
     Number.isSafeInteger(height) && height > 0 &&
     Number.isSafeInteger(maximumTextureSize) && maximumTextureSize > 0 &&
     width <= maximumTextureSize && height <= maximumTextureSize &&
     Number.isSafeInteger(width * height * 4) &&
-    pixelLength === width * height * 4;
+    pixels?.byteLength === width * height * 4;
 }
 
 function uploadRgbaTexture(source) {
@@ -32,9 +46,11 @@ function uploadRgbaTexture(source) {
   const texture = gl.createTexture();
   if (!texture) return null;
   try {
-    const pixels = source.pixels instanceof Uint8Array
-      ? source.pixels
-      : new Uint8Array(source.pixels);
+    const pixels = getRgbaPixelBytes(source.pixels);
+    if (!pixels) {
+      gl.deleteTexture(texture);
+      return null;
+    }
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, source.height, 0,
