@@ -264,7 +264,7 @@ export function cleanup() {
     if (terrainProgram) gl.deleteProgram(terrainProgram);
     if (shapeProgram) gl.deleteProgram(shapeProgram);
   }
-  gl = program = terrainProgram = canvasRef = null;
+  gl = program = terrainProgram = shapeProgram = canvasRef = null;
   terrainTextures = []; shapeTextures = [];
   uploadedTerrainPixels = storedTerrainPatches = storedTerrainPixels = storedTerrainLines = storedTrackMesh = storedShapeBatches = storedShapePixels = uploadedShapePixels = null;
   storedRollingStockBatches = [];

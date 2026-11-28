@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { isValidRgbaTextureSource } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
 
 const rgba = (width, height) => ({
@@ -24,4 +25,8 @@ assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new ArrayBu
 const backing = new Uint8Array([99, 1, 2, 3, 4, 99]);
 assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: backing.subarray(1, 5) }), true);
 
-console.log("Route renderer texture validation tests passed.");
+const rendererSource = await readFile(new URL("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js", import.meta.url), "utf8");
+assert.match(rendererSource, /gl = program = terrainProgram = shapeProgram = canvasRef = null;/,
+  "cleanup must clear every cached WebGL program before the renderer is initialized again");
+
+console.log("Route renderer texture and lifecycle validation tests passed.");
