@@ -59,6 +59,13 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 - A visible control is not considered ported merely because it has the same label. It must preserve source behavior and state transitions.
 - Do not redesign the Open Rails UI. Preserve upstream terminology, grouping, order and defaults; adapt only filesystem, windowing, device and browser-runtime boundaries.
 
+## Integrated Options and cab update — 2026-11-28
+
+- Audio volume in MainForm Options is now connected to the active browser driving audio module and is shared with the driving panel; it still controls prototype synthesis, not native Open Rails sound-script/WAV playback.
+- Video Options now exposes a persisted Low / Medium / High browser graphics-quality setting. It changes WebGL render scale and terrain/scenery streaming budgets. Native viewing distance, FOV, object density, LOD bias, anti-aliasing, shadows, signal glow, overhead wires, distant mountains and VSync are still not implemented.
+- CVF gauge controls with supported browser bindings display animated meter values using their source minimum/maximum ranges. The original cab image remains the source artwork; complete native cab-control sprite/needle animation and multi-controller ControlID behavior remain open.
+- The browser simulation uses a 1/60-second fixed-step scheduler, with a 16 ms host tick and display-only interpolation. This is not equivalent to the full native locomotive equipment/control simulation.
+
 ## Acceptance gates
 
 1. Complete the remaining behavioral parity work above against the pinned upstream handlers.

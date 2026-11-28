@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = path => readFile(new URL(path, import.meta.url), "utf8");
+const [app, driving, routeViewer, cab, renderer] = await Promise.all([
+  read("../src/OpenRails.Web/App.razor"),
+  read("../src/OpenRails.Web/Components/TrainDrivingControls.razor"),
+  read("../src/OpenRails.Web/Components/RouteTerrainViewer.razor"),
+  read("../src/OpenRails.Web/Components/CabViewPanel.razor"),
+  read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js")
+]);
+
+assert.match(app, /AudioVolumeChanged="SetBrowserAudioVolumeAsync"/,
+  "MainForm Audio Options must update the active driving audio module");
+assert.match(app, /GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"/,
+  "MainForm Video Options must update the route renderer");
+assert.match(app, /GraphicsQuality = "high"/,
+  "browser graphics quality must be persisted as a preference");
+assert.match(driving, /OnParametersSetAsync\(\)[\s\S]*?setVolume/,
+  "driving audio must react when MainForm Audio Options changes");
+assert.match(cab, /<meter min="@control\.Minimum" max="@control\.Maximum" value="@GetGaugeValue/,
+  "cab gauges must use their source CVF scale and live simulation value");
+assert.match(cab, /Controller\.InterpolatedState/,
+  "cab speed instruments must use render-only interpolated state");
+assert.match(routeViewer, /UpdateAnimatedSceneAsync/,
+  "animated route geometry must be updated by the integrated route viewer");
+assert.match(renderer, /export function updateAnimatedSceneGeometry/,
+  "the renderer must update animated shapes without rebuilding terrain buffers");
+
+console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
