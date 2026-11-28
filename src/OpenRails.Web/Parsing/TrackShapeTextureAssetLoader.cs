@@ -50,7 +50,7 @@ public sealed class TrackShapeTextureAssetLoader
                 if (texture.IsRawData && texture.PixelFormat != AceTexturePixelFormat.Rgba8)
                 {
                     var rgba = AceTexturePngEncoder.DecodeRgbaBaseLevel(texture);
-                    texture = new AceTextureData(texture.Width, texture.Height,
+                    texture = AceTextureData.CreateOwned(texture.Width, texture.Height,
                         AceTexturePixelFormat.Rgba8, false, false, texture.AlphaBits,
                         new[] { rgba }, texture.Channels);
                 }
