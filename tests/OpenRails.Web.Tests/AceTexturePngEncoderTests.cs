@@ -75,6 +75,27 @@ public sealed class AceTexturePngEncoderTests
     }
 
     [Fact]
+    public void PreservesAndDecodesEveryCompressedMipLevel()
+    {
+        var texture = new AceTextureData(4, 4, AceTexturePixelFormat.Dxt1,
+            true, true, 0,
+            new[]
+            {
+                new byte[] { 0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0 },
+                new byte[] { 0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0 },
+                new byte[] { 0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0 }
+            }, Array.Empty<AceTextureChannel>());
+
+        var normalized = AceTexturePngEncoder.ToWebGlRgba8(texture);
+
+        Assert.True(normalized.HasMipMaps);
+        Assert.Equal(3, normalized.MipLevels.Count);
+        Assert.Equal(4 * 4 * 4, normalized.MipLevels[0].Length);
+        Assert.Equal(2 * 2 * 4, normalized.MipLevels[1].Length);
+        Assert.Equal(1 * 1 * 4, normalized.MipLevels[2].Length);
+    }
+
+    [Fact]
     public void ExposesRgbaPixelsForBrowserUploadFromPackedAceFormats()
     {
         var packed = new AceTextureData(1, 1, AceTexturePixelFormat.Bgr565,
