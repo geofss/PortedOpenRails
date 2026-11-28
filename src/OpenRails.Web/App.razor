@@ -243,7 +243,14 @@
                             case "Video":
                                 <h3>Video</h3>
                                 <p>Upstream controls: viewing distance, vertical FOV, object density, LOD bias, anti-aliasing, shadows, signal glow, overhead wires, distant mountains and VSync.</p>
-                                <p class="hint">The browser renderer currently exposes its own camera and quality controls in the route viewer. Native Open Rails video settings are not yet mapped to the WebGL renderer.</p>
+                                <label>Browser graphics quality
+                                    <select @bind="browserGraphicsQuality" @bind:after="SaveBrowserPreferencesAsync">
+                                        <option value="low">Low · reduced geometry and render scale</option>
+                                        <option value="medium">Medium</option>
+                                        <option value="high">High · maximum browser preview detail</option>
+                                    </select>
+                                </label>
+                                <p class="hint">This setting controls WebGL render scale and terrain/scenery streaming budgets. Native viewing distance, FOV, shadows, anti-aliasing and VSync controls are not yet ported.</p>
                                 break;
                             case "Simulation":
                                 <h3>Simulation</h3>
@@ -750,6 +757,8 @@
                         <p class="error" role="status">Driving controls are withheld until the route has a usable track network, a connected route, a resolved consist, and an initialized simulation session. The route preview remains available for diagnostics.</p>
                     }
                     <RouteTerrainViewer Route="loadedRoute" Store="composite"
+                        GraphicsQuality="@browserGraphicsQuality"
+                        GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
                         Consist="SelectedConsist"
                         CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
                         MotionRoute="traversedRoute"
@@ -894,10 +903,12 @@
     private bool browserAutosaveEnabled;
     private int browserAutosaveMinutes = 30;
     private int browserAudioVolume = 80;
+    private string browserGraphicsQuality = "high";
     private bool optionsSnapshotLogging;
     private bool optionsSnapshotAutosave;
     private int optionsSnapshotAutosaveMinutes;
     private int optionsSnapshotAudioVolume;
+    private string optionsSnapshotGraphicsQuality = "high";
     private string selectedOptionsTab = "General";
     private string? selectedExploreStart;
     private string? selectedExplorePathId;
@@ -1005,10 +1016,16 @@
         await SaveBrowserPreferencesAsync();
     }
 
+    private async Task SetBrowserGraphicsQualityAsync(string value)
+    {
+        browserGraphicsQuality = value is "low" or "medium" ? value : "high";
+        await SaveBrowserPreferencesAsync();
+    }
+
     private async Task SaveBrowserPreferencesAsync()
     {
         var preferences = new BrowserUiPreferences(loggingEnabled, browserAutosaveEnabled,
-            browserAutosaveMinutes, browserAudioVolume, isActivityMode);
+            browserAutosaveMinutes, browserAudioVolume, isActivityMode, browserGraphicsQuality);
         try
         {
             await JS.InvokeVoidAsync("localStorage.setItem", BrowserPreferencesKey,
@@ -1026,6 +1043,7 @@
         optionsSnapshotAutosave = browserAutosaveEnabled;
         optionsSnapshotAutosaveMinutes = browserAutosaveMinutes;
         optionsSnapshotAudioVolume = browserAudioVolume;
+        optionsSnapshotGraphicsQuality = browserGraphicsQuality;
         showOptionsDialog = true;
     }
 
@@ -1041,6 +1059,7 @@
         browserAutosaveEnabled = optionsSnapshotAutosave;
         browserAutosaveMinutes = optionsSnapshotAutosaveMinutes;
         browserAudioVolume = optionsSnapshotAudioVolume;
+        browserGraphicsQuality = optionsSnapshotGraphicsQuality;
         await SaveBrowserPreferencesAsync();
         showOptionsDialog = false;
     }
@@ -1477,6 +1496,7 @@
                     browserAutosaveEnabled = preferences.AutosaveEnabled;
                     browserAutosaveMinutes = preferences.AutosaveMinutes is 15 or 30 or 60 ? preferences.AutosaveMinutes : 30;
                     browserAudioVolume = Math.Clamp(preferences.AudioVolume, 0, 100);
+                    browserGraphicsQuality = preferences.GraphicsQuality is "low" or "medium" ? preferences.GraphicsQuality : "high";
                     isActivityMode = preferences.ActivityMode;
                 }
             }
@@ -2138,7 +2158,7 @@
             DisposePackageStore(layer.Store);
     }
 
-    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode);
+    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high");
     private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
     private sealed record StagedRouteMetadata(string Path, RouteMetadata Metadata);
 }

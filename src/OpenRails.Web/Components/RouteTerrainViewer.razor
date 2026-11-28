@@ -170,6 +170,8 @@
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
     [Parameter] public TrainConsistMotionState? MotionState { get; set; }
     [Parameter] public double SimulationTimeSeconds { get; set; }
+    [Parameter] public string GraphicsQuality { get; set; } = "high";
+    [Parameter] public EventCallback<string> GraphicsQualityChanged { get; set; }
     private string? TerrainSeasonFolder;
     [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
     private TrainConsistMotionState? lastMotionState;
@@ -207,6 +209,18 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        var requestedQuality = GraphicsQuality is "low" or "medium" ? GraphicsQuality : "high";
+        if (!string.Equals(qualityPreset, requestedQuality, StringComparison.Ordinal))
+        {
+            qualityPreset = requestedQuality;
+            if (initialized && module is not null)
+            {
+                hasDrawn = false;
+                await ResetViewportStreamingAsync();
+                await module.InvokeVoidAsync("setRenderScale", qualityPreset switch { "low" => 0.5, "medium" => 0.75, _ => 1.0 });
+                await module.InvokeAsync<bool>("saveQualityPreset", qualityPreset);
+            }
+        }
         if (!ReferenceEquals(lastRoute, Route) || !ReferenceEquals(lastMotionRoute, MotionRoute) || !ReferenceEquals(lastStore, Store) ||
             !ReferenceEquals(lastConsist, Consist))
         {
@@ -397,6 +411,7 @@
         var nextQuality = args.Value?.ToString() is "low" or "medium" ? args.Value!.ToString()! : "high";
         if (qualityPreset == nextQuality) return;
         qualityPreset = nextQuality;
+        await GraphicsQualityChanged.InvokeAsync(qualityPreset);
         hasDrawn = false;
         await ResetViewportStreamingAsync();
         if (module is not null)
@@ -419,7 +434,7 @@
             try
             {
                 module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-terrain-renderer.js");
-                qualityPreset = await module.InvokeAsync<string>("getSavedQualityPreset");
+                qualityPreset = GraphicsQuality is "low" or "medium" ? GraphicsQuality : "high";
                 await module.InvokeVoidAsync("initialize", canvas);
                 cameraPreset = await module.InvokeAsync<string>("getSavedCameraPreset");
                 await module.InvokeVoidAsync("setCameraPreset", cameraPreset);
