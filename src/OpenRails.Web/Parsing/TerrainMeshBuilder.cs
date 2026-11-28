@@ -23,8 +23,26 @@ public sealed class TerrainMeshBuilder
         ArgumentNullException.ThrowIfNull(patchSet);
 
         var side = patchSet.PatchesPerSide;
+        var sampleCount = tile.Terrain.Samples.SampleCount;
         if (side <= 0 || side > 64 || patchSet.Patches.Count != side * side || patchSet.Patches.Count > MaximumPatches)
             throw new InvalidDataException("Terrain patch-set dimensions are invalid.");
+        if (sampleCount <= 0 || tile.Altitude.SampleCount != sampleCount ||
+            (tile.Flags is not null && tile.Flags.SampleCount != sampleCount))
+            throw new InvalidDataException("Terrain sample, altitude, and flag grids do not agree.");
+        if (!float.IsFinite(tile.Terrain.Samples.Floor) ||
+            !float.IsFinite(tile.Terrain.Samples.Scale) ||
+            !float.IsFinite(tile.Terrain.Samples.SampleSize) || tile.Terrain.Samples.SampleSize <= 0 ||
+            !float.IsFinite(tile.Terrain.ErrorThresholdScale) || tile.Terrain.ErrorThresholdScale < 0 ||
+            !float.IsFinite(tile.Terrain.AlwaysSelectMaxDistance) || tile.Terrain.AlwaysSelectMaxDistance < 0)
+            throw new InvalidDataException("Terrain tile contains invalid sampling or LOD metadata.");
+        if (patchSet.Patches.Any(patch =>
+            !float.IsFinite(patch.CenterX) || !float.IsFinite(patch.AverageY) ||
+            !float.IsFinite(patch.CenterZ) || !float.IsFinite(patch.HeightFactor) ||
+            !float.IsFinite(patch.HeightRange) || !float.IsFinite(patch.RadiusMeters) || patch.RadiusMeters <= 0 ||
+            !float.IsFinite(patch.TextureX) || !float.IsFinite(patch.TextureY) ||
+            !float.IsFinite(patch.TextureWidth) || !float.IsFinite(patch.TextureB) ||
+            !float.IsFinite(patch.TextureC) || !float.IsFinite(patch.TextureHeight) || !float.IsFinite(patch.ErrorBias)))
+            throw new InvalidDataException("Terrain patch contains non-finite or invalid geometry metadata.");
 
         elevationResolver ??= (x, z) => tile.Altitude.GetElevationMeters(
             x, z, tile.Terrain.Samples.Floor, tile.Terrain.Samples.Scale);
@@ -183,37 +201,24 @@ public sealed class TerrainMeshBuilder
     {
         var globalX = patchX * CellsPerSide + x;
         var globalZ = patchZ * CellsPerSide + z;
-        var d = tile.Terrain.TileSize * 8f;
-        var center = new Vector3(x, elevation(globalX, globalZ), z);
+        var spacing = tile.Terrain.Samples.SampleSize;
+        var west = elevation(globalX - 1, globalZ);
+        var east = elevation(globalX + 1, globalZ);
+        var south = elevation(globalX, globalZ - 1);
+        var north = elevation(globalX, globalZ + 1);
 
-        var toNorth = Vector3.Normalize(new Vector3(x, elevation(globalX, globalZ - 1), z - d) - center);
-        var toEast = Vector3.Normalize(new Vector3(x + d, elevation(globalX + 1, globalZ), z) - center);
-        var toSouth = Vector3.Normalize(new Vector3(x, elevation(globalX, globalZ + 1), z + d) - center);
-        var toWest = Vector3.Normalize(new Vector3(x - d, elevation(globalX - 1, globalZ), z) - center);
+        // Use physical sample spacing so slope normals remain correct for non-default .t grids.
+        var tangentEast = new Vector3(2 * spacing, east - west, 0);
+        var tangentNorth = new Vector3(0, north - south, 2 * spacing);
+        var cross = Vector3.Cross(tangentNorth, tangentEast);
+        var lengthSquared = cross.LengthSquared();
+        if (!float.IsFinite(lengthSquared) || lengthSquared < 1e-12f)
+            return Vector3.UnitY;
 
-        if ((z & 1) == (x & 1))
-        {
-            var toNorthEast = Vector3.Normalize(new Vector3(x + d, elevation(globalX + 1, globalZ - 1), z - d) - center);
-            var toSouthEast = Vector3.Normalize(new Vector3(x + d, elevation(globalX + 1, globalZ + 1), z + d) - center);
-            var toSouthWest = Vector3.Normalize(new Vector3(x - d, elevation(globalX - 1, globalZ + 1), z + d) - center);
-            var toNorthWest = Vector3.Normalize(new Vector3(x - d, elevation(globalX - 1, globalZ - 1), z - d) - center);
-
-            return Vector3.Normalize(
-                Vector3.Normalize(Vector3.Cross(toNorthEast, toNorth)) +
-                Vector3.Normalize(Vector3.Cross(toEast, toNorthEast)) +
-                Vector3.Normalize(Vector3.Cross(toSouthEast, toEast)) +
-                Vector3.Normalize(Vector3.Cross(toSouth, toSouthEast)) +
-                Vector3.Normalize(Vector3.Cross(toSouthWest, toSouth)) +
-                Vector3.Normalize(Vector3.Cross(toWest, toSouthWest)) +
-                Vector3.Normalize(Vector3.Cross(toNorthWest, toWest)) +
-                Vector3.Normalize(Vector3.Cross(toNorth, toNorthWest)));
-        }
-
-        return Vector3.Normalize(
-            Vector3.Normalize(Vector3.Cross(toEast, toNorth)) +
-            Vector3.Normalize(Vector3.Cross(toSouth, toEast)) +
-            Vector3.Normalize(Vector3.Cross(toWest, toSouth)) +
-            Vector3.Normalize(Vector3.Cross(toNorth, toWest)));
+        var normal = Vector3.Normalize(cross);
+        return float.IsFinite(normal.X) && float.IsFinite(normal.Y) && float.IsFinite(normal.Z)
+            ? normal
+            : Vector3.UnitY;
     }
 }
 
