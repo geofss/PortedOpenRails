@@ -20,7 +20,9 @@ public sealed class DdsTextureReaderTests
     }
 
     [Theory]
+    [InlineData("DXT2", 16)]
     [InlineData("DXT3", 16)]
+    [InlineData("DXT4", 16)]
     [InlineData("DXT5", 16)]
     public void ReadsDxt3AndDxt5Blocks(string format, int payloadLength)
     {
@@ -28,7 +30,7 @@ public sealed class DdsTextureReaderTests
 
         var texture = new DdsTextureReader().Read(stream);
 
-        Assert.Equal(format == "DXT3" ? AceTexturePixelFormat.Dxt3 : AceTexturePixelFormat.Dxt5,
+        Assert.Equal(Enum.Parse<AceTexturePixelFormat>(format),
             texture.PixelFormat);
         Assert.Equal(payloadLength, texture.MipLevels[0].Length);
     }
