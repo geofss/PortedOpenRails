@@ -39,6 +39,10 @@ export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
   const levels = Array.isArray(source.mipLevels) && source.mipLevels.length > 0
     ? source.mipLevels
     : [{ width, height, pixels: source.pixels }];
+  // WebGL mip levels stop at 1x1. Repeated terminal levels are invalid and
+  // can make texImage2D fail after earlier levels have already been uploaded.
+  const maximumMipLevels = 1 + Math.floor(Math.log2(Math.max(width, height)));
+  if (levels.length > maximumMipLevels) return false;
   let levelWidth = width;
   let levelHeight = height;
   for (const level of levels) {
