@@ -469,6 +469,12 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   storedShapePixels=shapePixels || [];
   storedRollingStockBatches=(rollingStockBatches || []).filter(batch =>
     isValidIndexedGeometry(batch?.vertices, batch?.indices, 5));
+  // Use the sanitized references for this draw as well as subsequent redraws.
+  patches=storedTerrainPatches;
+  trackLines=storedTerrainLines;
+  trackMesh=storedTrackMesh;
+  shapeBatches=storedShapeBatches;
+  rollingStockBatches=storedRollingStockBatches;
   if (!gl) return;
   if (!terrainProgram) {
     terrainProgram=createLinkedProgram(`#version 300 es
