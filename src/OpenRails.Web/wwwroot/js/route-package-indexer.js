@@ -247,6 +247,9 @@ export async function inspectArchive(id) {
         await indexWriter.abort().catch(() => {});
         throw error;
     }
+    // Re-indexing an existing archive must not leave a stale in-memory
+    // descriptor map pointing at the previous persisted index/File snapshot.
+    archiveContextCache.delete(id);
     return {
         id,
         fileName: metadata.fileName,
