@@ -25,6 +25,27 @@ assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new ArrayBu
 const backing = new Uint8Array([99, 1, 2, 3, 4, 99]);
 assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: backing.subarray(1, 5) }), true);
 
+const mipTexture = {
+  width: 4,
+  height: 4,
+  pixels: new Uint8Array(4 * 4 * 4),
+  mipLevels: [
+    { width: 4, height: 4, pixels: new Uint8Array(4 * 4 * 4) },
+    { width: 2, height: 2, pixels: new Uint8Array(2 * 2 * 4) },
+    { width: 1, height: 1, pixels: new Uint8Array(4) }
+  ]
+};
+assert.equal(isValidRgbaTextureSource(mipTexture), true);
+assert.equal(isValidRgbaTextureSource({
+  ...mipTexture,
+  mipLevels: [...mipTexture.mipLevels.slice(0, 2), { width: 1, height: 1, pixels: new Uint8Array(3) }]
+}), false);
+assert.equal(isValidRgbaTextureSource({
+  ...mipTexture,
+  mipLevels: [mipTexture.mipLevels[0], { width: 1, height: 1, pixels: new Uint8Array(4) }]
+}), false);
+
+
 // Triangle geometry is validated before upload: malformed route chunks are
 // isolated instead of generating WebGL errors or aborting the complete frame.
 const validVertices = new Float32Array([
