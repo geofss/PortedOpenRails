@@ -718,14 +718,9 @@
                 {
                     var gridX = vertexIndex % 17;
                     var gridZ = vertexIndex / 17;
-                    var u = Math.Clamp((patch.PatchX + gridX / 16f) / loaded.LodMeshes
-                        .FirstOrDefault(level => level.Patches.Contains(patch))?.Patches
-                        .Select(item => item.PatchX).DefaultIfEmpty(0).Max() is int maxPatchX
-                            ? maxPatchX + 1 : 1, 0, 1);
-                    var v = Math.Clamp((patch.PatchZ + gridZ / 16f) / loaded.LodMeshes
-                        .FirstOrDefault(level => level.Patches.Contains(patch))?.Patches
-                        .Select(item => item.PatchZ).DefaultIfEmpty(0).Max() is int maxPatchZ
-                            ? maxPatchZ + 1 : 1, 0, 1);
+                    var patchesPerSide = Math.Max(1, (int)MathF.Round(2048f / patch.PatchSizeMeters));
+                    var u = Math.Clamp((patch.PatchX + gridX / 16f) / patchesPerSide, 0, 1);
+                    var v = Math.Clamp((patch.PatchZ + gridZ / 16f) / patchesPerSide, 0, 1);
                     var south = water.SouthWest + (water.SouthEast - water.SouthWest) * u;
                     var north = water.NorthWest + (water.NorthEast - water.NorthWest) * u;
                     var waterY = loaded.Content.Terrain.Samples.Floor + south + (north - south) * v;
