@@ -9,6 +9,19 @@ namespace OpenRails.Web.Tests;
 public sealed class AceTextureReaderTests
 {
     [Fact]
+    public void PublicTextureConstructorCopiesCallerMipBuffers()
+    {
+        var mip = new byte[] { 1, 2, 3, 4 };
+        var texture = new AceTextureData(1, 1, AceTexturePixelFormat.Rgba8,
+            hasMipMaps: false, isRawData: false, alphaBits: 8,
+            mipLevels: new[] { mip }, channels: Array.Empty<AceTextureChannel>());
+
+        mip[0] = 99;
+
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, Assert.Single(texture.MipLevels));
+    }
+
+    [Fact]
     public void DecodesStructuredAceChannelsIntoRgbaPixels()
     {
         using var store = CreateStore(("ROUTES/Test/TERRTEX/ground.ace", CreateAceFile(
