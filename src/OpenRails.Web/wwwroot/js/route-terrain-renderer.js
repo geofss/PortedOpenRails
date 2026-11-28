@@ -569,11 +569,10 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     terrainTextures = textures.map(uploadRgbaTexture);
     uploadedTerrainPixels = textures;
   }
+  const all = patches;
   const waterPatches = all.filter(patch =>
     patch.waterVertices?.length === (patch.vertices.length / 5) * 3 &&
     isValidWaterGeometry(patch.waterVertices, patch.indices));
-
-  const all = patches;
   if(!all.length && (!shapeBatches.length) && (!trackLines.length) && (!trackMesh || !trackMesh.vertices.length)) return;
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,minY=Infinity,maxY=-Infinity;
   for(const patch of all) for(let i=0;i<patch.vertices.length;i+=5){
@@ -727,6 +726,13 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
 export function updateSceneGeometry(patches, textures, trackLines = [], trackMesh = null,
   shapeBatches = [], shapePixels = [], rollingStockBatches = []) {
   drawTerrainTextured(patches, textures, trackLines, trackMesh, shapeBatches, shapePixels, rollingStockBatches);
+}
+
+export function updateAnimatedSceneGeometry(shapeBatches = [], shapePixels = [], rollingStockBatches = []) {
+  storedShapeBatches = sanitizeGeometryBatches(shapeBatches, 5);
+  storedShapePixels = sanitizeTextureSources(shapePixels);
+  storedRollingStockBatches = sanitizeGeometryBatches(rollingStockBatches, 5);
+  redraw();
 }
 
 export function updateRollingStockBatches(batches = []) {

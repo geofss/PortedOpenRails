@@ -98,6 +98,13 @@ assert.match(rendererSource, /gl = program = terrainProgram = waterProgram = sha
   "cleanup must clear every cached WebGL program before the renderer is initialized again");
 assert.match(rendererSource, /vNormal=normal/ , "terrain shader must receive native vertex normals");
 assert.match(rendererSource, /waterPatches = all\.filter/ , "water meshes must be isolated and validated before rendering");
+const terrainDrawStart = rendererSource.indexOf("export function drawTerrainTextured");
+const allPatchesDeclaration = rendererSource.indexOf("const all = patches;", terrainDrawStart);
+const waterFilterDeclaration = rendererSource.indexOf("const waterPatches = all.filter", terrainDrawStart);
+assert.ok(allPatchesDeclaration >= terrainDrawStart && allPatchesDeclaration < waterFilterDeclaration,
+  "the scene collection must be initialized before validating water patches");
+assert.match(rendererSource, /export function updateAnimatedSceneGeometry/,
+  "animated scenery and rolling stock must be updateable without rebuilding terrain geometry");
 assert.match(rendererSource, /terrainProgram = waterProgram = shapeProgram = null;/,
   "context restoration must recreate the water shader with the other WebGL programs");
 assert.match(rendererSource, /outColor=vec4\(0\.12,0\.48,0\.66,0\.58\)/,

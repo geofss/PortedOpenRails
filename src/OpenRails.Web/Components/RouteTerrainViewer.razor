@@ -201,7 +201,9 @@
         terrainViewport?.Textures ?? Route.TerrainTextures;
     private DotNetObjectReference<RouteTerrainViewer>? cameraCallback;
     private bool sceneGeometryUpdatePending;
+    private bool animatedSceneUpdatePending;
     private double lastSimulationTimeSeconds = double.NaN;
+    private double lastAnimatedSceneTimeSeconds = double.NaN;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -251,6 +253,9 @@
             if (hasDrawn)
                 motionUpdatePending = true;
         }
+        if (hasDrawn && (!double.IsFinite(lastAnimatedSceneTimeSeconds) ||
+            Math.Abs(lastAnimatedSceneTimeSeconds - SimulationTimeSeconds) >= 0.2))
+            animatedSceneUpdatePending = true;
     }
 
     [JSInvokable]
@@ -629,6 +634,8 @@
                     cameraPosition = new Vector3((float)camera[0], (float)camera[1], (float)camera[2]);
                 hasDrawn = true;
                 motionUpdatePending = false;
+                animatedSceneUpdatePending = false;
+                lastAnimatedSceneTimeSeconds = SimulationTimeSeconds;
                 if (cameraPosition is not null)
                 {
                     sceneGeometryUpdatePending = true;
@@ -647,6 +654,19 @@
             {
                 renderError = $"Dynamic LOD update failed: {ex.Message}";
                 sceneGeometryUpdatePending = false;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        else if (initialized && module is not null && animatedSceneUpdatePending)
+        {
+            try
+            {
+                await UpdateAnimatedSceneAsync();
+            }
+            catch (Exception ex)
+            {
+                renderError = $"Animated scene update failed: {ex.Message}";
+                animatedSceneUpdatePending = false;
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -805,6 +825,7 @@
     private async Task UpdateDynamicSceneAsync()
     {
         sceneGeometryUpdatePending = false;
+        animatedSceneUpdatePending = false;
         if (module is null) return;
 
         var terrainSelection = BuildTerrainPatches();
@@ -880,6 +901,88 @@
             rollingStockSummary = $"{rollingPlacement.Placements.Count} vehicle(s) rendered with camera-selected LOD and simulation-time animation";
         }
         motionUpdatePending = false;
+        animatedSceneUpdatePending = false;
+        lastAnimatedSceneTimeSeconds = SimulationTimeSeconds;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Update animated route shapes and the moving consist at a bounded cadence.
+    // Terrain vertices and terrain textures remain resident and are not rebuilt per animation frame.
+    private async Task UpdateAnimatedSceneAsync()
+    {
+        animatedSceneUpdatePending = false;
+        if (module is null) return;
+
+        var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
+        var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+            .BuildTextured(Route.TrackShapePlacements, trackTextureAssets,
+                cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SimulationTimeSeconds);
+        var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+            .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
+                elapsedSeconds: SimulationTimeSeconds);
+
+        var combinedTextures = new List<LoadedTrackShapeTexture>();
+        var pathIndexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        int AddTexture(LoadedTrackShapeTexture asset)
+        {
+            if (pathIndexes.TryGetValue(asset.Reference.Path, out var existing)) return existing;
+            var index = combinedTextures.Count;
+            combinedTextures.Add(asset);
+            pathIndexes.Add(asset.Reference.Path, index);
+            return index;
+        }
+        var trackMap = trackTextureAssets.Select(AddTexture).ToArray();
+        var worldMap = worldGeometry.Textures.Select(AddTexture).ToArray();
+        rollingStockTextureIndexes = rollingStockTextureAssets.Select(AddTexture).ToArray();
+        int Remap(int index, IReadOnlyList<int> map) =>
+            index < 0 || index >= map.Count ? -1 : map[index];
+        int[] RemapSlots(IReadOnlyList<int>? slots, IReadOnlyList<int> map) =>
+            slots?.Select(index => Remap(index, map)).ToArray() ?? Array.Empty<int>();
+        object Batch(TrackShapeTexturedRenderBatch batch, IReadOnlyList<int> map) => new
+        {
+            vertices = batch.Vertices,
+            indices = batch.Indices,
+            textureIndex = Remap(batch.TextureIndex, map),
+            textureIndexes = RemapSlots(batch.TextureIndexes, map),
+            textureCoordinateChannels = batch.TextureCoordinateChannels,
+            material = batch.Material,
+            alphaTest = batch.AlphaTest,
+            textureAddressMode = batch.TextureAddressMode,
+            zBias = batch.ZBias
+        };
+
+        var shapeBatches = trackGeometry.Batches.Select(batch => Batch(batch, trackMap))
+            .Concat(worldGeometry.Batches.Select(batch => Batch(batch, worldMap))).ToArray();
+        var rollingPlacement = BuildRollingStockPlacement();
+        var rollingGeometry = rollingPlacement is null
+            ? new TrackShapeTexturedRenderGeometry(Array.Empty<TrackShapeTexturedRenderBatch>(), false)
+            : new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+                .BuildTextured(rollingPlacement.Placements, rollingStockTextureAssets,
+                    animationClipIndex: 0, cameraPosition: cameraPosition,
+                    elapsedSeconds: SimulationTimeSeconds, matrixOverridesProvider: BuildWheelOverrides);
+        var rollingBatches = rollingGeometry.Batches
+            .Select(batch => Batch(batch, rollingStockTextureIndexes)).ToArray();
+        var shapePixels = combinedTextures.Select(asset => new
+        {
+            width = asset.Texture.Width,
+            height = asset.Texture.Height,
+            pixels = asset.Texture.MipLevels[0]
+        }).ToArray();
+
+        await module.InvokeVoidAsync("updateAnimatedSceneGeometry", shapeBatches, shapePixels, rollingBatches);
+        rollingStockGeometryBatchCount = rollingBatches.Length;
+        trackShapeBatchCount = shapeBatches.Length + rollingBatches.Length;
+        trackGeometryTruncated = trackGeometryTruncated || trackGeometry.WasTruncated ||
+            worldGeometry.WasTruncated || rollingGeometry.WasTruncated;
+        if (rollingPlacement is not null)
+        {
+            foreach (var issue in rollingPlacement.Issues)
+                if (!rollingStockIssues.Contains(issue)) rollingStockIssues.Add(issue);
+            rollingStockSummary = $"{rollingPlacement.Placements.Count} vehicle(s) animated with the live consist · {SimulationTimeSeconds:N1} s";
+        }
+        motionUpdatePending = false;
+        lastMotionState = MotionState;
+        lastAnimatedSceneTimeSeconds = SimulationTimeSeconds;
         await InvokeAsync(StateHasChanged);
     }
 
