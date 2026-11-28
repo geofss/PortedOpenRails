@@ -1686,18 +1686,21 @@
                 file,
                 maxEntryBytes: BrowserPackageVirtualContentStore.MaximumEntryBytes,
                 maxTotalBytes: BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes);
-            var packageName = GetUniquePackageName(file.Name);
-            var layer = new PackageLayer(packageName, store);
-            layers.Insert(0, layer);
-            RebuildComposite();
-
             var routeFiles = store.Paths
                 .Where(path => path.EndsWith(".trk", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
             if (routeFiles.Length == 0)
+            {
+                DisposePackageStore(store);
                 throw new InvalidDataException("This ZIP has no .trk route metadata file.");
+            }
+
+            var packageName = GetUniquePackageName(file.Name);
+            var layer = new PackageLayer(packageName, store);
+            layers.Insert(0, layer);
+            RebuildComposite();
 
             foreach (var routeFile in routeFiles)
             {
@@ -1713,7 +1716,12 @@
             }
 
             if (routeChoices.Count == 0)
+            {
+                layers.Remove(layer);
+                DisposePackageStore(store);
+                RebuildComposite();
                 throw new InvalidDataException(errorMessage ?? "No valid Tr_RouteFile metadata was found in this package.");
+            }
 
             if (routeChoices.Count == 1)
                 await SelectRoute(routeChoices[0]);
