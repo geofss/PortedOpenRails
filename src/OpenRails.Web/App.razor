@@ -1650,6 +1650,7 @@
         selectedTrackNodeIndex = 0;
         reverseRouteStart = false;
         routeBuildMessage = null;
+        CancellationTokenSource? uploadCancellationSource = null;
 
         try
         {
@@ -1672,10 +1673,10 @@
                     });
                 });
                 using var progressReference = DotNetObjectReference.Create(progress);
-                using var cancellation = new CancellationTokenSource();
-                uploadCancellation = cancellation;
+                uploadCancellationSource = new CancellationTokenSource();
+                uploadCancellation = uploadCancellationSource;
                 var stored = await BrowserPackageArchiveUploader.StoreAsync(
-                    JS, file, progressReference, cancellation.Token);
+                    JS, file, progressReference, uploadCancellationSource.Token);
                 storedPackages.RemoveAll(item => item.Id == stored.Id);
                 storedPackages.Insert(0, stored);
                 largePackageMessage = $"Uploaded {stored.FileName} ({(stored.SizeBytes / 1_000_000_000d):N2} GB) to browser OPFS storage. Persistent-storage protection: {(stored.PersistentStorageGranted ? "granted" : "not granted")}. Select Index ZIP contents, then Load route into simulator for supported packages.";
@@ -1737,6 +1738,7 @@
         finally
         {
             uploadCancellation = null;
+            uploadCancellationSource?.Dispose();
             isLoading = false;
             largeUploadInProgress = false;
         }
