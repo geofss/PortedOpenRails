@@ -54,6 +54,7 @@
     <Compile Include="../../src/OpenRails.Web/Parsing/TrackShapeFileReader.cs" Link="Parsing/TrackShapeFileReader.cs" />
     <Compile Include="../../src/OpenRails.Web/Parsing/AceTextureReader.cs" Link="Parsing/AceTextureReader.cs" />
     <Compile Include="../../src/OpenRails.Web/Parsing/AceTexturePngEncoder.cs" Link="Parsing/AceTexturePngEncoder.cs" />
+    <Compile Include="../../src/OpenRails.Web/Parsing/DdsTextureReader.cs" Link="Parsing/DdsTextureReader.cs" />
     <Compile Include="../../src/OpenRails.Web/Parsing/TrackShapeMeshBuilder.cs" Link="Parsing/TrackShapeMeshBuilder.cs" />
     <Compile Include="../../src/OpenRails.Web/Parsing/TrackShapeAnimationBuilder.cs" Link="Parsing/TrackShapeAnimationBuilder.cs" />
     <Compile Include="../../src/OpenRails.Web/Parsing/TrackShapeAnimationPoseBuilder.cs" Link="Parsing/TrackShapeAnimationPoseBuilder.cs" />
