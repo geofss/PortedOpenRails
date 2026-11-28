@@ -155,7 +155,7 @@ public sealed class TrainConsistSimulationLoopTests
         Assert.Equal(0.005, loop.State.Cars[0].DistanceMeters, 8);
         Assert.Equal(0.05, loop.InterpolatedState.Cars[0].SpeedMetersPerSecond, 8);
         Assert.Equal(0.0025, loop.InterpolatedState.Cars[0].DistanceMeters, 8);
-        Assert.Equal(loop.State, loop.CaptureState().MotionState);
+        Assert.Equal(loop.State.Cars.ToArray(), loop.CaptureState().MotionState.Cars.ToArray());
     }
 
     [Fact]
