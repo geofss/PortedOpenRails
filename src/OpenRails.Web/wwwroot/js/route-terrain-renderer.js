@@ -70,6 +70,21 @@ export function isValidLineGeometry(vertices) {
   return true;
 }
 
+// Normalize asset collections at the browser/GPU boundary. Texture slots retain
+// their original indices: an invalid image becomes a null upload, not a shifted
+// material reference that could bind the wrong ACE texture.
+export function sanitizeGeometryBatches(batches, vertexStride = 5) {
+  if (!Array.isArray(batches)) return [];
+  return batches.filter(batch =>
+    isValidIndexedGeometry(batch?.vertices, batch?.indices, vertexStride));
+}
+
+export function sanitizeTextureSources(sources) {
+  if (!Array.isArray(sources)) return [];
+  return sources.map(source =>
+    isValidRgbaTextureSource(source, Number.MAX_SAFE_INTEGER) ? source : null);
+}
+
 function uploadRgbaTexture(source) {
   const maximumTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if (!isValidRgbaTextureSource(source, maximumTextureSize)) return null;
@@ -467,17 +482,14 @@ let shapeProgram, shapeTextures = [], uploadedShapePixels, storedRollingStockBat
 export function drawTerrainTextured(patches, textures, trackLines = [], trackMesh = null, shapeBatches = [], shapePixels = [], rollingStockBatches = []) {
   // Discard malformed source meshes independently so one corrupt WORLD tile
   // cannot prevent the rest of the route from rendering.
-  storedTerrainPatches=(patches || []).filter(patch =>
-    isValidIndexedGeometry(patch?.vertices, patch?.indices, 5));
-  storedTerrainPixels=textures || [];
+  storedTerrainPatches=sanitizeGeometryBatches(patches, 5);
+  storedTerrainPixels=sanitizeTextureSources(textures);
   storedTerrainLines=isValidLineGeometry(trackLines) ? trackLines : [];
   storedTrackMesh=trackMesh && isValidIndexedGeometry(trackMesh.vertices, trackMesh.indices, 3)
     ? trackMesh : null;
-  storedShapeBatches=(shapeBatches || []).filter(batch =>
-    isValidIndexedGeometry(batch?.vertices, batch?.indices, 5));
-  storedShapePixels=shapePixels || [];
-  storedRollingStockBatches=(rollingStockBatches || []).filter(batch =>
-    isValidIndexedGeometry(batch?.vertices, batch?.indices, 5));
+  storedShapeBatches=sanitizeGeometryBatches(shapeBatches, 5);
+  storedShapePixels=sanitizeTextureSources(shapePixels);
+  storedRollingStockBatches=sanitizeGeometryBatches(rollingStockBatches, 5);
   // Use the sanitized references for this draw as well as subsequent redraws.
   patches=storedTerrainPatches;
   textures=storedTerrainPixels;
@@ -606,7 +618,7 @@ export function updateSceneGeometry(patches, textures, trackLines = [], trackMes
 }
 
 export function updateRollingStockBatches(batches = []) {
-  storedRollingStockBatches = batches;
+  storedRollingStockBatches = sanitizeGeometryBatches(batches, 5);
   redraw();
 }
 function drawTrackShapeBatches(batches,pixels,project){
