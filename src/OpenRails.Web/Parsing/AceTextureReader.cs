@@ -244,7 +244,7 @@ public sealed class AceTextureReader
         format switch
         {
             AceTexturePixelFormat.Dxt1 => Math.Max(1, (width + 3) / 4) * Math.Max(1, (height + 3) / 4) * 8,
-            AceTexturePixelFormat.Dxt3 or AceTexturePixelFormat.Dxt5 =>
+            AceTexturePixelFormat.Dxt2 or AceTexturePixelFormat.Dxt3 or AceTexturePixelFormat.Dxt4 or AceTexturePixelFormat.Dxt5 =>
                 Math.Max(1, (width + 3) / 4) * Math.Max(1, (height + 3) / 4) * 16,
             AceTexturePixelFormat.Bgr565 or AceTexturePixelFormat.Bgra5551 or AceTexturePixelFormat.Bgra4444 => width * height * 2,
             _ => throw new InvalidDataException("Unsupported ACE raw texture format.")
@@ -288,7 +288,9 @@ public enum AceTexturePixelFormat
     Bgra5551,
     Bgra4444,
     Dxt1,
+    Dxt2,
     Dxt3,
+    Dxt4,
     Dxt5
 }
 
