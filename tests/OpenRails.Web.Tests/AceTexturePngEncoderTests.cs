@@ -50,6 +50,20 @@ public sealed class AceTexturePngEncoderTests
     }
 
     [Fact]
+    public void NormalizesPackedAceTextureForWebGlUpload()
+    {
+        var packed = new AceTextureData(1, 1, AceTexturePixelFormat.Bgr565,
+            false, true, 0, new[] { new byte[] { 0x00, 0xF8 } },
+            Array.Empty<AceTextureChannel>());
+
+        var normalized = AceTexturePngEncoder.ToWebGlRgba8(packed);
+
+        Assert.Equal(AceTexturePixelFormat.Rgba8, normalized.PixelFormat);
+        Assert.False(normalized.IsRawData);
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, normalized.MipLevels[0]);
+    }
+
+    [Fact]
     public void ExposesRgbaPixelsForBrowserUploadFromPackedAceFormats()
     {
         var packed = new AceTextureData(1, 1, AceTexturePixelFormat.Bgr565,
