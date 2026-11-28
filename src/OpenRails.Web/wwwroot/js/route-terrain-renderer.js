@@ -293,7 +293,7 @@ export function initialize(canvas) {
   contextLostHandler = event => {
     event.preventDefault();
     gl = null;
-    program = terrainProgram = shapeProgram = null;
+    program = terrainProgram = waterProgram = shapeProgram = null;
     terrainTextures = [];
     shapeTextures = [];
     uploadedTerrainPixels = uploadedShapePixels = null;
@@ -330,7 +330,7 @@ export function cleanup() {
     if (terrainProgram) gl.deleteProgram(terrainProgram);
     if (shapeProgram) gl.deleteProgram(shapeProgram);
   }
-  gl = program = terrainProgram = shapeProgram = canvasRef = null;
+  gl = program = terrainProgram = waterProgram = shapeProgram = canvasRef = null;
   terrainTextures = []; shapeTextures = [];
   uploadedTerrainPixels = storedTerrainPatches = storedTerrainPixels = storedTerrainLines = storedTrackMesh = storedShapeBatches = storedShapePixels = uploadedShapePixels = null;
   storedRollingStockBatches = [];
@@ -498,7 +498,7 @@ function redraw(){
 
 // Textured route path: one draw batch per original terrain patch so each patch
 // keeps its source shader texture and source UV coordinates.
-let terrainProgram, terrainTextures = [], uploadedTerrainPixels, storedTerrainPatches, storedTerrainPixels, storedTerrainLines, storedTrackMesh, storedShapeBatches, storedShapePixels;
+let terrainProgram, waterProgram, terrainTextures = [], uploadedTerrainPixels, storedTerrainPatches, storedTerrainPixels, storedTerrainLines, storedTrackMesh, storedShapeBatches, storedShapePixels;
 let shapeProgram, shapeTextures = [], uploadedShapePixels, storedRollingStockBatches = [];
 export function drawTerrainTextured(patches, textures, trackLines = [], trackMesh = null, shapeBatches = [], shapePixels = [], rollingStockBatches = []) {
   // Discard malformed source meshes independently so one corrupt WORLD tile
@@ -537,6 +537,11 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     terrainTextures = textures.map(uploadRgbaTexture);
     uploadedTerrainPixels = textures;
   }
+  const waterPatches = all.filter(patch => ArrayBuffer.isView(patch.waterVertices) &&
+    patch.waterVertices.length === (patch.vertices.length / 5) * 3 &&
+    patch.indices.length > 0 && patch.indices.every(index => Number.isSafeInteger(index) &&
+      index >= 0 && index < patch.waterVertices.length / 3));
+
   const all = patches;
   if(!all.length && (!shapeBatches.length) && (!trackLines.length) && (!trackMesh || !trackMesh.vertices.length)) return;
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,minY=Infinity,maxY=-Infinity;
@@ -624,6 +629,52 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   gl.bindVertexArray(null);
   gl.deleteBuffer(vb);
   gl.deleteVertexArray(vao);
+  if (waterPatches.length) {
+    if (!waterProgram) {
+      waterProgram = createLinkedProgram(`#version 300 es
+        in vec3 position;
+        void main(){ gl_Position=vec4(position,1.0); }`,
+      `#version 300 es
+        precision highp float;
+        out vec4 outColor;
+        void main(){ outColor=vec4(0.12,0.48,0.66,0.58); }`);
+    }
+    const waterVao = gl.createVertexArray();
+    const waterVb = gl.createBuffer();
+    if (waterVao && waterVb) {
+      gl.bindVertexArray(waterVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, waterVb);
+      const waterPosition = gl.getAttribLocation(waterProgram, "position");
+      gl.enableVertexAttribArray(waterPosition);
+      gl.useProgram(waterProgram);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (const patch of waterPatches) {
+        const source = patch.waterVertices;
+        const projected = new Float32Array(source.length);
+        for (let i = 0; i < source.length; i += 3) {
+          const point = project(source[i], source[i + 2], source[i + 1]);
+          projected[i] = point[0];
+          projected[i + 1] = point[1];
+          projected[i + 2] = point[2] - 0.00001;
+        }
+        gl.bufferData(gl.ARRAY_BUFFER, projected, gl.STREAM_DRAW);
+        gl.vertexAttribPointer(waterPosition, 3, gl.FLOAT, false, 12, 0);
+        const waterIb = gl.createBuffer();
+        if (!waterIb) continue;
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, waterIb);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(patch.indices), gl.STREAM_DRAW);
+        gl.drawElements(gl.TRIANGLES, patch.indices.length, gl.UNSIGNED_INT, 0);
+        gl.deleteBuffer(waterIb);
+      }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+    }
+    if (waterVb) gl.deleteBuffer(waterVb);
+    if (waterVao) gl.deleteVertexArray(waterVao);
+  }
   if(storedTrackMesh && storedTrackMesh.vertices && storedTrackMesh.indices) drawTrackTriangles(storedTrackMesh,project);
   if(trackLines.length) drawTrackOverlay(trackLines,project);
   // Keep the original draw order without allocating a merged array on every
