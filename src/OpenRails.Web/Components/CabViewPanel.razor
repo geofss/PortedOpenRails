@@ -112,7 +112,7 @@
     private string GetLiveValue(CabViewControlBinding binding)
     {
         if (Controller is null) return "No active train";
-        var lead = Controller.State.Cars.FirstOrDefault();
+        var lead = Controller.InterpolatedState.Cars.FirstOrDefault();
         return binding switch
         {
             CabViewControlBinding.Speedometer => lead is null ? "—" : $"{lead.SpeedMetersPerSecond * 3.6:N1} km/h",
