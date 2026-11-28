@@ -44,6 +44,20 @@ assert.equal(isValidRgbaTextureSource({
   ...mipTexture,
   mipLevels: [mipTexture.mipLevels[0], { width: 1, height: 1, pixels: new Uint8Array(4) }]
 }), false);
+assert.equal(isValidRgbaTextureSource({
+  ...mipTexture,
+  mipLevels: [...mipTexture.mipLevels, { width: 1, height: 1, pixels: new Uint8Array(4) }]
+}), false, "mip chains must stop at the first 1x1 level");
+assert.equal(isValidRgbaTextureSource({
+  width: 1,
+  height: 4,
+  pixels: new Uint8Array(16),
+  mipLevels: [
+    { width: 1, height: 4, pixels: new Uint8Array(16) },
+    { width: 1, height: 2, pixels: new Uint8Array(8) },
+    { width: 1, height: 1, pixels: new Uint8Array(4) }
+  ]
+}), true, "non-square textures must retain their complete valid mip chain");
 
 
 // Triangle geometry is validated before upload: malformed route chunks are
