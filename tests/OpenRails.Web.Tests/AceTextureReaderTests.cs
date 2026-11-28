@@ -187,7 +187,8 @@ public sealed class AceTextureReaderTests
         Assert.Equal(AceTexturePixelFormat.Bgr565, texture.PixelFormat);
         Assert.Equal(3, texture.MipLevels.Count);
         Assert.Equal(new byte[] { 255, 0, 0, 255 }, normalized.MipLevels[0][..4]);
-        Assert.Equal(new byte[] { 0, 255, 0, 255 }, normalized.MipLevels[1]);
+        Assert.Equal(Enumerable.Repeat(new byte[] { 0, 255, 0, 255 }, 4).SelectMany(pixel => pixel),
+            normalized.MipLevels[1]);
         Assert.Equal(new byte[] { 0, 0, 255, 255 }, normalized.MipLevels[2]);
     }
 
