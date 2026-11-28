@@ -13,7 +13,7 @@ public static class AceTexturePngEncoder
         ArgumentNullException.ThrowIfNull(texture);
         if (texture.MipLevels.Count == 0)
             throw new InvalidDataException("ACE texture contains no base mip level.");
-        var rgba = DecodeBaseLevel(texture);
+        var rgba = DecodeRgbaBaseLevel(texture);
         using var output = new MemoryStream();
         output.Write(PngSignature);
         Span<byte> header = stackalloc byte[13];
@@ -46,7 +46,7 @@ public static class AceTexturePngEncoder
     public static string EncodeDataUri(AceTextureData texture) =>
         "data:image/png;base64," + Convert.ToBase64String(Encode(texture));
 
-    private static byte[] DecodeBaseLevel(AceTextureData texture)
+    public static byte[] DecodeRgbaBaseLevel(AceTextureData texture)
     {
         var source = texture.MipLevels[0];
         var pixelCount = checked(texture.Width * texture.Height);
