@@ -255,11 +255,18 @@
     private async Task UpdateTerrainViewportAsync(Vector3 camera)
     {
         if (Store is null) return;
+        var (tiles, cpuBytes, gpuBytes, concurrentLoads) = qualityPreset switch
+        {
+            "low" => (16, 256L * 1024 * 1024, 128L * 1024 * 1024, 1),
+            "medium" => (32, 512L * 1024 * 1024, 256L * 1024 * 1024, 2),
+            _ => (64, 1024L * 1024 * 1024, 384L * 1024 * 1024, 2)
+        };
         terrainStreaming ??= new RouteTerrainViewportStreamingSession(
-            maximumResidentTiles: 64,
-            maximumResidentBytes: 1024L * 1024 * 1024,
-            maximumConcurrentLoads: 2,
-            estimatedBytesPerTile: 32L * 1024 * 1024);
+            maximumResidentTiles: tiles,
+            maximumResidentBytes: cpuBytes,
+            maximumConcurrentLoads: concurrentLoads,
+            estimatedBytesPerTile: 32L * 1024 * 1024,
+            maximumEstimatedGpuBytes: gpuBytes);
         terrainViewport = await terrainStreaming.UpdateCameraAsync(
             Store, Route.Assets.RouteRoot, Route.TerrainTiles,
             camera.X, camera.Z, radiusMeters: 12_000);
@@ -268,14 +275,37 @@
     private async Task UpdateWorldViewportAsync(Vector3 camera)
     {
         if (Store is null) return;
+        var (tiles, cpuBytes, concurrentLoads) = qualityPreset switch
+        {
+            "low" => (12, 192L * 1024 * 1024, 1),
+            "medium" => (24, 384L * 1024 * 1024, 2),
+            _ => (48, 768L * 1024 * 1024, 2)
+        };
         worldStreaming ??= new RouteWorldViewportStreamingSession(
-            maximumResidentTiles: 48,
-            maximumResidentBytes: 768L * 1024 * 1024,
-            maximumConcurrentLoads: 2,
+            maximumResidentTiles: tiles,
+            maximumResidentBytes: cpuBytes,
+            maximumConcurrentLoads: concurrentLoads,
             estimatedBytesPerTile: 16L * 1024 * 1024);
         worldViewport = await worldStreaming.UpdateCameraAsync(
             Store, Route.Assets.RouteRoot, Route.WorldTiles,
             camera.X, camera.Z, radiusMeters: 12_000);
+    }
+
+    private async Task ResetViewportStreamingAsync()
+    {
+        if (terrainStreaming is not null)
+        {
+            await terrainStreaming.DisposeAsync();
+            terrainStreaming = null;
+        }
+        if (worldStreaming is not null)
+        {
+            await worldStreaming.DisposeAsync();
+            worldStreaming = null;
+        }
+        terrainViewport = null;
+        worldViewport = null;
+        cameraPosition = null;
     }
     private ElementReference canvas;
     private IJSObjectReference? module;
@@ -316,8 +346,11 @@
 
     private async Task ChangeQuality(ChangeEventArgs args)
     {
-        qualityPreset = args.Value?.ToString() is "low" or "medium" ? args.Value!.ToString()! : "high";
+        var nextQuality = args.Value?.ToString() is "low" or "medium" ? args.Value!.ToString()! : "high";
+        if (qualityPreset == nextQuality) return;
+        qualityPreset = nextQuality;
         hasDrawn = false;
+        await ResetViewportStreamingAsync();
         if (module is not null)
         {
             try
