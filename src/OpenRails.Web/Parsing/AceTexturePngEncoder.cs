@@ -65,6 +65,9 @@ public static class AceTexturePngEncoder
     {
         var source = texture.MipLevels[0];
         var pixelCount = checked(texture.Width * texture.Height);
+        var rgbaLength = checked(pixelCount * 4);
+        if (rgbaLength > 128 * 1024 * 1024)
+            throw new InvalidDataException("ACE texture RGBA output exceeds the supported browser decode limit.");
         if (!texture.IsRawData && texture.PixelFormat == AceTexturePixelFormat.Rgba8)
         {
             if (source.Length != checked(pixelCount * 4))
@@ -72,7 +75,7 @@ public static class AceTexturePngEncoder
             return source;
         }
 
-        var rgba = new byte[checked(pixelCount * 4)];
+        var rgba = new byte[rgbaLength];
         switch (texture.PixelFormat)
         {
             case AceTexturePixelFormat.Bgr565:
