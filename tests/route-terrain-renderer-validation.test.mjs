@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isValidRgbaTextureSource } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
+import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
 
 const rgba = (width, height) => ({
   width,
@@ -24,6 +24,23 @@ assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new Float32
 assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: new ArrayBuffer(4) }), true);
 const backing = new Uint8Array([99, 1, 2, 3, 4, 99]);
 assert.equal(isValidRgbaTextureSource({ width: 1, height: 1, pixels: backing.subarray(1, 5) }), true);
+
+// Triangle geometry is validated before upload: malformed route chunks are
+// isolated instead of generating WebGL errors or aborting the complete frame.
+const validVertices = new Float32Array([
+  0, 0, 0, 0, 0,
+  1, 0, 0, 1, 0,
+  0, 0, 1, 0, 1
+]);
+assert.equal(isValidIndexedGeometry(validVertices, new Uint32Array([0, 1, 2]), 5), true);
+assert.equal(isValidIndexedGeometry(validVertices, new Uint32Array([0, 1, 3]), 5), false);
+assert.equal(isValidIndexedGeometry(validVertices, new Uint32Array([0, 1]), 5), false);
+assert.equal(isValidIndexedGeometry(new Float32Array([0, 0, NaN, 0, 0]), [0, 0, 0], 5), false);
+assert.equal(isValidIndexedGeometry(new Float32Array([0, 0, 0, 0]), [0, 0, 0], 5), false);
+assert.equal(isValidIndexedGeometry([0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1], [0, 1, 2], 5), true);
+assert.equal(isValidLineGeometry(new Float32Array([0, 0, 0, 1, 1, 1])), true);
+assert.equal(isValidLineGeometry(new Float32Array([0, 0, Infinity])), false);
+assert.equal(isValidLineGeometry(new Float32Array([0, 0])), false);
 
 const rendererSource = await readFile(new URL("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js", import.meta.url), "utf8");
 assert.match(rendererSource, /gl = program = terrainProgram = shapeProgram = canvasRef = null;/,

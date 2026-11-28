@@ -40,6 +40,36 @@ export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
     pixels?.byteLength === width * height * 4;
 }
 
+function isNumericBuffer(value) {
+  return Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
+}
+
+// Validate untrusted route geometry once, at scene-update time, rather than
+// allowing malformed buffers or out-of-range indices to reach WebGL draw calls.
+export function isValidIndexedGeometry(vertices, indices, vertexStride = 5) {
+  if (!isNumericBuffer(vertices) || !isNumericBuffer(indices) ||
+      !Number.isSafeInteger(vertexStride) || vertexStride < 3 ||
+      vertices.length === 0 || vertices.length % vertexStride !== 0 ||
+      indices.length === 0 || indices.length % 3 !== 0) return false;
+  const vertexCount = vertices.length / vertexStride;
+  for (let i = 0; i < vertices.length; i++) {
+    if (!Number.isFinite(vertices[i])) return false;
+  }
+  for (let i = 0; i < indices.length; i++) {
+    const index = indices[i];
+    if (!Number.isSafeInteger(index) || index < 0 || index >= vertexCount) return false;
+  }
+  return true;
+}
+
+export function isValidLineGeometry(vertices) {
+  if (!isNumericBuffer(vertices) || vertices.length % 3 !== 0) return false;
+  for (let i = 0; i < vertices.length; i++) {
+    if (!Number.isFinite(vertices[i])) return false;
+  }
+  return true;
+}
+
 function uploadRgbaTexture(source) {
   const maximumTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if (!isValidRgbaTextureSource(source, maximumTextureSize)) return null;
@@ -367,7 +397,19 @@ function redraw(){
 let terrainProgram, terrainTextures = [], uploadedTerrainPixels, storedTerrainPatches, storedTerrainPixels, storedTerrainLines, storedTrackMesh, storedShapeBatches, storedShapePixels;
 let shapeProgram, shapeTextures = [], uploadedShapePixels, storedRollingStockBatches = [];
 export function drawTerrainTextured(patches, textures, trackLines = [], trackMesh = null, shapeBatches = [], shapePixels = [], rollingStockBatches = []) {
-  storedTerrainPatches=patches; storedTerrainPixels=textures; storedTerrainLines=trackLines; storedTrackMesh=trackMesh; storedShapeBatches=shapeBatches; storedShapePixels=shapePixels; storedRollingStockBatches=rollingStockBatches;
+  // Discard malformed source meshes independently so one corrupt WORLD tile
+  // cannot prevent the rest of the route from rendering.
+  storedTerrainPatches=(patches || []).filter(patch =>
+    isValidIndexedGeometry(patch?.vertices, patch?.indices, 5));
+  storedTerrainPixels=textures || [];
+  storedTerrainLines=isValidLineGeometry(trackLines) ? trackLines : [];
+  storedTrackMesh=trackMesh && isValidIndexedGeometry(trackMesh.vertices, trackMesh.indices, 3)
+    ? trackMesh : null;
+  storedShapeBatches=(shapeBatches || []).filter(batch =>
+    isValidIndexedGeometry(batch?.vertices, batch?.indices, 5));
+  storedShapePixels=shapePixels || [];
+  storedRollingStockBatches=(rollingStockBatches || []).filter(batch =>
+    isValidIndexedGeometry(batch?.vertices, batch?.indices, 5));
   if (!gl) return;
   if (!terrainProgram) {
     const vertex = compile(gl.VERTEX_SHADER, `#version 300 es
