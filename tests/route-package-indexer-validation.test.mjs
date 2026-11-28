@@ -33,4 +33,39 @@ invalid(index => {
 assert.throws(() => validateStoredIndex(validIndex(), id, 0), /invalid or belongs/);
 assert.throws(() => validateStoredIndex(validIndex(), "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 4096), /invalid or belongs/);
 
+// The package loader consumes validated uncompressed sizes before allocating
+// entry buffers, so it can reject an over-budget archive before large allocations.
+const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+const indexedArchiveId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const indexedEntries = [
+  { ...validEntry, path: "route/terrain.dat", uncompressedSize: 4096 },
+  { ...validEntry, path: "route/world.dat", dataOffset: 256, uncompressedSize: 8192 }
+];
+const fakeFiles = new Map([
+  [indexedArchiveId + ".index.json", new Blob([JSON.stringify({ version: 1, id: indexedArchiveId, entries: indexedEntries })])],
+  [indexedArchiveId + ".json", new Blob([JSON.stringify({ id: indexedArchiveId, sizeBytes: 4096 })])],
+  [indexedArchiveId + ".zip", new Blob([new Uint8Array(4096)])]
+]);
+const fakeDirectory = {
+  async getFileHandle(name) {
+    const file = fakeFiles.get(name);
+    if (!file) throw new Error("Unexpected file lookup: " + name);
+    return { async getFile() { return file; } };
+  }
+};
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: { storage: { async getDirectory() {
+    return { async getDirectoryHandle() { return fakeDirectory; } };
+  } } }
+});
+const { listEntryDescriptors } = await import("../src/OpenRails.Web/wwwroot/js/route-package-indexer.js");
+const descriptors = await listEntryDescriptors(indexedArchiveId);
+assert.deepEqual(descriptors, [
+  { path: "route/terrain.dat", uncompressedSize: 4096 },
+  { path: "route/world.dat", uncompressedSize: 8192 }
+]);
+if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+else delete globalThis.navigator;
+
 console.log("Route package persisted-index validation tests passed.");
