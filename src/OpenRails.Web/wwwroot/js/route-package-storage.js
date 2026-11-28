@@ -104,8 +104,10 @@ export async function storeArchive(streamReference, originalName, expectedBytes,
             try { if (metadataWriter) await metadataWriter.abort(); } catch { /* preserve the write failure */ }
             throw error;
         }
-        completed = true;
+        // Treat a failed final progress callback as a failed import so the
+        // archive and metadata are rolled back instead of leaving a hidden package.
         await progress.invokeMethodAsync("Report", transferred, expectedBytes);
+        completed = true;
 
         return {
             id,
