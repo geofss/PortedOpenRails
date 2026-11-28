@@ -46,6 +46,21 @@ public static class AceTexturePngEncoder
     public static string EncodeDataUri(AceTextureData texture) =>
         "data:image/png;base64," + Convert.ToBase64String(Encode(texture));
 
+    /// <summary>
+    /// Returns a texture whose base mip is RGBA8 and can be uploaded by the
+    /// browser WebGL material path. Packed ACE formats are expanded once here.
+    /// </summary>
+    public static AceTextureData ToWebGlRgba8(AceTextureData texture)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        if (!texture.IsRawData && texture.PixelFormat == AceTexturePixelFormat.Rgba8)
+            return texture;
+        var rgba = DecodeRgbaBaseLevel(texture);
+        return AceTextureData.CreateOwned(texture.Width, texture.Height,
+            AceTexturePixelFormat.Rgba8, false, false, texture.AlphaBits,
+            new[] { rgba }, texture.Channels);
+    }
+
     public static byte[] DecodeRgbaBaseLevel(AceTextureData texture)
     {
         var source = texture.MipLevels[0];
