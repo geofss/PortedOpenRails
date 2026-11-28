@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry, getCanvasBackingSize, sanitizeGeometryBatches, sanitizeTextureSources } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
+import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry, isValidWaterGeometry, getCanvasBackingSize, sanitizeGeometryBatches, sanitizeTextureSources } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
 
 const rgba = (width, height) => ({
   width,
@@ -62,6 +62,10 @@ assert.equal(isValidIndexedGeometry([0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1
 assert.equal(isValidLineGeometry(new Float32Array([0, 0, 0, 1, 1, 1])), true);
 assert.equal(isValidLineGeometry(new Float32Array([0, 0, Infinity])), false);
 assert.equal(isValidLineGeometry(new Float32Array([0, 0])), false);
+assert.equal(isValidWaterGeometry(new Float32Array([0, 1, 0, 1, 1, 0, 0, 1, 1]), [0, 1, 2]), true);
+assert.equal(isValidWaterGeometry([0, 1, 0, 1, NaN, 0, 0, 1, 1], [0, 1, 2]), false);
+assert.equal(isValidWaterGeometry([0, 1, 0, 1, 1, 0, 0, 1, 1], [0, 1, 3]), false);
+assert.equal(isValidWaterGeometry([], []), false);
 
 // High-DPI displays are constrained by the device's renderbuffer/viewport
 // dimensions and a fixed backing-store pixel budget.
