@@ -74,6 +74,15 @@ export function isValidIndexedGeometry(vertices, indices, vertexStride = 5) {
   return true;
 }
 
+export function isValidNormalBuffer(normals, vertexCount) {
+  if (!isNumericBuffer(normals) || !Number.isSafeInteger(vertexCount) || vertexCount <= 0 ||
+      normals.length !== vertexCount * 3) return false;
+  for (let i = 0; i < normals.length; i++) {
+    if (!Number.isFinite(normals[i])) return false;
+  }
+  return true;
+}
+
 export function isValidWaterGeometry(vertices, indices) {
   if (!isNumericBuffer(vertices) || vertices.length === 0 || vertices.length % 3 !== 0 ||
       !isNumericBuffer(indices) || indices.length === 0 || indices.length % 3 !== 0) return false;
@@ -536,13 +545,18 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   if (!gl) return;
   if (!terrainProgram) {
     terrainProgram=createLinkedProgram(`#version 300 es
-      in vec3 position; in vec2 uv; out vec2 vUv;
-      void main(){ gl_Position=vec4(position,1.0); vUv=uv; }`,`#version 300 es
-      precision highp float; in vec2 vUv; uniform sampler2D terrainTexture; uniform sampler2D overlayTexture;
+      in vec3 position; in vec2 uv; in vec3 normal;
+      out vec2 vUv; out vec3 vNormal;
+      void main(){ gl_Position=vec4(position,1.0); vUv=uv; vNormal=normal; }`,`#version 300 es
+      precision highp float; in vec2 vUv; in vec3 vNormal;
+      uniform sampler2D terrainTexture; uniform sampler2D overlayTexture;
       uniform bool hasTexture; uniform bool hasOverlay; uniform float overlayScale; out vec4 outColor;
       void main(){
         vec4 color=hasTexture ? texture(terrainTexture,vUv) : vec4(0.22,0.42,0.20,1.0);
         if(hasOverlay) color.rgb *= texture(overlayTexture,vUv*overlayScale).rgb*2.0;
+        vec3 surfaceNormal=normalize(vNormal);
+        float diffuse=0.42+0.58*max(dot(surfaceNormal,normalize(vec3(-0.4,0.85,0.3))),0.0);
+        color.rgb*=diffuse;
         outColor=color;
       }`);
   }
@@ -606,21 +620,30 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const p=gl.getAttribLocation(terrainProgram,"position"),uv=gl.getAttribLocation(terrainProgram,"uv");
-  gl.enableVertexAttribArray(p);gl.enableVertexAttribArray(uv);
+  const n=gl.getAttribLocation(terrainProgram,"normal");
+  gl.enableVertexAttribArray(p);gl.enableVertexAttribArray(uv);gl.enableVertexAttribArray(n);
   const sampler=gl.getUniformLocation(terrainProgram,"terrainTexture");
   const overlaySampler=gl.getUniformLocation(terrainProgram,"overlayTexture");
   const hasTexture=gl.getUniformLocation(terrainProgram,"hasTexture");
   const hasOverlay=gl.getUniformLocation(terrainProgram,"hasOverlay");
   const overlayScale=gl.getUniformLocation(terrainProgram,"overlayScale");
   for(const patch of all){
-    const packed=new Float32Array((patch.vertices.length/5)*5);
-    for(let i=0,j=0;i<patch.vertices.length;i+=5,j+=5){
-      const q=project(patch.vertices[i],patch.vertices[i+2],patch.vertices[i+1]);
-      packed[j]=q[0];packed[j+1]=q[1];packed[j+2]=q[2];
-      packed[j+3]=patch.vertices[i+3];packed[j+4]=patch.vertices[i+4];
+    const vertexCount=patch.vertices.length/5;
+    const hasNormals=isValidNormalBuffer(patch.normals,vertexCount);
+    const packed=new Float32Array(vertexCount*8);
+    for(let vertex=0;vertex<vertexCount;vertex++){
+      const source=vertex*5,target=vertex*8;
+      const q=project(patch.vertices[source],patch.vertices[source+2],patch.vertices[source+1]);
+      packed[target]=q[0];packed[target+1]=q[1];packed[target+2]=q[2];
+      packed[target+3]=patch.vertices[source+3];packed[target+4]=patch.vertices[source+4];
+      packed[target+5]=hasNormals?patch.normals[vertex*3]:0;
+      packed[target+6]=hasNormals?patch.normals[vertex*3+1]:1;
+      packed[target+7]=hasNormals?patch.normals[vertex*3+2]:0;
     }
     gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
-    gl.vertexAttribPointer(p,3,gl.FLOAT,false,20,0);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,20,12);
+    gl.vertexAttribPointer(p,3,gl.FLOAT,false,32,0);
+    gl.vertexAttribPointer(uv,2,gl.FLOAT,false,32,12);
+    gl.vertexAttribPointer(n,3,gl.FLOAT,false,32,20);
     const ib=gl.createBuffer();
     if(!ib) continue;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
