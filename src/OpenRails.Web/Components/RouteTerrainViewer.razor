@@ -709,13 +709,40 @@
                 vertices[offset + 3] = vertex.TextureCoordinate.X;
                 vertices[offset + 4] = vertex.TextureCoordinate.Y;
             }
+            float[]? waterVertices = null;
+            var water = loaded.Content.Terrain.WaterHeightOffset;
+            if (patch.WaterEnabled && water is not null)
+            {
+                waterVertices = new float[patch.Vertices.Count * 3];
+                for (var vertexIndex = 0; vertexIndex < patch.Vertices.Count; vertexIndex++)
+                {
+                    var gridX = vertexIndex % 17;
+                    var gridZ = vertexIndex / 17;
+                    var u = Math.Clamp((patch.PatchX + gridX / 16f) / loaded.LodMeshes
+                        .FirstOrDefault(level => level.Patches.Contains(patch))?.Patches
+                        .Select(item => item.PatchX).DefaultIfEmpty(0).Max() is int maxPatchX
+                            ? maxPatchX + 1 : 1, 0, 1);
+                    var v = Math.Clamp((patch.PatchZ + gridZ / 16f) / loaded.LodMeshes
+                        .FirstOrDefault(level => level.Patches.Contains(patch))?.Patches
+                        .Select(item => item.PatchZ).DefaultIfEmpty(0).Max() is int maxPatchZ
+                            ? maxPatchZ + 1 : 1, 0, 1);
+                    var south = water.SouthWest + (water.SouthEast - water.SouthWest) * u;
+                    var north = water.NorthWest + (water.NorthEast - water.NorthWest) * u;
+                    var waterY = loaded.Content.Terrain.Samples.Floor + south + (north - south) * v;
+                    var offset = vertexIndex * 3;
+                    waterVertices[offset] = vertices[vertexIndex * 5];
+                    waterVertices[offset + 1] = waterY;
+                    waterVertices[offset + 2] = vertices[vertexIndex * 5 + 2];
+                }
+            }
             patches.Add(new
             {
                 vertices,
                 indices = patch.Indices,
                 textureIndex,
                 overlayTextureIndex,
-                overlayScale = patch.Material?.OverlayScale ?? 32
+                overlayScale = patch.Material?.OverlayScale ?? 32,
+                waterVertices
             });
             selectedVertices += patch.Vertices.Count;
             selectedPatches++;
