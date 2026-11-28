@@ -70,6 +70,16 @@ public sealed class DemoModel1AcceptanceTests
         Assert.True(streamedTerrain.ResidentTileCount <= 16);
         Assert.True(streamedTerrain.ResidentBytes <= 1024L * 1024 * 1024);
 
+        // Verify real SCE terrain materials resolve and decode into WebGL-ready
+        // pixels, rather than merely discovering the terrain tile geometry.
+        var terrainTextureDiscovery = new TerrainTextureAssetLocator().Locate(
+            store, route.Assets.RouteRoot, streamedTerrain.Meshes.Select(mesh => mesh.Content));
+        var terrainTextureLoad = new TerrainTextureAssetLoader().Load(
+            store, terrainTextureDiscovery, 512L * 1024 * 1024);
+        Assert.NotEmpty(terrainTextureLoad.Loaded);
+        Assert.All(terrainTextureLoad.Loaded, texture =>
+            Assert.Equal(AceTexturePixelFormat.Rgba8, texture.Texture.PixelFormat));
+
         var outsideRoute = await terrainStreaming.UpdateCameraAsync(
             store, route.Assets.RouteRoot, route.TerrainTiles,
             cameraX: 10_000_000, cameraZ: 10_000_000, radiusMeters: 0);
