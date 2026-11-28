@@ -49,7 +49,9 @@ public sealed class DdsTextureReader
         var format = fourCc switch
         {
             "DXT1" => AceTexturePixelFormat.Dxt1,
+            "DXT2" => AceTexturePixelFormat.Dxt2,
             "DXT3" => AceTexturePixelFormat.Dxt3,
+            "DXT4" => AceTexturePixelFormat.Dxt4,
             "DXT5" => AceTexturePixelFormat.Dxt5,
             _ => throw new InvalidDataException($"DDS texture '{sourcePath}' uses unsupported FourCC '{fourCc}'.")
         };
