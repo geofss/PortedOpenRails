@@ -730,9 +730,19 @@
                     waterVertices[offset + 2] = vertices[vertexIndex * 5 + 2];
                 }
             }
+            var normals = new float[patch.Vertices.Count * 3];
+            for (var i = 0; i < patch.Vertices.Count; i++)
+            {
+                var normal = patch.Vertices[i].Normal;
+                var offset = i * 3;
+                normals[offset] = normal.X;
+                normals[offset + 1] = normal.Y;
+                normals[offset + 2] = normal.Z;
+            }
             patches.Add(new
             {
                 vertices,
+                normals,
                 indices = patch.Indices,
                 textureIndex,
                 overlayTextureIndex,
