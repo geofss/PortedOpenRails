@@ -41,7 +41,11 @@ public sealed class TerrainTextureAssetLoader
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var texture = AceTexturePngEncoder.ToWebGlRgba8(reader.Read(store, asset.Path));
+                var extension = Path.GetExtension(asset.Path);
+                var decoded = extension.Equals(".dds", StringComparison.OrdinalIgnoreCase)
+                    ? new DdsTextureReader().Read(store, asset.Path)
+                    : reader.Read(store, asset.Path);
+                var texture = AceTexturePngEncoder.ToWebGlRgba8(decoded);
                 var textureBytes = texture.MipLevels.Aggregate(0L,
                     (total, mip) => checked(total + mip.LongLength));
                 if (textureBytes > maximumDecodedBytes - retainedBytes)
