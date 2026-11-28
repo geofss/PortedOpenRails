@@ -582,7 +582,8 @@
 
     private async Task RunLoopAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(33));
+        // Drive fixed-step physics at roughly 60 Hz and publish the interpolated UI/render state every other tick (~30 Hz).
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16));
         var previousTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         var frameCount = 0;
         try
