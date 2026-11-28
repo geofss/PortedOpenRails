@@ -113,6 +113,34 @@ public sealed class TrainConsistSimulationSessionTests
 
 
     [Fact]
+    public void AppliesIndependentTractionCurvesToMultipleLocomotivesInOneConsist()
+    {
+        var firstLocomotive = new LocomotiveTractionMetadata(
+            "FirstUnit", 1_000, 1_000, 1_000_000, 100, 0, null, "first.eng");
+        var secondLocomotive = new LocomotiveTractionMetadata(
+            "SecondUnit", 2_000, 2_000, 1_000_000, 100, 0, null, "second.eng");
+        var initial = new TrainConsistMotionState(new[]
+        {
+            new TrainCarMotionState(1_000, 0, 0),
+            new TrainCarMotionState(1_000, 0, 2),
+            new TrainCarMotionState(2_000, 0, 4)
+        });
+        var session = new TrainConsistSimulationSession(
+            initial, new LocomotiveTractionMetadata?[] { firstLocomotive, secondLocomotive, null },
+            fixedStepSeconds: 0.1, maximumFrameSeconds: 0.5, maximumStepsPerFrame: 8);
+
+        session.Advance(0.1, new[] { 100f, 100f, 0f },
+            (_, _) => new TrainCarResistanceForces(0, 0, 0, 0, 0, 0),
+            new[] { 0d, 0d, 0d });
+
+        Assert.Equal(new[] { 1_000f, 2_000f, 0f },
+            session.CaptureState().AppliedTractionForceNewtonsByCar);
+        Assert.Equal(0.1, session.State.Cars[0].SpeedMetersPerSecond, 8);
+        Assert.Equal(0.2, session.State.Cars[1].SpeedMetersPerSecond, 8);
+        Assert.Equal(0, session.State.Cars[2].SpeedMetersPerSecond, 8);
+    }
+
+    [Fact]
     public void CapturesAndRestoresConsistSessionMotionAndClock()
     {
         var initial = new TrainConsistMotionState(new[]
