@@ -175,6 +175,53 @@ public sealed class AceTextureReaderTests
         Assert.Equal(raw, Assert.Single(texture.MipLevels));
     }
 
+    [Fact]
+    public void ReadsAndNormalizesEveryPacked16BitAceMipLevel()
+    {
+        using var store = CreateStore(("ROUTES/Test/TERRTEX/packed.ace",
+            CreatePacked16MipAceFile()));
+
+        var texture = new AceTextureReader().Read(store, "ROUTES/Test/TERRTEX/packed.ace");
+        var normalized = AceTexturePngEncoder.ToWebGlRgba8(texture);
+
+        Assert.Equal(AceTexturePixelFormat.Bgr565, texture.PixelFormat);
+        Assert.Equal(3, texture.MipLevels.Count);
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, normalized.MipLevels[0][..4]);
+        Assert.Equal(new byte[] { 0, 255, 0, 255 }, normalized.MipLevels[1]);
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, normalized.MipLevels[2]);
+    }
+
+    private static byte[] CreatePacked16MipAceFile()
+    {
+        using var payload = new MemoryStream();
+        using (var writer = new BinaryWriter(payload, Encoding.ASCII, leaveOpen: true))
+        {
+            writer.Write(1u);
+            writer.Write((int)(AceTextureOptions.RawData | AceTextureOptions.MipMaps));
+            writer.Write(4);
+            writer.Write(4);
+            writer.Write(0x0E); // BGR565
+            writer.Write(0);
+            writer.Write(new byte[128]);
+            for (var i = 0; i < 3; i++) writer.Write(0); // mip offsets
+            writer.Write(4 * 4 * 2);
+            for (var i = 0; i < 16; i++) writer.Write((ushort)0xF800); // red
+            writer.Write(2 * 2 * 2);
+            for (var i = 0; i < 4; i++) writer.Write((ushort)0x07E0); // green
+            writer.Write(2);
+            writer.Write((ushort)0x001F); // blue
+        }
+
+        using var file = new MemoryStream();
+        using (var writer = new BinaryWriter(file, Encoding.ASCII, leaveOpen: true))
+        {
+            writer.Write(Encoding.ASCII.GetBytes("SIMISA@@"));
+            writer.Write(Encoding.ASCII.GetBytes("@@@@@@@@"));
+            writer.Write(payload.ToArray());
+        }
+        return file.ToArray();
+    }
+
     private static byte[] CreateStructuredPayload()
     {
         using var stream = new MemoryStream();
