@@ -19,6 +19,7 @@ public sealed class TrainConsistSimulationSession
     private static readonly TrainCarAdhesionModel AdhesionModel = new();
 
     public TrainConsistMotionState State => loop.State;
+    public TrainConsistMotionState InterpolatedState => loop.InterpolatedState;
     public double SimulationTimeSeconds => loop.SimulationTimeSeconds;
     public double InterpolationAlpha => loop.InterpolationAlpha;
     public double DroppedTimeSeconds => loop.DroppedTimeSeconds;
