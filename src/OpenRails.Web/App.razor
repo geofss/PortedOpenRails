@@ -1541,23 +1541,23 @@
 
         isLoading = true;
         errorMessage = null;
-        if (loadedStagedPackageNames.TryGetValue(package.Id, out var existingPackageName))
-        {
-            var existingRoute = routeChoices.FirstOrDefault(item =>
-                item.PackageName.Equals(existingPackageName, StringComparison.OrdinalIgnoreCase) &&
-                item.MetadataFile.Equals(routeFile, StringComparison.OrdinalIgnoreCase));
-            if (existingRoute is null)
-            {
-                existingRoute = new RouteChoice(metadata, existingPackageName, VirtualPath.Normalize(routeFile));
-                routeChoices.Add(existingRoute);
-            }
-            await SelectRoute(existingRoute);
-            isLoading = false;
-            return;
-        }
-        largePackageMessage = $"Loading {package.FileName} entry-by-entry from OPFS. The current synchronous Open Rails readers require a bounded expanded-content compatibility store (maximum 2 GiB).";
         try
         {
+            if (loadedStagedPackageNames.TryGetValue(package.Id, out var existingPackageName))
+            {
+                var existingRoute = routeChoices.FirstOrDefault(item =>
+                    item.PackageName.Equals(existingPackageName, StringComparison.OrdinalIgnoreCase) &&
+                    item.MetadataFile.Equals(routeFile, StringComparison.OrdinalIgnoreCase));
+                if (existingRoute is null)
+                {
+                    existingRoute = new RouteChoice(metadata, existingPackageName, VirtualPath.Normalize(routeFile));
+                    routeChoices.Add(existingRoute);
+                }
+                await SelectRoute(existingRoute);
+                return;
+            }
+
+            largePackageMessage = $"Loading {package.FileName} entry-by-entry from OPFS. The current synchronous Open Rails readers require a bounded expanded-content compatibility store (maximum 2 GiB).";
             if (indexedPackages.TryGetValue(package.Id, out var packageIndex) &&
                 packageIndex.TotalUncompressedBytes > BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes)
                 throw new InvalidDataException(
