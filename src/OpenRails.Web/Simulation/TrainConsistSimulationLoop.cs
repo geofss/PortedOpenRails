@@ -12,6 +12,10 @@ public sealed class TrainConsistSimulationLoop
     private readonly double? routeLengthMeters;
 
     public TrainConsistMotionState State { get; private set; }
+    private TrainConsistMotionState previousState;
+    /// <summary>Render-only interpolation between fixed simulation ticks; never feeds back into physics.</summary>
+    public TrainConsistMotionState InterpolatedState => TrainConsistMotionInterpolator.Interpolate(
+        previousState, State, scheduler.InterpolationAlpha);
     public double SimulationTimeSeconds => scheduler.SimulationTimeSeconds;
     public double InterpolationAlpha => scheduler.InterpolationAlpha;
     public double DroppedTimeSeconds => scheduler.DroppedTimeSeconds;
@@ -31,6 +35,7 @@ public sealed class TrainConsistSimulationLoop
         this.routeLengthMeters = routeLengthMeters;
         if (routeLengthMeters is not null)
             State = ClampCarsToRoute(State, routeLengthMeters.Value);
+        previousState = State;
         scheduler = new FixedStepSimulationScheduler(
             fixedStepSeconds, maximumFrameSeconds, maximumStepsPerFrame);
     }
@@ -53,6 +58,7 @@ public sealed class TrainConsistSimulationLoop
                     State, frame.CarForces, frame.CouplerForcesNewtons, stepSeconds);
                 if (routeLengthMeters is not null)
                     nextState = ClampCarsToRoute(nextState, routeLengthMeters.Value);
+                previousState = State;
                 State = nextState;
             }
             catch (Exception stepException)
@@ -86,6 +92,7 @@ public sealed class TrainConsistSimulationLoop
         if (routeLengthMeters is not null)
             restoredMotion = ClampCarsToRoute(restoredMotion, routeLengthMeters.Value);
         scheduler.RestoreState(snapshot.ClockState);
+        previousState = restoredMotion;
         State = restoredMotion;
     }
 
@@ -99,6 +106,7 @@ public sealed class TrainConsistSimulationLoop
         State = routeLengthMeters is null
             ? resetState
             : ClampCarsToRoute(resetState, routeLengthMeters.Value);
+        previousState = State;
         scheduler.Reset();
     }
 
@@ -133,6 +141,35 @@ public sealed class TrainConsistSimulationLoop
                 throw new ArgumentException("Initial car mass must be positive and motion state values finite.", nameof(state));
         }
         return state;
+    }
+}
+
+/// <summary>Interpolates display-only car poses between fixed-step states.</summary>
+public static class TrainConsistMotionInterpolator
+{
+    public static TrainConsistMotionState Interpolate(
+        TrainConsistMotionState previous,
+        TrainConsistMotionState current,
+        double alpha)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(current);
+        if (previous.Cars.Count != current.Cars.Count)
+            throw new ArgumentException("Render interpolation requires matching consist sizes.", nameof(current));
+        if (!double.IsFinite(alpha))
+            throw new ArgumentOutOfRangeException(nameof(alpha));
+        var blend = Math.Clamp(alpha, 0, 1);
+        var cars = new TrainCarMotionState[current.Cars.Count];
+        for (var i = 0; i < cars.Length; i++)
+        {
+            var from = previous.Cars[i];
+            var to = current.Cars[i];
+            cars[i] = new TrainCarMotionState(
+                to.MassKg,
+                from.SpeedMetersPerSecond + (to.SpeedMetersPerSecond - from.SpeedMetersPerSecond) * blend,
+                from.DistanceMeters + (to.DistanceMeters - from.DistanceMeters) * blend);
+        }
+        return new TrainConsistMotionState(cars);
     }
 }
 
