@@ -34,16 +34,20 @@ public sealed class TrackShapeTextureAssetLoader
         foreach (var asset in discovery.Found)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!asset.Path.EndsWith(".ace", StringComparison.OrdinalIgnoreCase))
+            var extension = Path.GetExtension(asset.Path);
+            if (!extension.Equals(".ace", StringComparison.OrdinalIgnoreCase) &&
+                !extension.Equals(".dds", StringComparison.OrdinalIgnoreCase))
             {
                 failed.Add(new TrackShapeTextureLoadIssue(asset.Path,
-                    "This texture format is not yet supported by the browser texture decoder."));
+                    "Only ACE and DXT-compressed DDS textures are currently supported."));
                 continue;
             }
 
             try
             {
-                var texture = reader.Read(store, asset.Path);
+                var texture = extension.Equals(".dds", StringComparison.OrdinalIgnoreCase)
+                    ? new DdsTextureReader().Read(store, asset.Path)
+                    : reader.Read(store, asset.Path);
                 // Convert packed 16-bit and DXT ACE formats to the RGBA8
                 // representation consumed by the shared WebGL material path.
                 texture = AceTexturePngEncoder.ToWebGlRgba8(texture);
