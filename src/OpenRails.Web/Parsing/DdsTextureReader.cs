@@ -111,7 +111,7 @@ public sealed class DdsTextureReader
             _ => throw Invalid(sourcePath, $"uses unsupported DXGI format {dxgiFormat}")
         };
         return ReadUncompressedLevels(reader, sourcePath, width, height, mipCount, 32,
-            layout, 0, 0, 0, 0, 0);
+            layout, 0, 0, 0, 0, 0, 0);
     }
 
     private static AceTextureData ReadBlockCompressed(BinaryReader reader, string sourcePath,
