@@ -76,6 +76,19 @@ public sealed class TerrainMeshBuilderTests
     }
 
     [Fact]
+    public void CarriesNativeWaterPatchFlagsIntoTerrainMesh()
+    {
+        var (tile, _) = CreateFlatTile(flags: null);
+        var waterPatch = new TerrainPatch(0x40, 1024, 0, 1024, 1, 0, 8, 0,
+            0.1f, 0.2f, 0.01f, 0, 0, 0.02f, 0);
+        var waterSet = new TerrainPatchSet(100, 1, new[] { waterPatch });
+
+        var mesh = BuildWithClampedEdgeSamples(tile, waterSet);
+
+        Assert.True(Assert.Single(mesh.Patches).WaterEnabled);
+    }
+
+    [Fact]
     public void RejectsInvalidTerrainPatchGeometryBeforeBuildingMesh()
     {
         var (tile, _) = CreateFlatTile(flags: null);
