@@ -166,6 +166,7 @@
     private TrackNetworkRoute? lastMotionRoute;
     private IVirtualContentStore? lastStore;
     private ConsistMetadata? lastConsist;
+    private string? lastTerrainSeasonFolder;
     private bool motionUpdatePending;
     private TrackVectorPath? selectedTrackPath;
     private readonly Dictionary<int, TrackShapeAssetMesh> rollingStockMeshesByUid = [];
@@ -213,6 +214,12 @@
             rollingStockMeshesByUid.Clear();
             rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
             rollingStockTextureIndexes = [];
+        }
+        if (!string.Equals(lastTerrainSeasonFolder, TerrainSeasonFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            lastTerrainSeasonFolder = TerrainSeasonFolder;
+            if (hasDrawn)
+                sceneGeometryUpdatePending = true;
         }
         if (!ReferenceEquals(lastMotionState, MotionState))
         {
