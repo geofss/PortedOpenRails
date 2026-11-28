@@ -134,7 +134,10 @@ public sealed class TerrainMeshBuilder
             totalElevation / vertices.Length,
             vertices,
             indices,
-            lodDistance);
+            lodDistance)
+        {
+            WaterEnabled = patch.WaterEnabled
+        };
     }
 
     private static IReadOnlyList<int> BuildIndices(
@@ -235,7 +238,10 @@ public sealed record TerrainPatchMesh(
     float AverageRelativeElevation,
     IReadOnlyList<TerrainMeshVertex> Vertices,
     IReadOnlyList<int> Indices,
-    int LodDistance);
+    int LodDistance)
+{
+    public bool WaterEnabled { get; init; }
+}
 
 public sealed class TerrainTileMesh
 {
