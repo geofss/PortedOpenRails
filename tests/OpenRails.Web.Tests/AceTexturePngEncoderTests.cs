@@ -50,6 +50,17 @@ public sealed class AceTexturePngEncoderTests
     }
 
     [Fact]
+    public void RejectsPackedAceTextureWhoseExpandedRgbaExceedsBrowserLimit()
+    {
+        var oversized = new AceTextureData(8192, 8192, AceTexturePixelFormat.Dxt1,
+            false, true, 0, new[] { Array.Empty<byte>() },
+            Array.Empty<AceTextureChannel>());
+
+        Assert.Throws<InvalidDataException>(() =>
+            AceTexturePngEncoder.DecodeRgbaBaseLevel(oversized));
+    }
+
+    [Fact]
     public void NormalizesPackedAceTextureForWebGlUpload()
     {
         var packed = new AceTextureData(1, 1, AceTexturePixelFormat.Bgr565,
