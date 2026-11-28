@@ -311,6 +311,7 @@
         {
             <p class="hint">Large archive upload: @((largeUploadBytes / 1_000_000_000d).ToString("N2")) / @((largeUploadTotalBytes / 1_000_000_000d).ToString("N2")) GB (@largeUploadPercent%)</p>
             <progress max="100" value="@largeUploadPercent"></progress>
+            <button type="button" class="secondary" @onclick="CancelLargeUpload" disabled="@(uploadCancellation is null)">Cancel upload</button>
         }
         @if (!string.IsNullOrWhiteSpace(largePackageMessage))
         {
@@ -1112,6 +1113,7 @@
     private string? errorMessage;
     private bool isLoading;
     private bool largeUploadInProgress;
+    private CancellationTokenSource? uploadCancellation;
     private long largeUploadBytes;
     private long largeUploadTotalBytes;
     private int largeUploadPercent;
@@ -1670,7 +1672,10 @@
                     });
                 });
                 using var progressReference = DotNetObjectReference.Create(progress);
-                var stored = await BrowserPackageArchiveUploader.StoreAsync(JS, file, progressReference);
+                using var cancellation = new CancellationTokenSource();
+                uploadCancellation = cancellation;
+                var stored = await BrowserPackageArchiveUploader.StoreAsync(
+                    JS, file, progressReference, cancellation.Token);
                 storedPackages.RemoveAll(item => item.Id == stored.Id);
                 storedPackages.Insert(0, stored);
                 largePackageMessage = $"Uploaded {stored.FileName} ({(stored.SizeBytes / 1_000_000_000d):N2} GB) to browser OPFS storage. Persistent-storage protection: {(stored.PersistentStorageGranted ? "granted" : "not granted")}. Select Index ZIP contents, then Load route into simulator for supported packages.";
@@ -1713,15 +1718,25 @@
             if (routeChoices.Count == 1)
                 await SelectRoute(routeChoices[0]);
         }
+        catch (OperationCanceledException) when (uploadCancellation?.IsCancellationRequested == true)
+        {
+            largePackageMessage = "Large archive upload canceled. Incomplete browser-storage data was discarded.";
+        }
         catch (Exception exception) when (exception is IOException || exception is InvalidDataException || exception is ArgumentException || exception is JSException)
         {
             errorMessage = exception.Message;
         }
         finally
         {
+            uploadCancellation = null;
             isLoading = false;
             largeUploadInProgress = false;
         }
+    }
+
+    private void CancelLargeUpload()
+    {
+        uploadCancellation?.Cancel();
     }
 
     private async Task HandleFilesSelected(InputFileChangeEventArgs args)
@@ -2020,6 +2035,7 @@
 
     public void Dispose()
     {
+        uploadCancellation?.Cancel();
         composite?.Dispose();
         foreach (var layer in layers)
             DisposePackageStore(layer.Store);
