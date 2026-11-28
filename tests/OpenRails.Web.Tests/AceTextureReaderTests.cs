@@ -143,11 +143,11 @@ public sealed class AceTextureReaderTests
     }
 
     [Fact]
-    public void LoadsShapeReferencedAceTexturesAndReportsUnsupportedDds()
+    public void LoadsShapeReferencedAceTexturesAndReportsUnsupportedOtherFormats()
     {
         const string acePath = "ROUTES/Test/TEXTURES/rail.ace";
         var aceReference = new TrackShapeTextureAssetReference(5, "rail.ace", null, acePath);
-        var ddsReference = new TrackShapeTextureAssetReference(5, "rail.dds", null, "ROUTES/Test/TEXTURES/rail.dds");
+        var ddsReference = new TrackShapeTextureAssetReference(5, "rail.bmp", null, "ROUTES/Test/TEXTURES/rail.bmp");
         var discovery = new TrackShapeTextureAssetDiscovery(
             new[] { aceReference, ddsReference },
             Array.Empty<TrackShapeTextureAssetIssue>());
@@ -157,7 +157,7 @@ public sealed class AceTextureReaderTests
 
         Assert.Equal(1, result.Loaded.Count);
         Assert.Equal(AceTexturePixelFormat.Rgba8, result.Loaded[0].Texture.PixelFormat);
-        Assert.Contains(result.Failed, issue => issue.Path == ddsReference.Path && issue.Reason.Contains("not yet supported"));
+        Assert.Contains(result.Failed, issue => issue.Path == ddsReference.Path && issue.Reason.Contains("Only ACE and DXT-compressed DDS"));
         Assert.Empty(result.Missing);
     }
 
