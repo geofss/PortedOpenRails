@@ -63,6 +63,9 @@ public static class AceTexturePngEncoder
 
     public static byte[] DecodeRgbaBaseLevel(AceTextureData texture)
     {
+        ArgumentNullException.ThrowIfNull(texture);
+        if (texture.MipLevels.Count == 0)
+            throw new InvalidDataException("ACE texture contains no base mip level.");
         var source = texture.MipLevels[0];
         var pixelCount = checked(texture.Width * texture.Height);
         var rgbaLength = checked(pixelCount * 4);
