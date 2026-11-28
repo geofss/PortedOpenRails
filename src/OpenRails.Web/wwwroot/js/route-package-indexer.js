@@ -260,6 +260,53 @@ export async function inspectArchive(id) {
 
 // Entry descriptors are persisted separately from the ZIP so later reads do not
 // need to rescan a potentially multi-gigabyte archive.
+/**
+ * Validate the persisted index independently of the archive scan. OPFS contents
+ * can outlive a tab and may be truncated or modified, so never trust cached
+ * offsets merely because inspectArchive produced them previously.
+ */
+export function validateStoredIndex(index, id, archiveSize) {
+    if (!index || index.version !== 1 || validateId(index.id) !== id ||
+        !Array.isArray(index.entries) || index.entries.length > MAX_ENTRIES ||
+        !Number.isSafeInteger(archiveSize) || archiveSize < 22) {
+        throw new Error("Stored ZIP index is invalid or belongs to another archive.");
+    }
+
+    const entriesByPath = new Map();
+    const dataRanges = [];
+    for (const entry of index.entries) {
+        if (!entry || typeof entry.path !== "string" ||
+            normalizeEntryPath(entry.path) !== entry.path ||
+            !Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0 ||
+            entry.uncompressedSize > 30_000_000_000 ||
+            !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize < 0 ||
+            entry.compressedSize > 30_000_000_000 ||
+            !Number.isSafeInteger(entry.dataOffset) || entry.dataOffset < 30 ||
+            !Number.isSafeInteger(entry.dataOffset + entry.compressedSize) ||
+            entry.dataOffset + entry.compressedSize > archiveSize ||
+            !Number.isInteger(entry.compressionMethod) ||
+            (entry.compressionMethod !== 0 && entry.compressionMethod !== 8) ||
+            !Number.isInteger(entry.crc32) || entry.crc32 < 0 || entry.crc32 > UINT32_MAX) {
+            throw new Error("Stored ZIP index contains an invalid entry descriptor.");
+        }
+        const key = entry.path.toLocaleLowerCase("en-US");
+        if (entriesByPath.has(key)) throw new Error("Stored ZIP index contains duplicate virtual paths.");
+        entriesByPath.set(key, entry);
+        if (entry.compressedSize > 0) {
+            dataRanges.push({ start: entry.dataOffset, end: entry.dataOffset + entry.compressedSize, path: entry.path });
+        }
+    }
+
+    dataRanges.sort((a, b) => a.start - b.start);
+    for (let position = 1; position < dataRanges.length; position++) {
+        if (dataRanges[position].start < dataRanges[position - 1].end) {
+            throw new Error("Stored ZIP index contains overlapping entry data: " +
+                dataRanges[position - 1].path + " and " + dataRanges[position].path);
+        }
+    }
+    return entriesByPath;
+}
+
 async function readStoredIndex(directory, id) {
     const cached = archiveContextCache.get(id);
     if (cached) {
@@ -272,30 +319,6 @@ async function readStoredIndex(directory, id) {
 
     const handle = await directory.getFileHandle(id + ".index.json");
     const index = JSON.parse(await (await handle.getFile()).text());
-    if (index.version !== 1 || validateId(index.id) !== id ||
-        !Array.isArray(index.entries) || index.entries.length > MAX_ENTRIES) {
-        throw new Error("Stored ZIP index is invalid or belongs to another archive.");
-    }
-
-    const entriesByPath = new Map();
-    for (const entry of index.entries) {
-        if (!entry || typeof entry.path !== "string" ||
-            normalizeEntryPath(entry.path) !== entry.path ||
-            !Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0 ||
-            entry.uncompressedSize > 30_000_000_000 ||
-            !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize < 0 ||
-            entry.compressedSize > 30_000_000_000 ||
-            !Number.isSafeInteger(entry.dataOffset) || entry.dataOffset < 0 ||
-            !Number.isInteger(entry.compressionMethod) ||
-            (entry.compressionMethod !== 0 && entry.compressionMethod !== 8) ||
-            !Number.isInteger(entry.crc32) || entry.crc32 < 0 || entry.crc32 > UINT32_MAX) {
-            throw new Error("Stored ZIP index contains an invalid entry descriptor.");
-        }
-        const key = entry.path.toLocaleLowerCase("en-US");
-        if (entriesByPath.has(key)) throw new Error("Stored ZIP index contains duplicate virtual paths.");
-        entriesByPath.set(key, entry);
-    }
-
     const metadata = JSON.parse(await (await directory.getFileHandle(id + ".json")).getFile().then(file => file.text()));
     const archiveFile = await (await directory.getFileHandle(id + ".zip")).getFile();
     if (validateId(metadata.id) !== id ||
@@ -304,6 +327,7 @@ async function readStoredIndex(directory, id) {
         throw new Error("Staged archive or metadata does not match the stored index.");
     }
 
+    const entriesByPath = validateStoredIndex(index, id, archiveFile.size);
     const context = { index, entriesByPath, archiveFile };
     archiveContextCache.set(id, context);
     while (archiveContextCache.size > MAX_CACHED_ARCHIVE_CONTEXTS) {
