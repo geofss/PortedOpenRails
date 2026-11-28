@@ -33,6 +33,17 @@
             <option value="high">High · maximum preview detail</option>
         </select>
         <button type="button" class="secondary" @onclick="ResetQuality">Reset to High</button>
+        <label for="route-terrain-season">Terrain season</label>
+        <select id="route-terrain-season" value="@(TerrainSeasonFolder ?? string.Empty)" @onchange="ChangeTerrainSeason">
+            <option value="">Default</option>
+            <option value="Snow">Snow</option>
+            <option value="Spring">Spring</option>
+            <option value="Autumn">Autumn</option>
+            <option value="Winter">Winter</option>
+            <option value="SpringSnow">Spring snow</option>
+            <option value="AutumnSnow">Autumn snow</option>
+            <option value="WinterSnow">Winter snow</option>
+        </select>
         <span class="hint">Preset changes render resolution, terrain and scenery CPU/GPU working-set limits, visible tile counts, track sampling, and geometry budgets. Changing quality releases the previous viewport cache before rebuilding it.</span>
         @if (!string.IsNullOrWhiteSpace(qualityStorageWarning))
         {
@@ -354,6 +365,26 @@
             if (!saved) qualityStorageWarning = "Browser storage is unavailable; quality selection applies for this session only.";
         }
         catch (JSException) { renderError = "Unable to change the route preview camera."; }
+    }
+
+    private async Task ChangeTerrainSeason(ChangeEventArgs args)
+    {
+        var requested = args.Value?.ToString();
+        var selected = string.IsNullOrWhiteSpace(requested) ? null : requested;
+        var supported = new[] { "Snow", "Spring", "Autumn", "Winter", "SpringSnow", "AutumnSnow", "WinterSnow" };
+        if (selected is not null && !supported.Contains(selected, StringComparer.OrdinalIgnoreCase))
+            return;
+        TerrainSeasonFolder = selected;
+        lastTerrainSeasonFolder = selected;
+        if (initialized && module is not null)
+        {
+            try { await UpdateDynamicSceneAsync(); }
+            catch (Exception exception)
+            {
+                renderError = $"Seasonal terrain update failed: {exception.Message}";
+                await InvokeAsync(StateHasChanged);
+            }
+        }
     }
 
     private async Task ChangeQuality(ChangeEventArgs args)
