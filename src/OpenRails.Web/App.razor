@@ -1608,6 +1608,9 @@
 
     private async Task DeleteStoredPackageAsync(StoredBrowserPackage package)
     {
+        if (isLoading || isBuildingRoute)
+            return;
+
         try
         {
             // If this OPFS package was already loaded, remove its in-memory content
@@ -1622,6 +1625,7 @@
                     loadedStagedPackageNames.Remove(package.Id);
             }
 
+            isLoading = true;
             await BrowserPackageArchiveUploader.DeleteAsync(JS, package.Id);
             storedPackages.RemoveAll(item => item.Id == package.Id);
             indexedPackages.Remove(package.Id);
@@ -1631,6 +1635,10 @@
         catch (JSException exception)
         {
             errorMessage = $"Could not delete the staged archive: {exception.Message}";
+        }
+        finally
+        {
+            isLoading = false;
         }
     }
 
