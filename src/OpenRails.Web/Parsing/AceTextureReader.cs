@@ -171,7 +171,7 @@ public sealed class AceTextureReader
             mipLevels.Add((byte[])buffer.Clone());
         }
 
-        return new AceTextureData(width, height, format, (options & AceTextureOptions.MipMaps) != 0,
+        return AceTextureData.CreateOwned(width, height, format, (options & AceTextureOptions.MipMaps) != 0,
             true, alphaBits, mipLevels, channels);
     }
 
@@ -236,7 +236,7 @@ public sealed class AceTextureReader
             mipLevels.Add(pixelBytes);
         }
 
-        return new AceTextureData(width, height, AceTexturePixelFormat.Rgba8,
+        return AceTextureData.CreateOwned(width, height, AceTexturePixelFormat.Rgba8,
             (options & AceTextureOptions.MipMaps) != 0, false, alphaBits, mipLevels, channels);
     }
 
@@ -307,6 +307,21 @@ public sealed class AceTextureData
 
     public AceTextureData(int width, int height, AceTexturePixelFormat pixelFormat, bool hasMipMaps,
         bool isRawData, byte alphaBits, IEnumerable<byte[]> mipLevels, IEnumerable<AceTextureChannel> channels)
+        : this(width, height, pixelFormat, hasMipMaps, isRawData, alphaBits, mipLevels, channels, takeOwnership: false)
+    {
+    }
+
+    // The ACE reader creates fresh mip arrays and transfers their ownership here.
+    // Avoid cloning every decoded level a second time, which otherwise doubles peak
+    // memory while loading large route texture sets.
+    internal static AceTextureData CreateOwned(int width, int height, AceTexturePixelFormat pixelFormat,
+        bool hasMipMaps, bool isRawData, byte alphaBits, IEnumerable<byte[]> mipLevels,
+        IEnumerable<AceTextureChannel> channels) =>
+        new(width, height, pixelFormat, hasMipMaps, isRawData, alphaBits, mipLevels, channels, takeOwnership: true);
+
+    private AceTextureData(int width, int height, AceTexturePixelFormat pixelFormat, bool hasMipMaps,
+        bool isRawData, byte alphaBits, IEnumerable<byte[]> mipLevels, IEnumerable<AceTextureChannel> channels,
+        bool takeOwnership)
     {
         Width = width;
         Height = height;
@@ -314,7 +329,10 @@ public sealed class AceTextureData
         HasMipMaps = hasMipMaps;
         IsRawData = isRawData;
         AlphaBits = alphaBits;
-        MipLevels = Array.AsReadOnly(mipLevels.Select(level => (byte[])level.Clone()).ToArray());
+        var levels = mipLevels.ToArray();
+        MipLevels = Array.AsReadOnly(takeOwnership
+            ? levels
+            : levels.Select(level => (byte[])level.Clone()).ToArray());
         Channels = Array.AsReadOnly(channels.ToArray());
     }
 }
