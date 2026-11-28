@@ -57,9 +57,11 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
                 try
                 {
                     await using var source = await reference.OpenReadStreamAsync(MaximumEntryBytes, cancellationToken);
-                    // The validated ZIP index supplies the exact size. Pre-sizing
-                    // avoids MemoryStream's repeated doubling/copying for large assets.
-                    await using var target = new MemoryStream(expectedEntryBytes);
+                    // Use the index to validate the entry before allocation, but cap
+                    // the initial reservation so a single large asset does not eagerly
+                    // claim hundreds of MiB before its bytes have actually been read.
+                    const int initialBufferBytes = 1024 * 1024;
+                    await using var target = new MemoryStream(Math.Min(expectedEntryBytes, initialBufferBytes));
                     var buffer = new byte[81920];
                     while (true)
                     {
