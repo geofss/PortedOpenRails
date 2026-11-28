@@ -44,16 +44,9 @@ public sealed class TrackShapeTextureAssetLoader
             try
             {
                 var texture = reader.Read(store, asset.Path);
-                // WebGL's current material path uploads RGBA8. Decode packed 16-bit
-                // and DXT ACE base levels here instead of silently dropping valid
-                // original rolling-stock and scenery textures at render time.
-                if (texture.IsRawData && texture.PixelFormat != AceTexturePixelFormat.Rgba8)
-                {
-                    var rgba = AceTexturePngEncoder.DecodeRgbaBaseLevel(texture);
-                    texture = AceTextureData.CreateOwned(texture.Width, texture.Height,
-                        AceTexturePixelFormat.Rgba8, false, false, texture.AlphaBits,
-                        new[] { rgba }, texture.Channels);
-                }
+                // Convert packed 16-bit and DXT ACE formats to the RGBA8
+                // representation consumed by the shared WebGL material path.
+                texture = AceTexturePngEncoder.ToWebGlRgba8(texture);
                 var textureBytes = texture.MipLevels.Aggregate(0L,
                     (total, mip) => checked(total + mip.LongLength));
                 if (textureBytes > maximumDecodedBytes - retainedBytes)
