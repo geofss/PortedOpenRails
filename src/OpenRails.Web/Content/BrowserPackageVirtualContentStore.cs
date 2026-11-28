@@ -13,12 +13,12 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
     public const long MaximumExpandedPackageBytes = 2L * 1024 * 1024 * 1024;
     public const long MaximumEntryBytes = 512L * 1024 * 1024;
 
-    private readonly Dictionary<string, byte[]> entries;
+    private readonly Dictionary<string, (byte[] Buffer, int Length)> entries;
     private bool disposed;
 
     public IReadOnlyCollection<string> Paths { get; }
 
-    private BrowserPackageVirtualContentStore(Dictionary<string, byte[]> entries)
+    private BrowserPackageVirtualContentStore(Dictionary<string, (byte[] Buffer, int Length)> entries)
     {
         this.entries = entries;
         Paths = Array.AsReadOnly(entries.Keys.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray());
@@ -35,7 +35,7 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
 
         var module = await js.InvokeAsync<IJSObjectReference>(
             "import", cancellationToken, "./js/route-package-indexer.js");
-        var loaded = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var loaded = new Dictionary<string, (byte[] Buffer, int Length)>(StringComparer.OrdinalIgnoreCase);
         long totalBytes = 0;
         try
         {
@@ -64,7 +64,9 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
                             throw new InvalidDataException($"Route package entry exceeds the supported size: {path}");
                         await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     }
-                    if (!loaded.TryAdd(path, target.ToArray()))
+                    if (!target.TryGetBuffer(out var segment))
+                        throw new InvalidOperationException($"Could not retain the decoded route entry buffer: {path}");
+                    if (!loaded.TryAdd(path, (segment.Array!, checked((int)target.Length))))
                         throw new InvalidDataException($"Duplicate virtual content path in staged archive: {path}");
                 }
                 finally
@@ -99,17 +101,17 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
     {
         ThrowIfDisposed();
         var normalized = VirtualPath.Normalize(path);
-        return entries.TryGetValue(normalized, out var bytes)
-            ? new MemoryStream(bytes, writable: false)
+        return entries.TryGetValue(normalized, out var entry)
+            ? new MemoryStream(entry.Buffer, 0, entry.Length, writable: false, publiclyVisible: false)
             : throw new FileNotFoundException($"Virtual content file not found: {normalized}", normalized);
     }
 
     public bool TryOpenRead(string path, out Stream? stream)
     {
         ThrowIfDisposed();
-        if (entries.TryGetValue(VirtualPath.Normalize(path), out var bytes))
+        if (entries.TryGetValue(VirtualPath.Normalize(path), out var entry))
         {
-            stream = new MemoryStream(bytes, writable: false);
+            stream = new MemoryStream(entry.Buffer, 0, entry.Length, writable: false, publiclyVisible: false);
             return true;
         }
         stream = null;
