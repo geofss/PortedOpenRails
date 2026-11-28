@@ -74,6 +74,19 @@ export function isValidIndexedGeometry(vertices, indices, vertexStride = 5) {
   return true;
 }
 
+export function isValidWaterGeometry(vertices, indices) {
+  if (!isNumericBuffer(vertices) || vertices.length === 0 || vertices.length % 3 !== 0 ||
+      !isNumericBuffer(indices) || indices.length === 0 || indices.length % 3 !== 0) return false;
+  for (let i = 0; i < vertices.length; i++) {
+    if (!Number.isFinite(vertices[i])) return false;
+  }
+  const vertexCount = vertices.length / 3;
+  for (let i = 0; i < indices.length; i++) {
+    if (!Number.isSafeInteger(indices[i]) || indices[i] < 0 || indices[i] >= vertexCount) return false;
+  }
+  return true;
+}
+
 export function isValidLineGeometry(vertices) {
   if (!isNumericBuffer(vertices) || vertices.length % 3 !== 0) return false;
   for (let i = 0; i < vertices.length; i++) {
@@ -328,6 +341,7 @@ export function cleanup() {
     for (const texture of shapeTextures) gl.deleteTexture(texture);
     if (program) gl.deleteProgram(program);
     if (terrainProgram) gl.deleteProgram(terrainProgram);
+    if (waterProgram) gl.deleteProgram(waterProgram);
     if (shapeProgram) gl.deleteProgram(shapeProgram);
   }
   gl = program = terrainProgram = waterProgram = shapeProgram = canvasRef = null;
@@ -537,10 +551,9 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     terrainTextures = textures.map(uploadRgbaTexture);
     uploadedTerrainPixels = textures;
   }
-  const waterPatches = all.filter(patch => ArrayBuffer.isView(patch.waterVertices) &&
-    patch.waterVertices.length === (patch.vertices.length / 5) * 3 &&
-    patch.indices.length > 0 && patch.indices.every(index => Number.isSafeInteger(index) &&
-      index >= 0 && index < patch.waterVertices.length / 3));
+  const waterPatches = all.filter(patch =>
+    patch.waterVertices?.length === (patch.vertices.length / 5) * 3 &&
+    isValidWaterGeometry(patch.waterVertices, patch.indices));
 
   const all = patches;
   if(!all.length && (!shapeBatches.length) && (!trackLines.length) && (!trackMesh || !trackMesh.vertices.length)) return;
