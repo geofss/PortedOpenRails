@@ -152,6 +152,45 @@ public sealed class DemoModel1AcceptanceTests
             asset.ConsistName == operationalConsist!.Name && asset.IsEngine &&
             asset.TractionMetadata is not null);
 
+        // Exercise the complete real rolling-stock asset chain: resolve each
+        // WagonShape, parse its original .s mesh, discover TRAINSET-local images,
+        // decode ACE/DXT DDS pixels and verify the browser-facing RGBA8 payload.
+        var rollingShapeLoader = new RollingStockShapeAssetLoader();
+        var rollingShapeAssets = new List<TrackShapeAssetMesh>();
+        var rollingTextureDiscoveries = new List<TrackShapeTextureAssetDiscovery>();
+        uint rollingShapeIndex = 0;
+        foreach (var car in operationalConsist.Cars.Where(car => !car.IsEndOfTrain))
+        {
+            var reference = consistCatalog.CarAssets.FirstOrDefault(asset =>
+                asset.ConsistName == operationalConsist.Name && asset.Uid == car.Uid);
+            if (reference?.ShapeFound != true || reference.ShapeAssetPath is null)
+                continue;
+
+            var shapeReference = new RollingStockShapeAssetReference(
+                reference.Metadata?.ShapeFileName ?? Path.GetFileName(reference.ShapeAssetPath),
+                reference.ShapeAssetPath);
+            var mesh = rollingShapeLoader.Load(store, shapeReference);
+            var asset = new TrackShapeAssetMesh(rollingShapeIndex++,
+                Path.GetFileName(reference.ShapeAssetPath), reference.ShapeAssetPath, mesh);
+            rollingShapeAssets.Add(asset);
+            rollingTextureDiscoveries.Add(new RollingStockTextureAssetLocator().Locate(
+                store, reference.Folder, new[] { asset }));
+        }
+
+        Assert.NotEmpty(rollingShapeAssets);
+        var rollingTextureDiscovery = new TrackShapeTextureAssetDiscovery(
+            rollingTextureDiscoveries.SelectMany(discovery => discovery.Found),
+            rollingTextureDiscoveries.SelectMany(discovery => discovery.Missing));
+        var rollingTextureLoad = new TrackShapeTextureAssetLoader().Load(
+            store, rollingTextureDiscovery, maximumDecodedBytes: 512L * 1024 * 1024);
+        Assert.NotEmpty(rollingTextureLoad.Loaded);
+        Assert.All(rollingTextureLoad.Loaded, texture =>
+            Assert.Equal(AceTexturePixelFormat.Rgba8, texture.Texture.PixelFormat));
+
+        Assert.NotEmpty(route.TrackShapeMeshes.Textures.Loaded);
+        Assert.All(route.TrackShapeMeshes.Textures.Loaded, texture =>
+            Assert.Equal(AceTexturePixelFormat.Rgba8, texture.Texture.PixelFormat));
+
         var consistLengthMeters = operationalConsist!.Cars
             .Where(car => !car.IsEndOfTrain)
             .Sum(car =>
