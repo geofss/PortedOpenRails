@@ -7,6 +7,29 @@ namespace OpenRails.Web.Tests;
 
 public sealed class BrowserTrainDrivingControllerTests
 {
+    [Fact]
+    public void InterpolatedStateIsForDisplayAndDoesNotReplacePhysicsState()
+    {
+        var consist = new ConsistMetadata("DisplayInterpolation", new[]
+        {
+            new ConsistCar("Engine", "Diesel", 1, true, false, false)
+        }, "display-interpolation.con");
+        var traction = new LocomotiveTractionMetadata(
+            "DisplayInterpolation", 1_500, 1_500, 100_000, 100, 0, null, "display.eng");
+        var setup = new TrainConsistSimulationSetupBuilder().Build(
+            consist, new[] { CreateAsset(1, "Engine", true, 1_000, 10, 4_000, traction) }, 500);
+        var controller = new BrowserTrainDrivingController(setup);
+
+        controller.SetThrottle(50);
+        controller.Advance(0.025);
+
+        var physicsState = controller.State;
+        var displayState = controller.InterpolatedState;
+        Assert.True(physicsState.Cars[0].SpeedMetersPerSecond > 0);
+        Assert.True(displayState.Cars[0].SpeedMetersPerSecond > 0);
+        Assert.True(displayState.Cars[0].SpeedMetersPerSecond < physicsState.Cars[0].SpeedMetersPerSecond);
+        Assert.Equal(physicsState.Cars, controller.State.Cars);
+    }
 
     [Fact]
     public void EmergencyStopRemainsLatchedAgainstThrottleAndBrakeInputsUntilReleased()
