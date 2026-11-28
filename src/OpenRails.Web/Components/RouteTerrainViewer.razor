@@ -640,7 +640,7 @@
         terrainTextureIndexes.Clear();
         int ResolveTerrainTexture(LoadedTerrainTextureAsset? asset)
         {
-            if (asset is null || asset.Reference.SeasonFolder is not null ||
+            if (asset is null ||
                 asset.Texture.PixelFormat != AceTexturePixelFormat.Rgba8 ||
                 asset.Texture.MipLevels.Count == 0)
                 return -1;
