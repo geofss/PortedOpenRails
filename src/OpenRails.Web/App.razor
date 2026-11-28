@@ -238,7 +238,7 @@
                                 <h3>Audio</h3>
                                 <p>Upstream controls: sound volume, external sound heard internally, sound detail level.</p>
                                 <label>Browser audio output <input type="range" min="0" max="100" @bind="browserAudioVolume" @bind:after="SaveBrowserPreferencesAsync" /> @browserAudioVolume%</label>
-                                <p class="hint">Volume preference is not yet wired to the simulator audio mixer.</p>
+                                <p class="hint">This setting controls the browser audio output used by the active driving sound engine. Native Open Rails WAV sound-set playback and mixer parity are still pending.</p>
                                 break;
                             case "Video":
                                 <h3>Video</h3>
@@ -737,6 +737,8 @@
                             <TrainDrivingControls @key="drivingController"
                                 Controller="drivingController!"
                                 Consist="SelectedConsist"
+                                AudioVolume="@browserAudioVolume"
+                                AudioVolumeChanged="SetBrowserAudioVolumeAsync"
                                 StorageKey="@SimulationSnapshotKey"
                                 AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
                                 AiServiceSignalConstraints="AiServiceSignalConstraints"
@@ -995,6 +997,12 @@
         selectedConsistName = consist.Name;
         selectedServicePath = null;
         InitializeSimulationSetup();
+    }
+
+    private async Task SetBrowserAudioVolumeAsync(int value)
+    {
+        browserAudioVolume = Math.Clamp(value, 0, 100);
+        await SaveBrowserPreferencesAsync();
     }
 
     private async Task SaveBrowserPreferencesAsync()

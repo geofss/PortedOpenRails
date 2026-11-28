@@ -35,7 +35,14 @@
                     var binding = CabViewControlBindingResolver.Resolve(control);
                     <div class="or-cab-live-control">
                         <strong>@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)</strong>
-                        @if (binding == CabViewControlBinding.ThrottleLever && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
+                        @if (control.Kind.Equals("gauge", StringComparison.OrdinalIgnoreCase) &&
+                            binding != CabViewControlBinding.NotConnected && control.Maximum > control.Minimum)
+                        {
+                            <meter min="@control.Minimum" max="@control.Maximum" value="@GetGaugeValue(control, binding)"
+                                   aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"></meter>
+                            <output aria-live="polite">@GetLiveValue(binding)</output>
+                        }
+                        else if (binding == CabViewControlBinding.ThrottleLever && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
                         {
                             <label>Throttle · @Controller.ThrottlePercent.ToString("N0")%</label>
                             <input type="range" min="0" max="100" step="1" value="@Controller.ThrottlePercent" aria-label="Cab throttle"
@@ -107,6 +114,25 @@
         if (Controller is not null && int.TryParse(args.Value?.ToString(), out var value) &&
             Enum.IsDefined(typeof(TrainReverserPosition), value))
             Controller.SetReverser((TrainReverserPosition)value);
+    }
+
+    private double GetGaugeValue(CabViewControlDefinition control, CabViewControlBinding binding)
+    {
+        if (Controller is null) return control.Minimum;
+        var lead = Controller.InterpolatedState.Cars.FirstOrDefault();
+        var speed = (lead?.SpeedMetersPerSecond ?? 0) * 3.6;
+        if (control.Units.Contains("mph", StringComparison.OrdinalIgnoreCase))
+            speed /= 1.609344;
+        var value = binding switch
+        {
+            CabViewControlBinding.Speedometer => speed,
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => Controller.ThrottlePercent,
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => Controller.BrakePercent,
+            CabViewControlBinding.BrakePipe => Controller.BrakePipeState.PressuresKPa.FirstOrDefault(),
+            CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.FirstOrDefault(),
+            _ => control.Minimum
+        };
+        return Math.Clamp(value, control.Minimum, control.Maximum);
     }
 
     private string GetLiveValue(CabViewControlBinding binding)

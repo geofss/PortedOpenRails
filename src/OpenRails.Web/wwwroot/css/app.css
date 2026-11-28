@@ -571,6 +571,26 @@ input[type="range"] { accent-color: #4776a8; }
     color: #fff;
     font-variant-numeric: tabular-nums;
 }
+.or-cab-live-control meter {
+    display: block;
+    width: 100%;
+    height: 12px;
+    appearance: none;
+    border: 1px solid #777;
+    background: #101010;
+}
+.or-cab-live-control meter::-webkit-meter-bar {
+    background: #101010;
+    border: 0;
+    border-radius: 0;
+}
+.or-cab-live-control meter::-webkit-meter-optimum-value {
+    background: #79b6d2;
+    transition: width 100ms linear;
+}
+.or-cab-live-control meter::-moz-meter-bar {
+    background: #79b6d2;
+}
 .or-cab-live-control input,
 .or-cab-live-control select {
     width: 100%;

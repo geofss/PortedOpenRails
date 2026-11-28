@@ -193,6 +193,8 @@
     [Parameter, EditorRequired] public BrowserTrainDrivingController Controller { get; set; } = default!;
     [Parameter] public ConsistMetadata? Consist { get; set; }
     [Parameter] public string StorageKey { get; set; } = "default";
+    [Parameter] public int AudioVolume { get; set; } = 80;
+    [Parameter] public EventCallback<int> AudioVolumeChanged { get; set; }
     private IReadOnlyList<ConsistCar> DrivingCars => Consist?.Cars.Where(car => !car.IsEndOfTrain).ToArray() ?? Array.Empty<ConsistCar>();
     [Parameter] public EventCallback<TrainConsistMotionState> MotionChanged { get; set; }
     [Parameter] public ServiceRouteStartPosition? AiServiceRoutePlan { get; set; }
@@ -333,6 +335,15 @@
         }
     }
 
+    protected override async Task OnParametersSetAsync()
+    {
+        var nextVolume = Math.Clamp(AudioVolume, 0, 100);
+        if (audioVolume == nextVolume) return;
+        audioVolume = nextVolume;
+        if (audioModule is not null)
+            await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -346,7 +357,7 @@
                 var storedSnapshot = await snapshotStorageModule.InvokeAsync<string?>("loadSnapshot", SnapshotKey);
                 hasSavedSnapshot = !string.IsNullOrWhiteSpace(storedSnapshot);
                 var savedSettings = await settingsModule.InvokeAsync<DrivingSettings>("loadSettings");
-                audioVolume = savedSettings.AudioVolume;
+                audioVolume = Math.Clamp(AudioVolume, 0, 100);
                 gamepadSensitivity = savedSettings.GamepadSensitivity;
                 await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
             }
@@ -415,9 +426,23 @@
 
     private sealed class DrivingSettings { public int AudioVolume { get; set; } = 35; public int GamepadSensitivity { get; set; } = 100; }
 
-    private async Task ChangeAudioVolume(ChangeEventArgs args) { if (!int.TryParse(args.Value?.ToString(), out var value)) return; audioVolume = Math.Clamp(value, 0, 100); if (audioModule is not null) await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d); await SaveSettingsAsync(); }
+    private async Task ChangeAudioVolume(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var value)) return;
+        audioVolume = Math.Clamp(value, 0, 100);
+        if (audioModule is not null) await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
+        await AudioVolumeChanged.InvokeAsync(audioVolume);
+        await SaveSettingsAsync();
+    }
     private async Task ChangeGamepadSensitivity(ChangeEventArgs args) { if (!int.TryParse(args.Value?.ToString(), out var value)) return; gamepadSensitivity = Math.Clamp(value, 50, 150); await SaveSettingsAsync(); }
-    private async Task ResetDrivingSettings() { audioVolume = 35; gamepadSensitivity = 100; if (audioModule is not null) await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d); await SaveSettingsAsync(); }
+    private async Task ResetDrivingSettings()
+    {
+        audioVolume = 80;
+        gamepadSensitivity = 100;
+        if (audioModule is not null) await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
+        await AudioVolumeChanged.InvokeAsync(audioVolume);
+        await SaveSettingsAsync();
+    }
     private async Task SaveSettingsAsync()
     {
         if (settingsModule is null) return;
