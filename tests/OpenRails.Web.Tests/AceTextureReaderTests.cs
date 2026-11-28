@@ -175,6 +175,23 @@ public sealed class AceTextureReaderTests
         Assert.Equal(raw, Assert.Single(texture.MipLevels));
     }
 
+    [Theory]
+    [InlineData(0x13, AceTexturePixelFormat.Dxt2)]
+    [InlineData(0x14, AceTexturePixelFormat.Dxt3)]
+    [InlineData(0x15, AceTexturePixelFormat.Dxt4)]
+    [InlineData(0x16, AceTexturePixelFormat.Dxt5)]
+    public void ReadsEveryNativeAceDxtSurfaceFormat(int surfaceFormat, AceTexturePixelFormat expected)
+    {
+        var raw = new byte[expected == AceTexturePixelFormat.Dxt1 ? 8 : 16];
+        using var store = CreateStore(("ROUTES/Test/TERRTEX/dxt.ace",
+            CreateAceFile(CreateRawDxtPayload(raw, surfaceFormat), compressed: false)));
+
+        var texture = new AceTextureReader().Read(store, "ROUTES/Test/TERRTEX/dxt.ace");
+
+        Assert.Equal(expected, texture.PixelFormat);
+        Assert.Equal(raw, Assert.Single(texture.MipLevels));
+    }
+
     [Fact]
     public void ReadsAndNormalizesEveryPacked16BitAceMipLevel()
     {
@@ -267,7 +284,7 @@ public sealed class AceTextureReaderTests
         return stream.ToArray();
     }
 
-    private static byte[] CreateRawDxtPayload(byte[] raw)
+    private static byte[] CreateRawDxtPayload(byte[] raw, int surfaceFormat = 0x12)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
@@ -275,7 +292,7 @@ public sealed class AceTextureReaderTests
         writer.Write((int)AceTextureOptions.RawData);
         writer.Write(4);
         writer.Write(4);
-        writer.Write(0x12);
+        writer.Write(surfaceFormat);
         writer.Write(0);
         writer.Write(new byte[128]);
         writer.Write(0); // mip offset
