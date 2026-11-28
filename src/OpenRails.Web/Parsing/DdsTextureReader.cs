@@ -164,6 +164,7 @@ public sealed class DdsTextureReader
             24 when redMask == 0x00FF0000 && greenMask == 0x0000FF00 &&
                     blueMask == 0x000000FF => UncompressedLayout.Bgr24,
             16 when redMask == 0xF800 && greenMask == 0x07E0 && blueMask == 0x001F => UncompressedLayout.Rgb565,
+            16 or 24 or 32 when HasValidChannelMasks(bits, redMask, greenMask, blueMask, alphaMask) => UncompressedLayout.Masked,
             _ => throw Invalid(sourcePath, $"uses unsupported {bits}-bit channel masks")
         };
         return ReadUncompressedLevels(reader, sourcePath, width, height, mipCount,
@@ -233,6 +234,19 @@ public sealed class DdsTextureReader
                             rgba[dst] = rgba[dst + 1] = rgba[dst + 2] = row[src];
                             rgba[dst + 3] = 255;
                             break;
+                        case UncompressedLayout.Masked:
+                            var packedValue = bits switch
+                            {
+                                16 => BinaryPrimitives.ReadUInt16LittleEndian(row.AsSpan(src, 2)),
+                                24 => (uint)(row[src] | row[src + 1] << 8 | row[src + 2] << 16),
+                                32 => BinaryPrimitives.ReadUInt32LittleEndian(row.AsSpan(src, 4)),
+                                _ => 0U
+                            };
+                            rgba[dst] = ExtractChannel(packedValue, redMask);
+                            rgba[dst + 1] = ExtractChannel(packedValue, greenMask);
+                            rgba[dst + 2] = ExtractChannel(packedValue, blueMask);
+                            rgba[dst + 3] = alphaMask == 0 ? (byte)255 : ExtractChannel(packedValue, alphaMask);
+                            break;
                     }
                 }
             }
@@ -244,6 +258,37 @@ public sealed class DdsTextureReader
         return AceTextureData.CreateOwned((int)width, (int)height, AceTexturePixelFormat.Rgba8,
             mipCount > 1, false, (byte)(alphaMask != 0 ? 8 : 0), levels,
             Array.Empty<AceTextureChannel>());
+    }
+
+    private static bool HasValidChannelMasks(uint bits, uint red, uint green, uint blue, uint alpha)
+    {
+        var validBits = bits == 32 ? uint.MaxValue : (1U << (int)bits) - 1U;
+        var masks = new[] { red, green, blue, alpha };
+        if (red == 0 || green == 0 || blue == 0 || masks.Any(mask => (mask & ~validBits) != 0))
+            return false;
+        for (var i = 0; i < masks.Length; i++)
+        {
+            if (masks[i] == 0) continue;
+            if (!IsContiguousMask(masks[i])) return false;
+            for (var j = i + 1; j < masks.Length; j++)
+                if ((masks[i] & masks[j]) != 0) return false;
+        }
+        return true;
+    }
+
+    private static bool IsContiguousMask(uint mask)
+    {
+        while ((mask & 1U) == 0) mask >>= 1;
+        return (mask & (mask + 1U)) == 0;
+    }
+
+    private static byte ExtractChannel(uint packed, uint mask)
+    {
+        var shift = 0;
+        while (((mask >> shift) & 1U) == 0) shift++;
+        var maximum = mask >> shift;
+        var value = (packed & mask) >> shift;
+        return (byte)Math.Round(value * 255d / maximum);
     }
 
     private static AceTexturePixelFormat ParseFourCc(string fourCc, string sourcePath) => fourCc switch
@@ -281,5 +326,5 @@ public sealed class DdsTextureReader
     private static InvalidDataException Invalid(string path, string reason) =>
         new($"DDS texture '{path}' {reason}.");
 
-    private enum UncompressedLayout { Rgba, Bgra, Bgrx, Rgb24, Bgr24, Rgb565, Luminance }
+    private enum UncompressedLayout { Rgba, Bgra, Bgrx, Rgb24, Bgr24, Rgb565, Luminance, Masked }
 }
