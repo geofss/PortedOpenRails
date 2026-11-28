@@ -1822,7 +1822,18 @@
             RebuildComposite();
 
             if (selectedRoute is not null)
+            {
                 await BuildRouteNetworkAsync(selectedRoute);
+                if (loadedRoute is null)
+                {
+                    var failedOrderMessage = routeBuildMessage;
+                    layers.Remove(layer);
+                    layers.Insert(index, layer);
+                    RebuildComposite();
+                    await BuildRouteNetworkAsync(selectedRoute);
+                    routeBuildMessage = $"Package order was restored because the requested priority could not load the selected route. {failedOrderMessage}";
+                }
+            }
         }
         finally
         {
