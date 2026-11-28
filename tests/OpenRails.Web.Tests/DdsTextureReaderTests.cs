@@ -30,7 +30,7 @@ public sealed class DdsTextureReaderTests
 
         var texture = new DdsTextureReader().Read(stream);
 
-        Assert.Equal(Enum.Parse<AceTexturePixelFormat>(format),
+        Assert.Equal(format switch { "DXT2" => AceTexturePixelFormat.Dxt2, "DXT3" => AceTexturePixelFormat.Dxt3, "DXT4" => AceTexturePixelFormat.Dxt4, _ => AceTexturePixelFormat.Dxt5 },
             texture.PixelFormat);
         Assert.Equal(payloadLength, texture.MipLevels[0].Length);
     }
@@ -102,7 +102,7 @@ public sealed class DdsTextureReaderTests
     [Fact]
     public void RejectsUnsupportedFourCc()
     {
-        using var stream = CreateDds("DXT2", 4, 4, new byte[16]);
+        using var stream = CreateDds("DXT6", 4, 4, new byte[16]);
 
         Assert.Throws<InvalidDataException>(() => new DdsTextureReader().Read(stream));
     }
