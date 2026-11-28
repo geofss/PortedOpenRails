@@ -123,8 +123,10 @@ function uploadRgbaTexture(source) {
         return null;
       }
     }
+    const completeMipChain = levels.length ===
+      1 + Math.floor(Math.log2(Math.max(source.width, source.height)));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER,
-      levels.length > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      completeMipChain && levels.length > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
