@@ -39,31 +39,40 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
         long totalBytes = 0;
         try
         {
-            var paths = await module.InvokeAsync<string[]>("listEntries", cancellationToken, archiveId);
-            foreach (var rawPath in paths)
+            var descriptors = await module.InvokeAsync<BrowserPackageEntryDescriptor[]>(
+                "listEntryDescriptors", cancellationToken, archiveId);
+            foreach (var descriptor in descriptors)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var path = VirtualPath.Normalize(rawPath);
+                var path = VirtualPath.Normalize(descriptor.Path);
+                if (descriptor.UncompressedSize < 0 || descriptor.UncompressedSize > MaximumEntryBytes)
+                    throw new InvalidDataException($"Route package entry exceeds the supported size: {path}");
+                if (descriptor.UncompressedSize > MaximumExpandedPackageBytes - totalBytes)
+                    throw new InvalidDataException(
+                        $"Expanded route package exceeds the {MaximumExpandedPackageBytes / (1024d * 1024 * 1024):N0} GiB browser compatibility budget.");
+
+                var expectedEntryBytes = checked((int)descriptor.UncompressedSize);
                 var reference = await module.InvokeAsync<IJSStreamReference>(
                     "openEntry", cancellationToken, archiveId, path);
                 try
                 {
                     await using var source = await reference.OpenReadStreamAsync(MaximumEntryBytes, cancellationToken);
-                    await using var target = new MemoryStream();
+                    // The validated ZIP index supplies the exact size. Pre-sizing
+                    // avoids MemoryStream's repeated doubling/copying for large assets.
+                    await using var target = new MemoryStream(expectedEntryBytes);
                     var buffer = new byte[81920];
                     while (true)
                     {
                         var read = await source.ReadAsync(buffer.AsMemory(), cancellationToken);
                         if (read == 0)
                             break;
-                        totalBytes = checked(totalBytes + read);
-                        if (totalBytes > MaximumExpandedPackageBytes)
-                            throw new InvalidDataException(
-                                $"Expanded route package exceeds the {MaximumExpandedPackageBytes / (1024d * 1024 * 1024):N0} GiB browser compatibility budget.");
-                        if (target.Length + read > MaximumEntryBytes)
-                            throw new InvalidDataException($"Route package entry exceeds the supported size: {path}");
+                        if (target.Length + read > descriptor.UncompressedSize)
+                            throw new InvalidDataException($"Route package entry expanded beyond its indexed size: {path}");
                         await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     }
+                    if (target.Length != descriptor.UncompressedSize)
+                        throw new InvalidDataException($"Route package entry size did not match its indexed size: {path}");
+                    totalBytes = checked(totalBytes + target.Length);
                     if (!target.TryGetBuffer(out var segment))
                         throw new InvalidOperationException($"Could not retain the decoded route entry buffer: {path}");
                     if (!loaded.TryAdd(path, (segment.Array!, checked((int)target.Length))))
@@ -73,7 +82,7 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
                 {
                     await reference.DisposeAsync();
                 }
-                progress?.Report((loaded.Count, paths.Length));
+                progress?.Report((loaded.Count, descriptors.Length));
             }
 
             if (loaded.Count == 0)
@@ -128,3 +137,5 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 }
+
+public sealed record BrowserPackageEntryDescriptor(string Path, long UncompressedSize);
