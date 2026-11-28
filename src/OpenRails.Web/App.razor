@@ -1825,14 +1825,25 @@
             {
                 await BuildRouteNetworkAsync(selectedRoute);
                 if (loadedRoute is null)
-                {
-                    var failedOrderMessage = routeBuildMessage;
-                    layers.Remove(layer);
-                    layers.Insert(index, layer);
-                    RebuildComposite();
+                    throw new InvalidOperationException(routeBuildMessage ??
+                        "The selected route could not be rebuilt with the requested package priority.");
+            }
+        }
+        catch (Exception exception)
+        {
+            // A failed route rebuild must not leave package precedence half-changed.
+            layers.Remove(layer);
+            layers.Insert(Math.Clamp(index, 0, layers.Count), layer);
+            try
+            {
+                RebuildComposite();
+                if (selectedRoute is not null)
                     await BuildRouteNetworkAsync(selectedRoute);
-                    routeBuildMessage = $"Package order was restored because the requested priority could not load the selected route. {failedOrderMessage}";
-                }
+                routeBuildMessage = $"Package order was restored because the requested priority could not be applied. {exception.Message}";
+            }
+            catch (Exception restoreException)
+            {
+                routeBuildMessage = $"Package order was restored, but the selected route could not be reloaded. {exception.Message} Rollback reload: {restoreException.Message}";
             }
         }
         finally
@@ -1850,11 +1861,18 @@
         if (index < 0)
             return;
 
+        var previousRouteChoices = routeChoices.ToArray();
+        var previousSelectedRoute = selectedRoute;
+        var previousLoadedRoute = loadedRoute;
+        var previousTraversedRoute = traversedRoute;
+        var previousTrackNodeIndex = selectedTrackNodeIndex;
+        var previousReverseRouteStart = reverseRouteStart;
+        var previousRouteBuildMessage = routeBuildMessage;
+
         isLoading = true;
         try
         {
             var removedSelectedRoute = selectedRoute?.PackageName.Equals(layer.Name, StringComparison.OrdinalIgnoreCase) == true;
-            var previousRouteChoices = routeChoices.ToArray();
             layers.RemoveAt(index);
             routeChoices.RemoveAll(route => route.PackageName.Equals(layer.Name, StringComparison.OrdinalIgnoreCase));
             if (removedSelectedRoute)
@@ -1873,22 +1891,39 @@
             {
                 await BuildRouteNetworkAsync(selectedRoute);
                 if (loadedRoute is null)
-                {
-                    var failedRemovalMessage = routeBuildMessage;
-                    layers.Insert(index, layer);
-                    routeChoices.Clear();
-                    routeChoices.AddRange(previousRouteChoices);
-                    RebuildComposite();
-                    await BuildRouteNetworkAsync(selectedRoute);
-                    routeBuildMessage = $"Package removal was canceled because the remaining packages could not load the selected route. {failedRemovalMessage}";
-                    return;
-                }
+                    throw new InvalidOperationException(routeBuildMessage ??
+                        "The selected route could not be rebuilt without the package.");
             }
 
             foreach (var stagedId in loadedStagedPackageNames.Where(pair =>
                 pair.Value.Equals(layer.Name, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
                 loadedStagedPackageNames.Remove(stagedId);
             DisposePackageStore(layer.Store);
+        }
+        catch (Exception exception)
+        {
+            // Keep the package and its route selection intact if removal fails at
+            // any point before the package store is disposed.
+            if (!layers.Contains(layer))
+                layers.Insert(Math.Clamp(index, 0, layers.Count), layer);
+            routeChoices.Clear();
+            routeChoices.AddRange(previousRouteChoices);
+            selectedRoute = previousSelectedRoute;
+            loadedRoute = previousLoadedRoute;
+            traversedRoute = previousTraversedRoute;
+            selectedTrackNodeIndex = previousTrackNodeIndex;
+            reverseRouteStart = previousReverseRouteStart;
+            RebuildComposite();
+            try
+            {
+                if (selectedRoute is not null)
+                    await BuildRouteNetworkAsync(selectedRoute);
+                routeBuildMessage = $"Package removal was canceled and the previous package order was restored. {exception.Message}";
+            }
+            catch (Exception restoreException)
+            {
+                routeBuildMessage = $"Package removal was canceled, but the selected route could not be reloaded. {exception.Message} Rollback reload: {restoreException.Message}";
+            }
         }
         finally
         {
