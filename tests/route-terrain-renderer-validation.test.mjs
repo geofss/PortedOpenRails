@@ -80,7 +80,7 @@ assert.ok(boundedCanvas.width * boundedCanvas.height <= 8_000_000);
 assert.deepEqual(getCanvasBackingSize(0, 100), { width: 1, height: 1 });
 
 const rendererSource = await readFile(new URL("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js", import.meta.url), "utf8");
-assert.match(rendererSource, /gl = program = terrainProgram = shapeProgram = canvasRef = null;/,
+assert.match(rendererSource, /gl = program = terrainProgram = waterProgram = shapeProgram = canvasRef = null;/,
   "cleanup must clear every cached WebGL program before the renderer is initialized again");
 
 console.log("Route renderer texture and lifecycle validation tests passed.");
