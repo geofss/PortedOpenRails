@@ -41,7 +41,7 @@ public sealed class TerrainTextureAssetLoader
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var texture = reader.Read(store, asset.Path);
+                var texture = AceTexturePngEncoder.ToWebGlRgba8(reader.Read(store, asset.Path));
                 var textureBytes = texture.MipLevels.Aggregate(0L,
                     (total, mip) => checked(total + mip.LongLength));
                 if (textureBytes > maximumDecodedBytes - retainedBytes)
