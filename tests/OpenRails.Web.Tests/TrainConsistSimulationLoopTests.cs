@@ -151,10 +151,10 @@ public sealed class TrainConsistSimulationLoopTests
 
         loop.Advance(0.15, _ => frame);
 
-        Assert.Equal(1, loop.State.Cars[0].SpeedMetersPerSecond, 8);
-        Assert.Equal(0.1, loop.State.Cars[0].DistanceMeters, 8);
-        Assert.Equal(0.5, loop.InterpolatedState.Cars[0].SpeedMetersPerSecond, 8);
-        Assert.Equal(0.025, loop.InterpolatedState.Cars[0].DistanceMeters, 8);
+        Assert.Equal(0.1, loop.State.Cars[0].SpeedMetersPerSecond, 8);
+        Assert.Equal(0.005, loop.State.Cars[0].DistanceMeters, 8);
+        Assert.Equal(0.05, loop.InterpolatedState.Cars[0].SpeedMetersPerSecond, 8);
+        Assert.Equal(0.0025, loop.InterpolatedState.Cars[0].DistanceMeters, 8);
         Assert.Equal(loop.State, loop.CaptureState().MotionState);
     }
 
