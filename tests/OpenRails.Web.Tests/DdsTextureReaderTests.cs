@@ -66,6 +66,18 @@ public sealed class DdsTextureReaderTests
     }
 
     [Fact]
+    public void ReadsLegacyRgba4444ChannelMasks()
+    {
+        using var stream = CreateRgbDds(1, 1, 16,
+            0x0F00, 0x00F0, 0x000F, 0xF000,
+            new byte[] { 0x0F, 0xF0 });
+
+        var texture = new DdsTextureReader().Read(stream);
+
+        Assert.Equal(new byte[] { 255, 0, 255, 255 }, texture.MipLevels[0]);
+    }
+
+    [Fact]
     public void ReadsDx10Bc1AndRgba8Textures()
     {
         using var bc1 = CreateDx10Dds(4, 4, 71,
