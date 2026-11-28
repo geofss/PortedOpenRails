@@ -474,8 +474,10 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   gl.deleteVertexArray(vao);
   if(storedTrackMesh && storedTrackMesh.vertices && storedTrackMesh.indices) drawTrackTriangles(storedTrackMesh,project);
   if(trackLines.length) drawTrackOverlay(trackLines,project);
-  if(shapeBatches.length || storedRollingStockBatches.length)
-    drawTrackShapeBatches([...shapeBatches, ...storedRollingStockBatches],shapePixels,project);
+  // Keep the original draw order without allocating a merged array on every
+  // camera redraw; route scenery and rolling stock can contain many batches.
+  if(shapeBatches.length) drawTrackShapeBatches(shapeBatches,shapePixels,project);
+  if(storedRollingStockBatches.length) drawTrackShapeBatches(storedRollingStockBatches,shapePixels,project);
   notifyCameraChanged();
 }
 
