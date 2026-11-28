@@ -750,7 +750,7 @@
                         Consist="SelectedConsist"
                         CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
                         MotionRoute="traversedRoute"
-                        MotionState="currentMotionState ?? simulationSetup?.InitialState"
+                        MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
                         SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0" />
                     @if (loadedRoute.TrackNetwork.Diagnostics.Count > 0 || loadedRoute.TrackShapeAssets.Missing.Count > 0 || (traversedRoute?.Diagnostics.Count ?? 0) > 0)
                     {
