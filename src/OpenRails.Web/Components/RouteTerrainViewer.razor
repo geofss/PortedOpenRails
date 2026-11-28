@@ -528,7 +528,13 @@
                 {
                     width = asset.Texture.Width,
                     height = asset.Texture.Height,
-                    pixels = asset.Texture.MipLevels[0]
+                    pixels = asset.Texture.MipLevels[0],
+                    mipLevels = asset.Texture.MipLevels.Select((pixels, level) => new
+                    {
+                        width = Math.Max(1, asset.Texture.Width >> level),
+                        height = Math.Max(1, asset.Texture.Height >> level),
+                        pixels
+                    }).ToArray()
                 }).ToArray();
                 trackGeometryTruncated = trackShapeGeometry.WasTruncated || worldShapeGeometry.WasTruncated ||
                     rollingStockGeometry.WasTruncated;
@@ -634,7 +640,13 @@
             {
                 width = asset.Texture.Width,
                 height = asset.Texture.Height,
-                pixels = asset.Texture.MipLevels[0]
+                pixels = asset.Texture.MipLevels[0],
+                mipLevels = asset.Texture.MipLevels.Select((pixels, level) => new
+                {
+                    width = Math.Max(1, asset.Texture.Width >> level),
+                    height = Math.Max(1, asset.Texture.Height >> level),
+                    pixels
+                }).ToArray()
             });
             return index;
         }
