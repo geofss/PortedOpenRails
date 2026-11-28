@@ -31,13 +31,25 @@ function getRgbaPixelBytes(pixels) {
 export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
   const width = source?.width;
   const height = source?.height;
-  const pixels = getRgbaPixelBytes(source?.pixels);
-  return Number.isSafeInteger(width) && width > 0 &&
-    Number.isSafeInteger(height) && height > 0 &&
-    Number.isSafeInteger(maximumTextureSize) && maximumTextureSize > 0 &&
-    width <= maximumTextureSize && height <= maximumTextureSize &&
-    Number.isSafeInteger(width * height * 4) &&
-    pixels?.byteLength === width * height * 4;
+  if (!Number.isSafeInteger(width) || width <= 0 ||
+      !Number.isSafeInteger(height) || height <= 0 ||
+      !Number.isSafeInteger(maximumTextureSize) || maximumTextureSize <= 0 ||
+      width > maximumTextureSize || height > maximumTextureSize) return false;
+
+  const levels = Array.isArray(source.mipLevels) && source.mipLevels.length > 0
+    ? source.mipLevels
+    : [{ width, height, pixels: source.pixels }];
+  let levelWidth = width;
+  let levelHeight = height;
+  for (const level of levels) {
+    const pixels = getRgbaPixelBytes(level?.pixels);
+    if (level?.width !== levelWidth || level?.height !== levelHeight ||
+        !Number.isSafeInteger(levelWidth * levelHeight * 4) ||
+        pixels?.byteLength !== levelWidth * levelHeight * 4) return false;
+    levelWidth = Math.max(1, levelWidth >> 1);
+    levelHeight = Math.max(1, levelHeight >> 1);
+  }
+  return true;
 }
 
 function isNumericBuffer(value) {
@@ -98,14 +110,21 @@ function uploadRgbaTexture(source) {
     }
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, source.height, 0,
-      gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    const error = gl.getError();
-    if (error !== gl.NO_ERROR) {
-      gl.deleteTexture(texture);
-      return null;
+    const levels = Array.isArray(source.mipLevels) && source.mipLevels.length > 0
+      ? source.mipLevels
+      : [{ width: source.width, height: source.height, pixels: source.pixels }];
+    for (let level = 0; level < levels.length; level++) {
+      const mip = levels[level];
+      const mipPixels = getRgbaPixelBytes(mip.pixels);
+      gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, mip.width, mip.height, 0,
+        gl.RGBA, gl.UNSIGNED_BYTE, mipPixels);
+      if (gl.getError() !== gl.NO_ERROR) {
+        gl.deleteTexture(texture);
+        return null;
+      }
     }
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER,
+      levels.length > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
