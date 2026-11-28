@@ -142,12 +142,14 @@ public sealed class AceTextureReader
             _ => throw new InvalidDataException($"ACE texture has unsupported raw surface format 0x{surfaceFormat:X8}.")
         };
 
+        var blockCompressed = format is AceTexturePixelFormat.Dxt1 or AceTexturePixelFormat.Dxt2 or
+            AceTexturePixelFormat.Dxt3 or AceTexturePixelFormat.Dxt4 or AceTexturePixelFormat.Dxt5;
         long totalRawBytes = 0;
         for (var i = 0; i < imageCount; i++)
         {
             var mipWidth = Math.Max(1, width >> i);
             var mipHeight = Math.Max(1, height >> i);
-            if (mipWidth >= 4 && mipHeight >= 4)
+            if (!blockCompressed || (mipWidth >= 4 && mipHeight >= 4))
                 totalRawBytes += ExpectedRawLength(format, mipWidth, mipHeight);
         }
         if (totalRawBytes > MaximumTextureBytes)
@@ -160,12 +162,12 @@ public sealed class AceTextureReader
         {
             var imageWidth = Math.Max(1, width >> imageIndex);
             var imageHeight = Math.Max(1, height >> imageIndex);
-            if (imageWidth >= 4 && imageHeight >= 4)
+            if (!blockCompressed || (imageWidth >= 4 && imageHeight >= 4))
             {
                 var length = reader.ReadInt32();
-                var maximumLength = ExpectedRawLength(format, imageWidth, imageHeight);
-                if (length < 0 || length > MaximumTextureBytes || length > maximumLength * 4L)
-                    throw new InvalidDataException($"ACE mip level byte length {length} is outside the supported range.");
+                var expectedLength = ExpectedRawLength(format, imageWidth, imageHeight);
+                if (length != expectedLength)
+                    throw new InvalidDataException($"ACE mip level byte length {length} does not match the expected {expectedLength} bytes.");
                 buffer = ReadExactly(reader, length);
             }
             mipLevels.Add((byte[])buffer.Clone());
