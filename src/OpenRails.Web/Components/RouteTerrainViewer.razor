@@ -170,7 +170,7 @@
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
     [Parameter] public TrainConsistMotionState? MotionState { get; set; }
     [Parameter] public double SimulationTimeSeconds { get; set; }
-    [Parameter] public string? TerrainSeasonFolder { get; set; }
+    private string? TerrainSeasonFolder;
     [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
     private TrainConsistMotionState? lastMotionState;
     private RouteLoadResult? lastRoute;
