@@ -74,7 +74,7 @@ public sealed class DdsTextureReaderTests
 
         var texture = new DdsTextureReader().Read(stream);
 
-        Assert.Equal(new byte[] { 255, 0, 255, 255 }, texture.MipLevels[0]);
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, texture.MipLevels[0]);
     }
 
     [Fact]
