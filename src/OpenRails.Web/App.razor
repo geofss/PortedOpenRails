@@ -1761,15 +1761,21 @@
     {
         errorMessage = null;
         isLoading = true;
+        var pendingLayers = new List<PackageLayer>();
         try
         {
             var selectedFiles = args.GetMultipleFiles(20);
+            // Stage every selected ZIP before mutating the active package stack.
+            // A corrupt later file must not leave a partial multi-file import behind.
             for (var i = selectedFiles.Count - 1; i >= 0; i--)
             {
                 var file = selectedFiles[i];
                 var store = await BrowserZipPackageLoader.LoadAsync(file);
-                layers.Insert(0, new PackageLayer(GetUniquePackageName(file.Name), store));
+                pendingLayers.Insert(0, new PackageLayer(GetUniquePackageName(file.Name, pendingLayers), store));
             }
+
+            layers.InsertRange(0, pendingLayers);
+            pendingLayers.Clear();
             RebuildComposite();
             if (selectedRoute is not null)
                 await BuildRouteNetworkAsync(selectedRoute);
@@ -1781,15 +1787,19 @@
         }
         finally
         {
+            foreach (var layer in pendingLayers)
+                DisposePackageStore(layer.Store);
+            pendingLayers.Clear();
             isLoading = false;
         }
     }
 
-    private string GetUniquePackageName(string fileName)
+    private string GetUniquePackageName(string fileName, IReadOnlyCollection<PackageLayer>? pendingLayers = null)
     {
         var name = fileName;
         var suffix = 2;
-        while (layers.Any(layer => layer.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        while (layers.Any(layer => layer.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ||
+            (pendingLayers?.Any(layer => layer.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? false))
             name = $"{fileName} ({suffix++})";
         return name;
     }
