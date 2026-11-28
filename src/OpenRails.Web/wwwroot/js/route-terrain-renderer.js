@@ -7,7 +7,53 @@ let cameraChangeCallback = null, cameraNotifyFrame = 0, cameraNotifyTimer = null
 let lastSceneCameraPosition = null, lastNotifiedCameraPosition = null;
 let lastSceneSpan = 1, lastCameraNotifyAt = 0;
 const qualityStorageKey = "ported-openrails-preview-quality";
+
 const supportedQualityPresets = new Set(["low", "medium", "high"]);
+
+// Reject malformed or device-incompatible decoded images before they reach WebGL.
+// Returning null from the uploader preserves texture indices while allowing the
+// renderer to fall back to the source material's untextured appearance.
+export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
+  const width = source?.width;
+  const height = source?.height;
+  const pixels = source?.pixels;
+  const pixelLength = pixels?.byteLength ?? pixels?.length;
+  return Number.isSafeInteger(width) && width > 0 &&
+    Number.isSafeInteger(height) && height > 0 &&
+    Number.isSafeInteger(maximumTextureSize) && maximumTextureSize > 0 &&
+    width <= maximumTextureSize && height <= maximumTextureSize &&
+    Number.isSafeInteger(width * height * 4) &&
+    pixelLength === width * height * 4;
+}
+
+function uploadRgbaTexture(source) {
+  const maximumTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if (!isValidRgbaTextureSource(source, maximumTextureSize)) return null;
+  const texture = gl.createTexture();
+  if (!texture) return null;
+  try {
+    const pixels = source.pixels instanceof Uint8Array
+      ? source.pixels
+      : new Uint8Array(source.pixels);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, source.height, 0,
+      gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) {
+      gl.deleteTexture(texture);
+      return null;
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return texture;
+  } catch {
+    gl.deleteTexture(texture);
+    return null;
+  }
+}
 
 export function getSavedQualityPreset() {
   try {
@@ -326,16 +372,7 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   }
   if (uploadedTerrainPixels !== textures) {
     for (const oldTexture of terrainTextures) gl.deleteTexture(oldTexture);
-    terrainTextures = textures.map(source => {
-      const texture=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,source.width,source.height,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(source.pixels));
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
-      return texture;
-    });
+    terrainTextures = textures.map(uploadRgbaTexture);
     uploadedTerrainPixels = textures;
   }
   const all = patches;
@@ -476,16 +513,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   }
   if(uploadedShapePixels!==pixels){
     for(const oldTexture of shapeTextures) gl.deleteTexture(oldTexture);
-    shapeTextures=pixels.map(source=>{
-      const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,source.width,source.height,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(source.pixels));
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
-      return texture;
-    });
+    shapeTextures=pixels.map(uploadRgbaTexture);
     uploadedShapePixels=pixels;
   }
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
