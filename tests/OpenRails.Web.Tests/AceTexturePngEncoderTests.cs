@@ -121,6 +121,27 @@ public sealed class AceTexturePngEncoderTests
     }
 
     [Fact]
+    public void DecodesPremultipliedDxt2AndDxt4BlocksToStraightAlpha()
+    {
+        var dxt2 = new AceTextureData(4, 4, AceTexturePixelFormat.Dxt2,
+            false, true, 8,
+            new[] { new byte[] { 0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88,
+                0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0 } },
+            Array.Empty<AceTextureChannel>());
+        var dxt4 = new AceTextureData(4, 4, AceTexturePixelFormat.Dxt4,
+            false, true, 8,
+            new[] { new byte[] { 136, 0, 0, 0, 0, 0, 0, 0,
+                0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0 } },
+            Array.Empty<AceTextureChannel>());
+
+        var dxt2Pixel = AceTexturePngEncoder.DecodeRgbaBaseLevel(dxt2)[..4];
+        var dxt4Pixel = AceTexturePngEncoder.DecodeRgbaBaseLevel(dxt4)[..4];
+
+        Assert.Equal(new byte[] { 124, 0, 0, 136 }, dxt2Pixel);
+        Assert.Equal(new byte[] { 124, 0, 0, 136 }, dxt4Pixel);
+    }
+
+    [Fact]
     public void DecodesDxt3AndDxt5AlphaBlocks()
     {
         var dxt3 = new AceTextureData(4, 4, AceTexturePixelFormat.Dxt3,
