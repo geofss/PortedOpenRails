@@ -360,6 +360,17 @@ export async function listEntries(id) {
     return index.index.entries.map(entry => entry.path);
 }
 
+export async function listEntryDescriptors(id) {
+    validateId(id);
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
+    const index = await readStoredIndex(directory, id);
+    return index.index.entries.map(entry => ({
+        path: entry.path,
+        uncompressedSize: entry.uncompressedSize
+    }));
+}
+
 const crcTable = (() => {
     const table = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
