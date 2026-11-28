@@ -50,6 +50,31 @@ public sealed class AceTexturePngEncoderTests
     }
 
     [Fact]
+    public void ExposesRgbaPixelsForBrowserUploadFromPackedAceFormats()
+    {
+        var packed = new AceTextureData(1, 1, AceTexturePixelFormat.Bgr565,
+            false, true, 0, new[] { new byte[] { 0x00, 0xF8 } },
+            Array.Empty<AceTextureChannel>());
+
+        Assert.Equal(new byte[] { 255, 0, 0, 255 },
+            AceTexturePngEncoder.DecodeRgbaBaseLevel(packed));
+    }
+
+    [Fact]
+    public void ExposesRgbaPixelsForBrowserUploadFromDxtAceFormats()
+    {
+        var dxt1 = new AceTextureData(4, 4, AceTexturePixelFormat.Dxt1,
+            false, true, 0,
+            new[] { new byte[] { 0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0 } },
+            Array.Empty<AceTextureChannel>());
+
+        var rgba = AceTexturePngEncoder.DecodeRgbaBaseLevel(dxt1);
+
+        Assert.Equal(4 * 4 * 4, rgba.Length);
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, rgba[..4]);
+    }
+
+    [Fact]
     public void DecodesDxt3AndDxt5AlphaBlocks()
     {
         var dxt3 = new AceTextureData(4, 4, AceTexturePixelFormat.Dxt3,
