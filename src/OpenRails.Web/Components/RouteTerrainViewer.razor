@@ -159,6 +159,7 @@
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
     [Parameter] public TrainConsistMotionState? MotionState { get; set; }
     [Parameter] public double SimulationTimeSeconds { get; set; }
+    [Parameter] public string? TerrainSeasonFolder { get; set; }
     [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
     private TrainConsistMotionState? lastMotionState;
     private RouteLoadResult? lastRoute;
@@ -219,6 +220,10 @@
             if (hasDrawn)
                 motionUpdatePending = true;
         }
+        if (TerrainSeasonFolder is not null &&
+            !new[] { "Snow", "Spring", "Autumn", "Winter", "SpringSnow", "AutumnSnow", "WinterSnow" }
+                .Contains(TerrainSeasonFolder, StringComparer.OrdinalIgnoreCase))
+            throw new ArgumentException("Unsupported terrain season folder.", nameof(TerrainSeasonFolder));
         if (!double.IsFinite(SimulationTimeSeconds) || SimulationTimeSeconds < 0)
             throw new ArgumentOutOfRangeException(nameof(SimulationTimeSeconds));
         if (!double.IsFinite(lastSimulationTimeSeconds) ||
@@ -686,16 +691,19 @@
                 continue;
             var tileXOffset = loaded.Content.Reference.TileX * 2048f;
             var tileZOffset = loaded.Content.Reference.TileZ * 2048f;
-            var primaryAsset = patch.Material is null ? null : ActiveTerrainTextures.Loaded.FirstOrDefault(asset =>
-                asset.Reference.SeasonFolder is null &&
-                asset.Reference.TextureSlotIndex == 0 &&
-                string.Equals(asset.Reference.ShaderName, patch.Material.ShaderName, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(asset.Reference.FileName, patch.Material.PrimaryTextureFileName, StringComparison.OrdinalIgnoreCase));
-            var overlayAsset = patch.Material is null ? null : ActiveTerrainTextures.Loaded.FirstOrDefault(asset =>
-                asset.Reference.SeasonFolder is null &&
-                asset.Reference.TextureSlotIndex == 1 &&
-                string.Equals(asset.Reference.ShaderName, patch.Material.ShaderName, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(asset.Reference.FileName, patch.Material.OverlayTextureFileName, StringComparison.OrdinalIgnoreCase));
+            LoadedTerrainTextureAsset? SelectTerrainTexture(int slot, string fileName)
+            {
+                var matches = ActiveTerrainTextures.Loaded.Where(asset =>
+                    asset.Reference.TextureSlotIndex == slot &&
+                    string.Equals(asset.Reference.ShaderName, patch.Material!.ShaderName, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(asset.Reference.FileName, fileName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                return (TerrainSeasonFolder is null ? null :
+                    matches.FirstOrDefault(asset => string.Equals(asset.Reference.SeasonFolder,
+                        TerrainSeasonFolder, StringComparison.OrdinalIgnoreCase))) ??
+                    matches.FirstOrDefault(asset => asset.Reference.SeasonFolder is null);
+            }
+            var primaryAsset = patch.Material is null ? null : SelectTerrainTexture(0, patch.Material.PrimaryTextureFileName);
+            var overlayAsset = patch.Material is null ? null : SelectTerrainTexture(1, patch.Material.OverlayTextureFileName);
             var textureIndex = ResolveTerrainTexture(primaryAsset);
             var overlayTextureIndex = ResolveTerrainTexture(overlayAsset);
             var vertices = new float[patch.Vertices.Count * 5];
