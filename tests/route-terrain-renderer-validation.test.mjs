@@ -82,6 +82,10 @@ assert.deepEqual(getCanvasBackingSize(0, 100), { width: 1, height: 1 });
 const rendererSource = await readFile(new URL("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js", import.meta.url), "utf8");
 assert.match(rendererSource, /gl = program = terrainProgram = waterProgram = shapeProgram = canvasRef = null;/,
   "cleanup must clear every cached WebGL program before the renderer is initialized again");
+assert.match(rendererSource, /vNormal=normal/ , "terrain shader must receive native vertex normals");
+assert.match(rendererSource, /waterPatches = all\.filter/ , "water meshes must be isolated and validated before rendering");
+assert.match(rendererSource, /outColor=vec4\(0\.12,0\.48,0\.66,0\.58\)/,
+  "native water patches must use a translucent water surface");
 
 console.log("Route renderer texture and lifecycle validation tests passed.");
 
