@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry, getCanvasBackingSize } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
+import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry, getCanvasBackingSize, sanitizeGeometryBatches, sanitizeTextureSources } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
 
 const rgba = (width, height) => ({
   width,
@@ -56,3 +56,15 @@ assert.match(rendererSource, /gl = program = terrainProgram = shapeProgram = can
   "cleanup must clear every cached WebGL program before the renderer is initialized again");
 
 console.log("Route renderer texture and lifecycle validation tests passed.");
+
+const validBatch = { vertices: validVertices, indices: new Uint32Array([0, 1, 2]) };
+const invalidBatch = { vertices: validVertices, indices: new Uint32Array([0, 1, 9]) };
+assert.deepEqual(sanitizeGeometryBatches([validBatch, invalidBatch, null]), [validBatch]);
+assert.deepEqual(sanitizeGeometryBatches({ not: "an array" }), []);
+const validTexture = rgba(1, 1);
+const invalidTexture = { width: 2, height: 2, pixels: new Uint8Array(3) };
+const normalizedTextures = sanitizeTextureSources([validTexture, invalidTexture]);
+assert.equal(normalizedTextures.length, 2, "texture slot indexes must remain stable");
+assert.equal(normalizedTextures[0], validTexture);
+assert.equal(normalizedTextures[1], null);
+assert.deepEqual(sanitizeTextureSources(null), []);
