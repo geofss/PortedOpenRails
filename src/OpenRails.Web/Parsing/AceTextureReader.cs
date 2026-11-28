@@ -137,7 +137,9 @@ public sealed class AceTextureReader
             0x10 => AceTexturePixelFormat.Bgra5551,
             0x11 => AceTexturePixelFormat.Bgra4444,
             0x12 => AceTexturePixelFormat.Dxt1,
+            0x13 => AceTexturePixelFormat.Dxt2,
             0x14 => AceTexturePixelFormat.Dxt3,
+            0x15 => AceTexturePixelFormat.Dxt4,
             0x16 => AceTexturePixelFormat.Dxt5,
             _ => throw new InvalidDataException($"ACE texture has unsupported raw surface format 0x{surfaceFormat:X8}.")
         };
