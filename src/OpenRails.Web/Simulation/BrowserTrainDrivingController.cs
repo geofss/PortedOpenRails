@@ -44,6 +44,7 @@ public sealed class BrowserTrainDrivingController
     private readonly double[] additionalBrakeForceBuffer;
 
     public TrainConsistMotionState State => setup.Session.State;
+    public TrainConsistMotionState InterpolatedState => setup.Session.InterpolatedState;
     public double SimulationTimeSeconds => setup.Session.SimulationTimeSeconds;
     public double DroppedTimeSeconds => setup.Session.DroppedTimeSeconds;
     public bool IsPaused => setup.Session.IsPaused;
