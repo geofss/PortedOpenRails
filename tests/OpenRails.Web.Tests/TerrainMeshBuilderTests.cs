@@ -47,6 +47,45 @@ public sealed class TerrainMeshBuilderTests
             new IntArrayComparer());
     }
 
+    [Fact]
+    public void CalculatesSlopeNormalsUsingPhysicalTerrainSampleSpacing()
+    {
+        var samples = new TerrainSampleData { SampleCount = 33, Floor = 0, Scale = 1, SampleSize = 2 };
+        var terrain = new TerrainTileData("ROUTES/Test/TILES/slope.t", 1, 0, null, samples,
+            Array.Empty<TerrainPatchSet>());
+        var heights = new ushort[33 * 33];
+        for (var z = 0; z < 33; z++)
+        for (var x = 0; x < 33; x++)
+            heights[z * 33 + x] = (ushort)(x * 10);
+        var reference = new TerrainTileReference(0, 0, terrain.SourcePath,
+            terrain.SourcePath + "_y.raw", null);
+        var tile = new TerrainTileContent(reference, terrain, new TerrainAltitudeData(33, heights), null);
+        var patch = new TerrainPatch(0, 1024, 0, 1024, 1, 0, 8, -1,
+            0, 0, 1, 0, 0, 1, 0);
+        var patchSet = new TerrainPatchSet(0, 1, new[] { patch });
+
+        var mesh = new TerrainMeshBuilder().Build(tile, patchSet,
+            (x, z) => tile.Altitude.GetElevationMeters(Math.Clamp(x, 0, 32), Math.Clamp(z, 0, 32), 0, 1),
+            (_, _) => false);
+
+        var normal = mesh.Patches[0].Vertices[16 * 17 + 16].Normal;
+        Assert.True(float.IsFinite(normal.X) && float.IsFinite(normal.Y) && float.IsFinite(normal.Z));
+        Assert.InRange(normal.X, -0.981f, -0.980f);
+        Assert.InRange(normal.Y, 0.196f, 0.197f);
+        Assert.InRange(MathF.Abs(normal.Z), 0, 0.001f);
+    }
+
+    [Fact]
+    public void RejectsInvalidTerrainPatchGeometryBeforeBuildingMesh()
+    {
+        var (tile, _) = CreateFlatTile(flags: null);
+        var invalidPatch = new TerrainPatch(0, 0, 0, 0, 1, 0, -1, 0,
+            0, 0, 1, 0, 0, 1, 0);
+        var invalidSet = new TerrainPatchSet(0, 1, new[] { invalidPatch });
+
+        Assert.Throws<InvalidDataException>(() => new TerrainMeshBuilder().Build(tile, invalidSet));
+    }
+
     private static TerrainTileMesh BuildWithClampedEdgeSamples(TerrainTileContent tile, TerrainPatchSet patchSet)
     {
         var resolver = new TerrainTileSampleResolver(new[] { tile });
