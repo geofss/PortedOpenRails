@@ -18,6 +18,10 @@ assert.match(app, /GraphicsQuality = "high"/,
   "browser graphics quality must be persisted as a preference");
 assert.match(driving, /OnParametersSetAsync\(\)[\s\S]*?setVolume/,
   "driving audio must react when MainForm Audio Options changes");
+assert.match(app, /BrowserAutosaveEnabled="@browserAutosaveEnabled"/,
+  "MainForm General Options must configure driving-session autosave");
+assert.match(driving, /secondsSinceAutosave >= autosaveIntervalSeconds[\s\S]*?SaveSimulationSnapshotAsync\(\)/,
+  "enabled browser autosave must write a simulation snapshot during the driving loop");
 assert.match(cab, /<meter min="@control\.Minimum" max="@control\.Maximum" value="@GetGaugeValue/,
   "cab gauges must use their source CVF scale and live simulation value");
 assert.match(cab, /Controller\.InterpolatedState/,

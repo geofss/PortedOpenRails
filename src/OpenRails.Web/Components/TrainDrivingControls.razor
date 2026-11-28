@@ -195,6 +195,8 @@
     [Parameter] public string StorageKey { get; set; } = "default";
     [Parameter] public int AudioVolume { get; set; } = 80;
     [Parameter] public EventCallback<int> AudioVolumeChanged { get; set; }
+    [Parameter] public bool BrowserAutosaveEnabled { get; set; }
+    [Parameter] public int BrowserAutosaveMinutes { get; set; } = 30;
     private IReadOnlyList<ConsistCar> DrivingCars => Consist?.Cars.Where(car => !car.IsEndOfTrain).ToArray() ?? Array.Empty<ConsistCar>();
     [Parameter] public EventCallback<TrainConsistMotionState> MotionChanged { get; set; }
     [Parameter] public ServiceRouteStartPosition? AiServiceRoutePlan { get; set; }
@@ -611,6 +613,7 @@
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16));
         var previousTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         var frameCount = 0;
+        var lastAutosaveTimestamp = previousTimestamp;
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken))
@@ -619,6 +622,21 @@
                 var elapsed = (currentTimestamp - previousTimestamp) /
                     (double)System.Diagnostics.Stopwatch.Frequency;
                 previousTimestamp = currentTimestamp;
+                if (!BrowserAutosaveEnabled)
+                {
+                    lastAutosaveTimestamp = currentTimestamp;
+                }
+                else
+                {
+                    var autosaveIntervalSeconds = Math.Clamp(BrowserAutosaveMinutes, 15, 60) * 60d;
+                    var secondsSinceAutosave = (currentTimestamp - lastAutosaveTimestamp) /
+                        (double)System.Diagnostics.Stopwatch.Frequency;
+                    if (secondsSinceAutosave >= autosaveIntervalSeconds)
+                    {
+                        await SaveSimulationSnapshotAsync();
+                        lastAutosaveTimestamp = currentTimestamp;
+                    }
+                }
                 if (aiServiceEnabled && AiServiceRoutePlan is { } servicePlan)
                     lastAiServiceDecision = aiServiceDriver.Apply(
                         Controller, servicePlan, aiTargetSpeedKmh / 3.6, AiServiceSignalConstraints);

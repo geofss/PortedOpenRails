@@ -232,7 +232,7 @@
                                 <p>Autosave, language, units, update mode, telemetry and general simulator preferences.</p>
                                 <label><input type="checkbox" @bind="browserAutosaveEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Browser session autosave preference</label>
                                 <label>Autosave interval <select @bind="browserAutosaveMinutes" @bind:after="SaveBrowserPreferencesAsync"><option value="15">15 mins</option><option value="30">30 mins</option><option value="60">60 mins</option></select></label>
-                                <p class="hint">These browser preference controls are local UI state only; native save-game autosave is not yet connected.</p>
+                                <p class="hint">When a driving session is active, the browser saves its simulation and driver-command snapshot at the selected interval. Snapshots remain tied to the same imported route and consist.</p>
                                 break;
                             case "Audio":
                                 <h3>Audio</h3>
@@ -739,7 +739,7 @@
                     }
                     @if (CanDriveLoadedRoute)
                     {
-                        <p class="success" role="status">Playable route test ready: track network, connected route, consist physics, and driving controller are initialized.</p>
+                        <p class="success" role="status">Browser driving session initialized: route network, connected traversal, consist physics and driver controls are ready for desktop validation. This does not certify full upstream simulation parity.</p>
                         <div id="driving-controls">
                             <TrainDrivingControls @key="drivingController"
                                 Controller="drivingController!"
@@ -747,6 +747,8 @@
                                 AudioVolume="@browserAudioVolume"
                                 AudioVolumeChanged="SetBrowserAudioVolumeAsync"
                                 StorageKey="@SimulationSnapshotKey"
+                                BrowserAutosaveEnabled="@browserAutosaveEnabled"
+                                BrowserAutosaveMinutes="@browserAutosaveMinutes"
                                 AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
                                 AiServiceSignalConstraints="AiServiceSignalConstraints"
                                 MotionChanged="OnTrainMotionChanged" />
