@@ -133,6 +133,32 @@ public sealed class TrainConsistSimulationLoopTests
     }
 
     [Fact]
+    public void InterpolatesRenderStateWithoutMutatingFixedStepSimulationState()
+    {
+        var initial = new TrainConsistMotionState(new[]
+        {
+            new TrainCarMotionState(10_000, 0, 0),
+            new TrainCarMotionState(20_000, 2, 10)
+        });
+        var loop = new TrainConsistSimulationLoop(initial, 0.1, 0.5, 8);
+        var frame = new TrainConsistForceFrame(
+            new[]
+            {
+                new TrainCarForceBreakdown(10_000, 0, 0, 0, 0, 0, 0),
+                new TrainCarForceBreakdown(0, 0, 0, 0, 0, 0, 0)
+            },
+            new[] { 0d, 0d });
+
+        loop.Advance(0.15, _ => frame);
+
+        Assert.Equal(1, loop.State.Cars[0].SpeedMetersPerSecond, 8);
+        Assert.Equal(0.1, loop.State.Cars[0].DistanceMeters, 8);
+        Assert.Equal(0.5, loop.InterpolatedState.Cars[0].SpeedMetersPerSecond, 8);
+        Assert.Equal(0.025, loop.InterpolatedState.Cars[0].DistanceMeters, 8);
+        Assert.Equal(loop.State, loop.CaptureState().MotionState);
+    }
+
+    [Fact]
     public void PausesAndResetsTheWholeConsistTogether()
     {
         var initial = new TrainConsistMotionState(new[]
