@@ -1854,12 +1854,8 @@
         try
         {
             var removedSelectedRoute = selectedRoute?.PackageName.Equals(layer.Name, StringComparison.OrdinalIgnoreCase) == true;
+            var previousRouteChoices = routeChoices.ToArray();
             layers.RemoveAt(index);
-            foreach (var stagedId in loadedStagedPackageNames.Where(pair =>
-                pair.Value.Equals(layer.Name, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
-                loadedStagedPackageNames.Remove(stagedId);
-            DisposePackageStore(layer.Store);
-
             routeChoices.RemoveAll(route => route.PackageName.Equals(layer.Name, StringComparison.OrdinalIgnoreCase));
             if (removedSelectedRoute)
             {
@@ -1873,8 +1869,26 @@
 
             RebuildComposite();
 
-            if (selectedRoute is not null)
+            if (!removedSelectedRoute && selectedRoute is not null)
+            {
                 await BuildRouteNetworkAsync(selectedRoute);
+                if (loadedRoute is null)
+                {
+                    var failedRemovalMessage = routeBuildMessage;
+                    layers.Insert(index, layer);
+                    routeChoices.Clear();
+                    routeChoices.AddRange(previousRouteChoices);
+                    RebuildComposite();
+                    await BuildRouteNetworkAsync(selectedRoute);
+                    routeBuildMessage = $"Package removal was canceled because the remaining packages could not load the selected route. {failedRemovalMessage}";
+                    return;
+                }
+            }
+
+            foreach (var stagedId in loadedStagedPackageNames.Where(pair =>
+                pair.Value.Equals(layer.Name, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
+                loadedStagedPackageNames.Remove(stagedId);
+            DisposePackageStore(layer.Store);
         }
         finally
         {
