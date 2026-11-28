@@ -33,7 +33,7 @@
             <option value="high">High · maximum preview detail</option>
         </select>
         <button type="button" class="secondary" @onclick="ResetQuality">Reset to High</button>
-        <span class="hint">Preset changes render resolution, the route-wide terrain vertex budget, track sampling, and geometry budgets. This is a preview setting, not a browser performance guarantee.</span>
+        <span class="hint">Preset changes render resolution, terrain and scenery CPU/GPU working-set limits, visible tile counts, track sampling, and geometry budgets. Changing quality releases the previous viewport cache before rebuilding it.</span>
         @if (!string.IsNullOrWhiteSpace(qualityStorageWarning))
         {
             <span class="hint">@qualityStorageWarning</span>
