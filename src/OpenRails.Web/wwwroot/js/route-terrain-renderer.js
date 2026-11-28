@@ -423,11 +423,17 @@ function redraw(){
     const h=maxY-minY>0?(y-minY)/(maxY-minY):0.5;
     packed[i*6+3]=0.18+0.32*h; packed[i*6+4]=0.38+0.38*h; packed[i*6+5]=0.16+0.22*h;
   }
-  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);
+  const vao=gl.createVertexArray();
+  if(!vao) return;
+  gl.bindVertexArray(vao);
+  const vb=gl.createBuffer();
+  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);
   const p=gl.getAttribLocation(program,"position");gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);
   const c=gl.getAttribLocation(program,"color");gl.enableVertexAttribArray(c);gl.vertexAttribPointer(c,3,gl.FLOAT,false,24,12);
-  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),gl.STATIC_DRAW);
+  const ib=gl.createBuffer();
+  if(!ib){gl.bindVertexArray(null);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),gl.STATIC_DRAW);
   gl.viewport(0,0,canvasRef.width,canvasRef.height);gl.clearColor(0.07,0.09,0.12,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.useProgram(program);gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);
   gl.deleteBuffer(ib);
@@ -440,10 +446,13 @@ function redraw(){
       linePacked[i*6]=px;linePacked[i*6+1]=py;linePacked[i*6+2]=0.01;
       linePacked[i*6+3]=0.88;linePacked[i*6+4]=0.88;linePacked[i*6+5]=0.9;
     }
-    const lineBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,lineBuffer);gl.bufferData(gl.ARRAY_BUFFER,linePacked,gl.STREAM_DRAW);
-    gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(c,3,gl.FLOAT,false,24,12);
-    gl.drawArrays(gl.LINES,0,trackLines.length/3);
-    gl.deleteBuffer(lineBuffer);
+    const lineBuffer=gl.createBuffer();
+    if(lineBuffer){
+      gl.bindBuffer(gl.ARRAY_BUFFER,lineBuffer);gl.bufferData(gl.ARRAY_BUFFER,linePacked,gl.STREAM_DRAW);
+      gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(c,3,gl.FLOAT,false,24,12);
+      gl.drawArrays(gl.LINES,0,trackLines.length/3);
+      gl.deleteBuffer(lineBuffer);
+    }
   }
   gl.bindVertexArray(null);
   gl.deleteBuffer(vb);
@@ -539,8 +548,12 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   resizeCanvas(); gl.viewport(0,0,canvasRef.width,canvasRef.height);
   gl.clearColor(0.07,0.09,0.12,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.useProgram(terrainProgram);
-  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);
+  const vao=gl.createVertexArray();
+  if(!vao) return;
+  gl.bindVertexArray(vao);
+  const vb=gl.createBuffer();
+  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const p=gl.getAttribLocation(terrainProgram,"position"),uv=gl.getAttribLocation(terrainProgram,"uv");
   gl.enableVertexAttribArray(p);gl.enableVertexAttribArray(uv);
   const sampler=gl.getUniformLocation(terrainProgram,"terrainTexture");
@@ -557,7 +570,9 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     }
     gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
     gl.vertexAttribPointer(p,3,gl.FLOAT,false,20,0);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,20,12);
-    const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+    const ib=gl.createBuffer();
+    if(!ib) continue;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(patch.indices),gl.STREAM_DRAW);
     const valid=patch.textureIndex>=0&&terrainTextures[patch.textureIndex];
     const overlayValid=patch.overlayTextureIndex>=0&&terrainTextures[patch.overlayTextureIndex];
@@ -636,8 +651,12 @@ function drawTrackShapeBatches(batches,pixels,project){
   }
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(shapeProgram);
-  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);
+  const vao=gl.createVertexArray();
+  if(!vao) return;
+  gl.bindVertexArray(vao);
+  const vb=gl.createBuffer();
+  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const attributeNames=["position","uv0","uv1","uv2","uv3"];
   const attributeLocations=attributeNames.map(name=>gl.getAttribLocation(shapeProgram,name));
   for(const location of attributeLocations) gl.enableVertexAttribArray(location);
@@ -686,7 +705,9 @@ function drawTrackShapeBatches(batches,pixels,project){
     const stride=44;
     for(let index=0;index<5;index++)
       gl.vertexAttribPointer(attributeLocations[index],index===0?3:2,gl.FLOAT,false,stride,index===0?0:12+(index-1)*8);
-    const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+    const ib=gl.createBuffer();
+    if(!ib) continue;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(batch.indices),gl.STREAM_DRAW);
 
     const indexes=batch.textureIndexes ?? batch.TextureIndexes ?? [batch.textureIndex];
@@ -733,8 +754,12 @@ function drawTrackOverlay(trackLines,project){
     packed[i*6+3]=0.9;packed[i*6+4]=0.9;packed[i*6+5]=0.92;
   }
   // Existing color program accepts the same position/color layout.
-  gl.useProgram(program);const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
+  gl.useProgram(program);const vao=gl.createVertexArray();
+  if(!vao) return;
+  gl.bindVertexArray(vao);
+  const b=gl.createBuffer();
+  if(!b){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
   const p=gl.getAttribLocation(program,"position"),c=gl.getAttribLocation(program,"color");
   gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);
   gl.enableVertexAttribArray(c);gl.vertexAttribPointer(c,3,gl.FLOAT,false,24,12);
@@ -752,12 +777,18 @@ function drawTrackTriangles(mesh,project){
     packed[o+3]=0.38;packed[o+4]=0.40;packed[o+5]=0.43;
   }
   gl.useProgram(program);
-  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
+  const vao=gl.createVertexArray();
+  if(!vao) return;
+  gl.bindVertexArray(vao);
+  const vb=gl.createBuffer();
+  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
   const p=gl.getAttribLocation(program,"position"),color=gl.getAttribLocation(program,"color");
   gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);
   gl.enableVertexAttribArray(color);gl.vertexAttribPointer(color,3,gl.FLOAT,false,24,12);
-  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+  const ib=gl.createBuffer();
+  if(!ib){gl.bindVertexArray(null);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mesh.indices),gl.STREAM_DRAW);
   gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0);
   gl.deleteBuffer(vb);gl.deleteBuffer(ib);gl.deleteVertexArray(vao);gl.bindVertexArray(null);
