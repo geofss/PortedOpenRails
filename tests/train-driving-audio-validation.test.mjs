@@ -33,3 +33,64 @@ assert.deepEqual(normalizeSamplePlaybackOptions({ playbackRate: Number.NaN, gain
 assert.equal(playSample("not-loaded"), null, "sample playback is a no-op before audio is enabled");
 
 console.log("Browser driving audio parameter and sample API validation tests passed.");
+
+
+import { parseSoundScript, tokenizeSoundScript } from "../src/OpenRails.Web/wwwroot/js/train-driving-audio.js";
+
+const nativeScript = `
+Tr_SMS (
+    ScalabiltyGroup (
+        Activation ( 1 )
+        Streams (
+            Stream (
+                Priority ( 5 )
+                Triggers (
+                    Discrete_Trigger (
+                        Initial_Trigger ( )
+                        FileName ( "Sounds\\\\engine-idle.wav" )
+                    )
+                    Discrete_Trigger (
+                        Brake_Trigger ( )
+                        FileName ( "Sounds\\\\brake-hiss.wav" )
+                    )
+                )
+            )
+        )
+    )
+)
+// comments and quoted parentheses must not alter the tree
+Unknown_Node ( "value with (parentheses)" )
+`;
+const parsedScript = parseSoundScript(nativeScript);
+assert.equal(parsedScript.roots[0].name, "Tr_SMS");
+assert.equal(parsedScript.samples.length, 2);
+assert.deepEqual(parsedScript.samples.map(sample => sample.path), [
+    "Sounds/engine-idle.wav",
+    "Sounds/brake-hiss.wav"
+]);
+assert.deepEqual(parsedScript.samples.map(sample => sample.trigger), [
+    "Initial_Trigger",
+    "Brake_Trigger"
+]);
+assert.ok(parsedScript.samples.every(sample => sample.stream === "Streams/Stream"));
+assert.deepEqual(tokenizeSoundScript('"quoted ( token)" // ignored comment\\nNode ( value )'),
+    ["quoted ( token)", "Node", "(", "value", ")"]);
+assert.throws(() => parseSoundScript("Tr_SMS ( Stream ( FileName ( \"unterminated ) )"),
+    /Unterminated quoted string/);
+assert.throws(() => parseSoundScript("Tr_SMS ( Stream ( FileName ( \"a.wav\" )"),
+    /Unclosed group/);
+const unsafeAssets = parseSoundScript(`
+Tr_SMS (
+    Stream (
+        Discrete_Trigger (
+            Initial_Trigger ( )
+            FileName ( "../outside.wav" )
+            FileName ( "/root.wav" )
+            FileName ( "C:\\\\outside.wav" )
+            FileName ( "safe.wav" )
+        )
+    )
+)`);
+assert.deepEqual(unsafeAssets.samples.map(sample => sample.path), ["safe.wav"]);
+
+console.log("MSTS/Open Rails STF sound-script parsing validation tests passed.");
