@@ -111,8 +111,8 @@ assert.match(app, /RestoreTimetablePathStartAsync/,
   "timetable launch must expose a restore action if the user changes its required path start");
 assert.match(driving, /ResumeFromMainMenuAsync\(\)[\s\S]*?RestoreSimulationSnapshotAsync\(\)[\s\S]*?StartAsync\(\)/,
   "the driving session Resume command must restore the saved simulation before resuming the session");
-assert.match(app, /ReplayFromMainMenuAsync[\s\S]*?ResetAsync[\s\S]*?StartAsync/,
-  "MainForm Replay must reset the selected session before starting it again");
+assert.match(driving, /ReplayFromMainMenuAsync\(\)[\s\S]*?ResetAsync\(\)[\s\S]*?StartAsync\(\)/,
+  "the driving session Replay command must reset the selected session before starting it again");
 assert.match(driving, /SavedSnapshotAvailabilityChanged/,
   "driving controls must report saved-session availability to the MainForm");
 assert.match(app, /BrowserInstallationProfile[\s\S]*?SwitchInstallationProfileAsync[\s\S]*?CreateInstallationProfileAsync/,
