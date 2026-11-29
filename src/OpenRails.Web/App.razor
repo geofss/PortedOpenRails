@@ -2334,18 +2334,63 @@
 
         try
         {
-            traversedRoute = selectedTrackNodeIndex == 0
-                ? null
-                : new TrackNetworkRouteBuilder().Build(
-                    loadedRoute.TrackNetwork, selectedTrackNodeIndex,
-                    startReversed: reverseRouteStart,
-                    preferredNextTrackNodeIndices: selectedBranchTrackNodeIndices,
-                    autoResolveGeometricJunctionTies: true);
+            var routeBuilder = new TrackNetworkRouteBuilder();
+            var automaticallySelectedStart = false;
+            var hasNativeSessionStart = isActivityMode
+                ? (isExploreMode
+                    ? selectedExploreStartTrackNodeIndex is not null
+                    : selectedActivityMetadata is not null && selectedActivityStartTrackNodeIndex is not null)
+                : timetableStartTrackNodeIndex is not null;
+
+            traversedRoute = null;
+            if (!hasNativeSessionStart && RouteStartOptions.Count > 0)
+            {
+                var selector = new RouteStartVectorSelector();
+                foreach (var candidate in RouteStartOptions)
+                {
+                    var candidateReversed = selector.IsStartReversed(candidate, loadedRoute.Metadata.RouteStart);
+                    try
+                    {
+                        var candidateRoute = routeBuilder.Build(
+                            loadedRoute.TrackNetwork, candidate.TrackNodeIndex,
+                            startReversed: candidateReversed,
+                            autoResolveGeometricJunctionTies: true);
+                        if (!candidateRoute.IsDriveReady)
+                            continue;
+
+                        selectedTrackNodeIndex = candidate.TrackNodeIndex;
+                        reverseRouteStart = candidateReversed;
+                        traversedRoute = candidateRoute;
+                        automaticallySelectedStart = true;
+                        break;
+                    }
+                    catch (Exception candidateException) when (
+                        candidateException is ArgumentException or InvalidDataException)
+                    {
+                        // A bad nearby vector must not prevent trying the next
+                        // route-start candidate from the real TDB.
+                    }
+                }
+            }
+
+            if (traversedRoute is null)
+            {
+                traversedRoute = selectedTrackNodeIndex == 0
+                    ? null
+                    : routeBuilder.Build(
+                        loadedRoute.TrackNetwork, selectedTrackNodeIndex,
+                        startReversed: reverseRouteStart,
+                        preferredNextTrackNodeIndices: selectedBranchTrackNodeIndices,
+                        autoResolveGeometricJunctionTies: true);
+            }
+
             activityRouteProfile = traversedRoute is null ? null : TrackNetworkRouteProfile.Build(traversedRoute);
             routeBuildMessage = $"Route track network built from {loadedRoute.Assets.TrackDatabasePath}." +
                 (traversedRoute is null
                     ? " No two-ended vector path was available for connected traversal."
-                    : $" Automatically selected the route start and followed {traversedRoute.Segments.Count} connected vector nodes.") +
+                    : automaticallySelectedStart
+                        ? $" Automatically checked {RouteStartOptions.Count} nearby starts and selected drive-ready TrackNode {selectedTrackNodeIndex}; followed {traversedRoute.Segments.Count} connected vector nodes."
+                        : $" Connected traversal followed {traversedRoute.Segments.Count} vector nodes.") +
                 (traversedRoute is { Diagnostics.Count: > 0 }
                     ? " Traversal diagnostics: " + string.Join(" ", traversedRoute.Diagnostics)
                     : string.Empty);
