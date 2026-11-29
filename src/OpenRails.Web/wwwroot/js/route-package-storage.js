@@ -183,7 +183,7 @@ export async function listArchives(profileId = "default") {
 
 export async function deleteArchive(id, profileId = "default") {
     const safeId = validateArchiveId(id);
-    releaseArchiveContext(safeId);
+    releaseArchiveContext(safeId, profileId);
     const root = await navigator.storage.getDirectory();
     const directory = await getProfileDirectory(root, profileId);
     for (const suffix of [".zip", ".json", ".index.json"]) {
