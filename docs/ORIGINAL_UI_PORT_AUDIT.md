@@ -91,3 +91,12 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 - The main-menu Start command now invokes the active driving session's start lifecycle instead of only navigating to the driving panel.
 - The command remains disabled until a selected Activity and validated route/consist/simulation are ready, and until the driving component is mounted.
 - Timetable and Explore launch remain unavailable until their native service/path bindings are implemented; the UI does not imply they are runnable.
+
+
+## Activity path start binding — 2026-11-29
+
+- Selecting a native Activity now follows its declared PathID through the .pat main-node links, takes the first valid TrackPDP, and resolves that point to the nearest connected TDB vector endpoint.
+- The browser session starts at the matched vector and correct direction, rather than silently using the route metadata's generic RouteStart.
+- A .pat trace error, invalid start point, missing path, missing track database, or start offset greater than 25 m blocks Start with a visible explanation.
+- Changing the route start/direction after selecting an Activity also disables Start until the Activity's resolved path start is restored.
+- Added selector tests for .pat point matching, tile-to-world conversion, direction, offset and non-finite coordinates.
