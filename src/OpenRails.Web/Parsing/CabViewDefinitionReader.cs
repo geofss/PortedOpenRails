@@ -321,13 +321,7 @@ public sealed class CabViewDefinitionReader
         return (page, display);
     }
 
-    private static bool ReadBooleanBlock(STFReader reader)
-    {
-        reader.MustMatch("(");
-        var value = reader.ReadInt(0) != 0;
-        reader.SkipRestOfBlock();
-        return value;
-    }
+    private static bool ReadBooleanBlock(STFReader reader) => reader.ReadBoolBlock(false);
 
     private static string ReadSingleStringBlock(STFReader reader)
     {
