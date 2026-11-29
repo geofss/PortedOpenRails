@@ -1659,7 +1659,10 @@
         selectedTimetableTrain = null;
         selectedTimetableTrainDefinition = null;
         selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
         timetableLaunchError = null;
         if (path is null || composite is null)
             return;
@@ -1831,8 +1834,9 @@
         isActivityMode
             ? (isExploreMode ? $"explore:{selectedExplorePathId}" : $"activity:{selectedActivityPath}")
             : $"timetable:{selectedTimetablePath}:{selectedTimetableTrain}",
-        activitySeasonOverride, activityWeatherOverride, browserWeatherAdhesionEnabled,
-        browserAdhesionScalePercent,
+        activitySeasonOverride, activityWeatherOverride,
+        timetableSeasonSelection, timetableWeatherSelection, timetableStartClockSeconds,
+        browserWeatherAdhesionEnabled, browserAdhesionScalePercent,
         selectedTrackNodeIndex, reverseRouteStart,
         string.Join(",", selectedBranchTrackNodeIndices.OrderBy(pair => pair.Key)
             .Select(pair => $"{pair.Key}:{pair.Value}")));
@@ -1962,7 +1966,10 @@
         selectedTimetableTrain = null;
         selectedTimetableTrainDefinition = null;
         selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
         timetableLaunchError = null;
         activitySeasonOverride = null;
         activityWeatherOverride = null;
@@ -1996,7 +2003,10 @@
         selectedTimetableTrain = null;
         selectedTimetableTrainDefinition = null;
         selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
         timetableStartReversed = false;
         timetableLaunchError = null;
         selectedExploreStart = null;
