@@ -7,7 +7,16 @@
 @inject IJSRuntime JS
 
 <section class="route-world-view">
-    <h3>Route terrain · WebGL preview</h3>
+    <h3>Open Rails · 3D Simulation</h3>
+    <p class="hint">Original route terrain, track geometry, scenery and rolling stock are rendered in this 3D simulation view. Drag to orbit and tilt, scroll to zoom.</p>
+    <div class="route-camera-presets" role="group" aria-label="Route preview camera presets">
+        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "overview")" @onclick='() => SetCameraPreset("overview")'>Overview</button>
+        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "trackside")" @onclick='() => SetCameraPreset("trackside")'>Trackside</button>
+        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "topdown")" @onclick='() => SetCameraPreset("topdown")'>Top-down</button>
+    </div>
+    <canvas @ref="canvas" class="route-world-canvas" aria-label="3D route terrain mesh rendered with WebGL"></canvas>
+    <details class="route-world-advanced">
+        <summary>Graphics, route validation and technical diagnostics</summary>
     <section class="route-validation-summary" aria-label="Route structural validation">
         <strong>Route validation: @(Route.Validation.TrackNetworkUsable ? "Track network usable" : "Track network requires attention")</strong>
         <p class="hint">@Route.Validation.VectorPathCount vector path(s) · @Route.Validation.TotalTrackLengthMeters.ToString("N0") m track · @Route.Validation.TrackDatabaseDiagnosticsCount TDB reference diagnostic(s) · @Route.Validation.TrackDiagnosticsCount topology diagnostic(s) · @Route.Validation.WorldParseDiagnosticsCount WORLD parse diagnostic(s) · @Route.Validation.AssetIssueCount missing/failed terrain, track, WORLD, or texture assets</p>
@@ -24,7 +33,7 @@
             </details>
         }
     </section>
-    <p class="hint">Original terrain materials, track-section geometry and loaded track-shape meshes are uploaded to WebGL. Drag to orbit and tilt, scroll or pinch to zoom.</p>
+    <p class="hint">Route rendering uses the original route geometry and available route assets.</p>
     @if (!string.IsNullOrWhiteSpace(SessionWeather))
     {
         <p class="hint" role="status">Activity environment · @SessionWeather · seasonal terrain assets: @(SessionTerrainSeasonFolder ?? "route default") · precipitation visuals are not yet implemented.</p>
@@ -54,12 +63,8 @@
             <span class="hint">@qualityStorageWarning</span>
         }
     </div>
-    <div class="route-camera-presets" role="group" aria-label="Route preview camera presets">
-        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "overview")" @onclick='() => SetCameraPreset("overview")'>Overview</button>
-        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "trackside")" @onclick='() => SetCameraPreset("trackside")'>Trackside</button>
-        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "topdown")" @onclick='() => SetCameraPreset("topdown")'>Top-down</button>
-    </div>
-    <canvas @ref="canvas" class="route-world-canvas" aria-label="3D route terrain mesh rendered with WebGL"></canvas>
+
+
     <dl class="route-render-stats">
         <dt>Terrain tiles discovered / loaded</dt><dd>@Route.TerrainTiles.Found.Count / @ActiveTerrainMeshes.Count (failed @((terrainViewport?.Failed.Count) ?? Route.TerrainMeshes.Failed.Count))</dd>
         <dt>Terrain textures loaded / failed</dt><dd>@ActiveTerrainTextures.Loaded.Count / @ActiveTerrainTextures.Failed.Count</dd>
@@ -161,6 +166,7 @@
             </ul>
         </details>
     }
+    </details>
     @if (renderError is not null)
     {
         <p class="error">@renderError</p>
