@@ -377,7 +377,7 @@ export async function listEntryDescriptors(id, profileId = "default") {
     validateId(id);
     const root = await navigator.storage.getDirectory();
     const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
-    const index = await readStoredIndex(directory, id);
+    const index = await readStoredIndex(directory, id, profileId);
     return index.index.entries.map(entry => ({
         path: entry.path,
         uncompressedSize: entry.uncompressedSize
