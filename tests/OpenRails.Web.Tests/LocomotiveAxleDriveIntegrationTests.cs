@@ -7,7 +7,7 @@ namespace OpenRails.Web.Tests;
 public sealed class LocomotiveAxleDriveIntegrationTests
 {
     private static LocomotiveAxleDriveConfiguration Configuration() => new(
-        new[] { 0.5f, 0.5f }, new[] { 10_000d, 10_000d }, new[] { 0.25d, 0.25d });
+        new[] { 0.5f, 0.5f }, new[] { 100_000d, 100_000d }, new[] { 0.25d, 0.25d });
 
     [Fact]
     public void FixedStepSessionUsesPerAxleSlipTargetsAndCapturesThem()
