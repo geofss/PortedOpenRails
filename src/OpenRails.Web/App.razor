@@ -1777,6 +1777,7 @@
         : Array.Empty<string>();
 
     private string SimulationSnapshotKey => string.Join("|",
+        activeProfileId,
         selectedRoute?.Metadata.RouteId ?? "no-route",
         SelectedConsist?.Name ?? "no-consist",
         isActivityMode
@@ -1920,6 +1921,15 @@
     private async Task SelectRoute(RouteChoice route)
     {
         selectedRoute = route;
+        selectedTimetableSetPath = null;
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        timetableStartTrackNodeIndex = null;
+        timetableStartReversed = false;
+        timetableLaunchError = null;
         selectedExploreStart = null;
         selectedExplorePathId = null;
         selectedExploreStartTrackNodeIndex = null;
