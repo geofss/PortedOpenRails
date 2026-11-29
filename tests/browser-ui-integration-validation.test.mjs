@@ -23,7 +23,7 @@ assert.match(app, /KeyboardBindings = null/,
   "saved browser preferences must include optional backward-compatible keyboard bindings");
 assert.match(drive, /IsKeyboardBinding\("ThrottleIncrease", args.Key\)/,
   "driving throttle commands must use the configured key map");
-assert.match(app, /optionsSnapshotKeyboardBindings[\\s\\S]*?CancelOptionsDialog[\\s\\S]*?browserKeyboardBindings = new Dictionary/,
+assert.match(app, /optionsSnapshotKeyboardBindings[\s\S]*?CancelOptionsDialog[\s\S]*?browserKeyboardBindings = new Dictionary/,
   "cancelling Options must restore the keyboard assignments captured when the dialog opened");
 assert.match(drive, /KeyboardBindingLabel\("ThrottleIncrease"\)/,
   "the driving keyboard help must reflect the configured live throttle key");
