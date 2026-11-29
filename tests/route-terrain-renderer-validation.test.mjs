@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry, isValidWaterGeometry, isValidNormalBuffer, getCanvasBackingSize, sanitizeGeometryBatches, sanitizeTextureSources } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
+import { isValidRgbaTextureSource, isValidIndexedGeometry, isValidLineGeometry, isValidWaterGeometry, isValidNormalBuffer, getCanvasBackingSize, sanitizeGeometryBatches, sanitizeTextureSources, getShapeMaterialRenderState } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
 
 const rgba = (width, height) => ({
   width,
@@ -123,3 +123,15 @@ assert.equal(normalizedTextures.length, 2, "texture slot indexes must remain sta
 assert.equal(normalizedTextures[0], validTexture);
 assert.equal(normalizedTextures[1], null);
 assert.deepEqual(sanitizeTextureSources(null), []);
+
+assert.deepEqual(getShapeMaterialRenderState({ shaderName: "Tex" }, {}), {
+  blendMode: "opaque", diffuse: false, alphaTest: false, zWrite: true, lightingModel: ""
+});
+assert.deepEqual(getShapeMaterialRenderState({ ShaderName: "BlendATexDiff", ZBufferMode: 0 }, { alphaTest: true }), {
+  blendMode: "alpha", diffuse: true, alphaTest: true, zWrite: false, lightingModel: ""
+});
+assert.deepEqual(getShapeMaterialRenderState({ shaderName: "AddATexDiff", zBufferMode: 1 }, {}), {
+  blendMode: "additive", diffuse: true, alphaTest: false, zWrite: true, lightingModel: ""
+});
+assert.equal(getShapeMaterialRenderState({ shaderName: "TexDiff", lightModelName: "OptFullBright" }).lightingModel, "optfullbright");
+
