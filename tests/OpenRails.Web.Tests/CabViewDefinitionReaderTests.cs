@@ -43,7 +43,12 @@ public sealed class CabViewDefinitionReaderTests
                             ValueIfDisabled ( -1 )
                         )
                     )
-                    ORTSCabViewControls ( )
+                    ORTSCabViewControls ( 1
+                        Gauge (
+                            Type ( BRAKEPIPE )
+                            Position ( 0 0 10 10 )
+                        )
+                    )
                 )
                 """),
             ("TRAINS/TRAINSET/DEMO/cabview/Front1024.ace", "texture"));
@@ -57,7 +62,9 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal("TRAINS/TRAINSET/DEMO/cabview/NIGHT/Front1024.ace", cab.Views[0].NightImagePath);
         Assert.Equal("TRAINS/TRAINSET/DEMO/cabview/CABLIGHT/Front1024.ace", cab.Views[0].CabLightImagePath);
         Assert.Equal(2, cab.ControlBlockCount);
-        var speedometer = Assert.Single(cab.Controls);
+        Assert.Equal(2, cab.Controls.Count);
+        var speedometer = Assert.Single(cab.Controls, control => control.ControlType == "SPEEDOMETER");
+        Assert.Contains(cab.Controls, control => control.ControlType == "BRAKEPIPE");
         Assert.Equal("gauge", speedometer.Kind);
         Assert.Equal("SPEEDOMETER", speedometer.ControlType);
         Assert.Equal("Speed", speedometer.Label);
