@@ -69,7 +69,7 @@ public sealed class TimetableConsistResolver
         var nextUid = 1;
         foreach (var (source, reverse) in resolved)
         {
-            var sourceCars = reverse ? source.Cars.Reverse() : source.Cars;
+            IEnumerable<ConsistCar> sourceCars = reverse ? source.Cars.Reverse() : source.Cars;
             foreach (var sourceCar in sourceCars)
             {
                 var uid = nextUid++;
@@ -95,7 +95,7 @@ public sealed class TimetableConsistResolver
         var combined = new ConsistMetadata(
             combinedName,
             Array.AsReadOnly(combinedCars.ToArray()),
-            string.Join(" + ", resolved.Select(item => item.Source.SourcePath)));
+            resolved[0].Source.SourcePath);
 
         return new(combined, Array.AsReadOnly(combinedAssets.ToArray()), Array.Empty<string>());
     }
