@@ -112,10 +112,26 @@
                             <dl class="or-compact-details">
                                 <dt>Time</dt><dd>@activity.StartTime</dd>
                                 <dt>Duration</dt><dd>@(activity.DurationMinutes / 60) h @(activity.DurationMinutes % 60) min</dd>
-                                <dt>Season</dt><dd>@activity.SeasonName</dd>
-                                <dt>Weather</dt><dd>@activity.WeatherName</dd>
+                                <dt>Season</dt><dd>@EffectiveActivitySeasonName</dd>
+                                <dt>Weather</dt><dd>@EffectiveActivityWeatherName</dd>
                                 <dt>Difficulty</dt><dd>@activity.DifficultyName</dd>
                             </dl>
+                            <label for="or-activity-season">Season override</label>
+                            <select id="or-activity-season" value="@(activitySeasonOverride?.ToString() ?? "native")" @onchange="ChangeActivitySeasonOverride">
+                                <option value="native">Use Activity · @activity.SeasonName</option>
+                                <option value="0">Spring</option>
+                                <option value="1">Summer</option>
+                                <option value="2">Autumn</option>
+                                <option value="3">Winter</option>
+                            </select>
+                            <label for="or-activity-weather">Weather override</label>
+                            <select id="or-activity-weather" value="@(activityWeatherOverride?.ToString() ?? "native")" @onchange="ChangeActivityWeatherOverride">
+                                <option value="native">Use Activity · @activity.WeatherName</option>
+                                <option value="0">Clear</option>
+                                <option value="1">Snow</option>
+                                <option value="2">Rain</option>
+                            </select>
+                            <p class="hint">Season selects the route's original seasonal terrain textures. Weather also adjusts the browser prototype's available wheel-rail adhesion; it is not yet a full native Open Rails weather model.</p>
                         }
                         @if (selectedActivityStartTrackNodeIndex is { } activityStartNode)
                         {
@@ -835,7 +851,8 @@
                         CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
                         MotionRoute="traversedRoute"
                         MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
-                        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0" />
+                        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
+                        SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder" />
                     @if (loadedRoute.TrackNetwork.Diagnostics.Count > 0 || loadedRoute.TrackShapeAssets.Missing.Count > 0 || (traversedRoute?.Diagnostics.Count ?? 0) > 0)
                     {
                         <p class="hint">Route data diagnostics: @(loadedRoute.TrackNetwork.Diagnostics.Count + loadedRoute.TrackShapeAssets.Missing.Count + (traversedRoute?.Diagnostics.Count ?? 0))</p>
@@ -1528,6 +1545,8 @@
     private ActivityStationStopTracker? activityStationStopTracker;
     private ActivityStationStopProgress? activityStationStopProgress;
     private string? activityPathWarning;
+    private int? activitySeasonOverride;
+    private int? activityWeatherOverride;
     private uint? selectedActivityStartTrackNodeIndex;
     private bool selectedActivityStartReversed;
     private double lastActivitySimulationTime;
@@ -2394,7 +2413,8 @@
                 consist, consistCatalog!.CarAssets, traversedRoute.LengthMeters,
                 startDistanceMeters: serviceStartDistance,
                 initialSpeedMetersPerSecond: initialSpeed);
-            drivingController = new BrowserTrainDrivingController(simulationSetup, route: traversedRoute);
+            drivingController = new BrowserTrainDrivingController(simulationSetup, route: traversedRoute,
+                adhesionCoefficientMultiplier: ActivityWeatherAdhesionMultiplier);
             currentMotionState = simulationSetup.InitialState;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
@@ -2418,6 +2438,57 @@
         InitializeSimulationSetup();
     }
 
+    private string EffectiveActivitySeasonName => (activitySeasonOverride ?? selectedActivityMetadata?.Season ?? 1) switch
+    {
+        0 => "Spring", 1 => "Summer", 2 => "Autumn", 3 => "Winter",
+        var value => $"Season {value}"
+    };
+
+    private string EffectiveActivityWeatherName => (activityWeatherOverride ?? selectedActivityMetadata?.Weather ?? 0) switch
+    {
+        0 => "Clear", 1 => "Snow", 2 => "Rain",
+        var value => $"Weather {value}"
+    };
+
+    private string? ActivityTerrainSeasonFolder
+    {
+        get
+        {
+            if (selectedActivityMetadata is null)
+                return null;
+            var season = activitySeasonOverride ?? selectedActivityMetadata.Season;
+            var weather = activityWeatherOverride ?? selectedActivityMetadata.Weather;
+            var seasonFolder = season switch { 0 => "Spring", 1 => null, 2 => "Autumn", 3 => "Winter", _ => null };
+            if (weather != 1)
+                return seasonFolder;
+            return seasonFolder is null ? "Snow" : seasonFolder + "Snow";
+        }
+    }
+
+    private double ActivityWeatherAdhesionMultiplier =>
+        selectedActivityMetadata is null ? 1d : (activityWeatherOverride ?? selectedActivityMetadata.Weather) switch
+        {
+            1 => 0.55d,
+            2 => 0.8d,
+            _ => 1d
+        };
+
+    private void ChangeActivitySeasonOverride(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        activitySeasonOverride = int.TryParse(value, out var season) && season is >= 0 and <= 3
+            ? season : null;
+        InitializeSimulationSetup();
+    }
+
+    private void ChangeActivityWeatherOverride(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        activityWeatherOverride = int.TryParse(value, out var weather) && weather is >= 0 and <= 2
+            ? weather : null;
+        InitializeSimulationSetup();
+    }
+
     private async Task RestoreActivityPathStartAsync()
     {
         if (selectedActivityStartTrackNodeIndex is not { } expectedStart || selectedActivityMetadata is null)
@@ -2433,6 +2504,8 @@
         selectedServicePath = null;
         selectedActivityStartTrackNodeIndex = null;
         selectedActivityStartReversed = false;
+        activitySeasonOverride = null;
+        activityWeatherOverride = null;
         var selectedValue = args.Value?.ToString();
         if (string.Equals(selectedValue, "__explore__", StringComparison.Ordinal))
         {
