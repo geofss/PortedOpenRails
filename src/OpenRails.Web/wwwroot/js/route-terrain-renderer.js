@@ -739,6 +739,21 @@ export function updateRollingStockBatches(batches = []) {
   storedRollingStockBatches = sanitizeGeometryBatches(batches, 5);
   redraw();
 }
+/** Translate original MSTS/Open Rails shader names into browser material state. */
+export function getShapeMaterialRenderState(material = {}, batch = {}) {
+  const shader = String(material.shaderName ?? material.ShaderName ?? batch.shaderName ?? "").toLowerCase();
+  const lighting = String(material.lightModelName ?? material.LightModelName ?? batch.lightModelName ?? "").toLowerCase();
+  const blendMode = shader.startsWith("addatex") ? "additive"
+    : shader.startsWith("blendatex") ? "alpha" : "opaque";
+  return {
+    blendMode,
+    diffuse: shader.endsWith("diff"),
+    alphaTest: Boolean(batch.alphaTest ?? batch.AlphaTest),
+    zWrite: Number(material.zBufferMode ?? material.ZBufferMode ?? batch.zBufferMode ?? 1) !== 0,
+    lightingModel: lighting
+  };
+}
+
 function drawTrackShapeBatches(batches,pixels,project){
   if(!batches.length) return;
   if(!shapeProgram){
@@ -779,7 +794,6 @@ function drawTrackShapeBatches(batches,pixels,project){
     shapeTextures=pixels.map(uploadRgbaTexture);
     uploadedShapePixels=pixels;
   }
-  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(shapeProgram);
   const vao=gl.createVertexArray();
   if(!vao) return;
@@ -813,6 +827,13 @@ function drawTrackShapeBatches(batches,pixels,project){
   };
   for(const batch of batches){
     if(!batch.vertices.length||!batch.indices.length) continue;
+    const material=batch.material ?? batch.Material ?? {};
+    const renderState=getShapeMaterialRenderState(material,batch);
+    if(renderState.blendMode==="opaque") gl.disable(gl.BLEND);
+    else {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA,renderState.blendMode==="additive"?gl.ONE:gl.ONE_MINUS_SRC_ALPHA);
+    }
     const vertexCount=batch.vertices.length/5;
     const channels=batch.textureCoordinateChannels ?? batch.TextureCoordinateChannels ?? [];
     const channelValue=(channel,index,axis)=>{
@@ -841,7 +862,6 @@ function drawTrackShapeBatches(batches,pixels,project){
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(batch.indices),gl.STREAM_DRAW);
 
     const indexes=batch.textureIndexes ?? batch.TextureIndexes ?? [batch.textureIndex];
-    const material=batch.material ?? batch.Material ?? {};
     const operations=material.uvOperations ?? material.UvOperations ?? [];
     const bindings=material.textureBindings ?? material.TextureBindings ?? [];
     const hasTexture=[];
@@ -866,8 +886,7 @@ function drawTrackShapeBatches(batches,pixels,project){
       }
     }
     gl.uniform1i(alphaTest,batch.alphaTest?1:0);
-    const zBufferMode=Number(material.zBufferMode ?? material.ZBufferMode ?? 1);
-    gl.depthMask(zBufferMode!==0);
+    gl.depthMask(renderState.zWrite);
     gl.drawElements(gl.TRIANGLES,batch.indices.length,gl.UNSIGNED_INT,0);
     gl.depthMask(true);
     gl.deleteBuffer(ib);
