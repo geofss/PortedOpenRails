@@ -29,7 +29,7 @@
                     <button type="button" @onclick="CreateInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || string.IsNullOrWhiteSpace(newInstallationProfileName))">Create</button>
                     <button type="button" @onclick="DeleteInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || activeProfileId == "default")">Delete</button>
                 </div>
-                <p class="hint">Profiles keep separate browser preferences and save-state namespaces. Switching profiles resets the selected session; imported content packages remain shared across profiles.</p>
+                <p class="hint">Profiles keep separate browser preferences and save-state namespaces. Switching profiles resets the selected session; imported content packages are isolated by installation profile.</p>
             </div>
             <div class="or-mainform-group">
                 <h2>Route</h2>
@@ -2354,7 +2354,7 @@
         await LoadBrowserPreferencesAsync();
         try
         {
-            storedPackages.AddRange(await BrowserPackageArchiveUploader.ListAsync(JS));
+            storedPackages.AddRange(await BrowserPackageArchiveUploader.ListAsync(JS, activeProfileId));
         }
         catch (JSException)
         {
@@ -2369,7 +2369,7 @@
         stagedRouteMetadata.Remove(package.Id);
         try
         {
-            var index = await BrowserPackageArchiveIndexer.InspectAsync(JS, package.Id);
+            var index = await BrowserPackageArchiveIndexer.InspectAsync(JS, package.Id, activeProfileId);
             indexedPackages[package.Id] = index;
 
             var parsedRoutes = new List<StagedRouteMetadata>();
@@ -2447,7 +2447,7 @@
                     StateHasChanged();
                 });
             });
-            var store = await BrowserPackageVirtualContentStore.LoadAsync(JS, package.Id, progress);
+            var store = await BrowserPackageVirtualContentStore.LoadAsync(JS, package.Id, progress, profileId: activeProfileId);
             var packageName = GetUniquePackageName(package.FileName);
             layers.Insert(0, new PackageLayer(packageName, store));
             loadedStagedPackageNames[package.Id] = packageName;
@@ -2498,7 +2498,7 @@
             }
 
             isLoading = true;
-            await BrowserPackageArchiveUploader.DeleteAsync(JS, package.Id);
+            await BrowserPackageArchiveUploader.DeleteAsync(JS, package.Id, activeProfileId);
             storedPackages.RemoveAll(item => item.Id == package.Id);
             indexedPackages.Remove(package.Id);
             stagedRouteMetadata.Remove(package.Id);
@@ -2556,7 +2556,7 @@
                 uploadCancellationSource = new CancellationTokenSource();
                 uploadCancellation = uploadCancellationSource;
                 var stored = await BrowserPackageArchiveUploader.StoreAsync(
-                    JS, file, progressReference, uploadCancellationSource.Token);
+                    JS, file, progressReference, uploadCancellationSource.Token, activeProfileId);
                 storedPackages.RemoveAll(item => item.Id == stored.Id);
                 storedPackages.Insert(0, stored);
                 largePackageMessage = $"Uploaded {stored.FileName} ({(stored.SizeBytes / 1_000_000_000d):N2} GB) to browser OPFS storage. Persistent-storage protection: {(stored.PersistentStorageGranted ? "granted" : "not granted")}. Select Index ZIP contents, then Load route into simulator for supported packages.";
