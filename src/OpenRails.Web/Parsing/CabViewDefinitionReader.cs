@@ -229,7 +229,6 @@ public sealed class CabViewDefinitionReader
                 _ = reader.ReadInt(0);
                 while (!reader.EndOfBlock() && positions.Count < 100_000)
                     positions.Add(reader.ReadInt(0));
-                reader.SkipRestOfBlock();
             }),
             new STFReader.TokenProcessor("numvalues", () =>
             {
@@ -237,7 +236,6 @@ public sealed class CabViewDefinitionReader
                 _ = reader.ReadDouble(0);
                 while (!reader.EndOfBlock() && values.Count < 100_000)
                     values.Add(reader.ReadDouble(0));
-                reader.SkipRestOfBlock();
             }),
             new STFReader.TokenProcessor("states", () =>
             {
