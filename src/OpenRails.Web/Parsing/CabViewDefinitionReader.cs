@@ -81,30 +81,31 @@ public sealed class CabViewDefinitionReader
         if (reader.EndOfBlock())
             return controls;
         var declaredCount = reader.ReadInt(null);
+        var parsedEntries = 0;
         if (declaredCount < 0 || declaredCount > 100_000)
             throw new InvalidDataException($"Cab-view '{sourcePath}' declares invalid control count {declaredCount}.");
 
         STFReader.TokenProcessor[] processors =
         {
-            new("dial", () => controls.Add(ReadControl(reader, sourcePath, "dial"))),
-            new("gauge", () => controls.Add(ReadControl(reader, sourcePath, "gauge"))),
-            new("digital", () => controls.Add(ReadControl(reader, sourcePath, "digital"))),
-            new("lever", () => controls.Add(ReadControl(reader, sourcePath, "lever"))),
-            new("twostate", () => controls.Add(ReadControl(reader, sourcePath, "twostate"))),
-            new("tristate", () => controls.Add(ReadControl(reader, sourcePath, "tristate"))),
-            new("multistate", () => controls.Add(ReadControl(reader, sourcePath, "multistate"))),
-            new("multistatedisplay", () => controls.Add(ReadControl(reader, sourcePath, "multistatedisplay"))),
-            new("cabsignaldisplay", () => controls.Add(ReadControl(reader, sourcePath, "cabsignaldisplay"))),
-            new("combinedcontrol", () => controls.Add(ReadControl(reader, sourcePath, "combinedcontrol"))),
-            new("firebox", () => controls.Add(ReadControl(reader, sourcePath, "firebox"))),
-            new("digitalclock", () => controls.Add(ReadControl(reader, sourcePath, "digitalclock"))),
-            new("dialclock", () => controls.AddRange(ReadDialClock(reader, sourcePath))),
-            new("screendisplay", () => controls.Add(ReadControl(reader, sourcePath, "screendisplay"))),
-            new("ortsanimateddisplay", () => controls.Add(ReadControl(reader, sourcePath, "ortsanimateddisplay")))
+            new("dial", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "dial")); }),
+            new("gauge", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "gauge")); }),
+            new("digital", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "digital")); }),
+            new("lever", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "lever")); }),
+            new("twostate", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "twostate")); }),
+            new("tristate", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "tristate")); }),
+            new("multistate", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "multistate")); }),
+            new("multistatedisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "multistatedisplay")); }),
+            new("cabsignaldisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "cabsignaldisplay")); }),
+            new("combinedcontrol", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "combinedcontrol")); }),
+            new("firebox", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "firebox")); }),
+            new("digitalclock", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "digitalclock")); }),
+            new("dialclock", () => { parsedEntries++; controls.AddRange(ReadDialClock(reader, sourcePath)); }),
+            new("screendisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "screendisplay")); }),
+            new("ortsanimateddisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "ortsanimateddisplay")); })
         };
         reader.ParseBlock(processors);
-        if (controls.Count > declaredCount)
-            throw new InvalidDataException($"Cab-view '{sourcePath}' contains {controls.Count} controls but declares {declaredCount}.");
+        if (parsedEntries > declaredCount)
+            throw new InvalidDataException($"Cab-view '{sourcePath}' contains {parsedEntries} control entries but declares {declaredCount}.");
         return controls;
     }
 
@@ -210,7 +211,8 @@ public sealed class CabViewDefinitionReader
             !double.IsFinite(height) || !double.IsFinite(minimum) || !double.IsFinite(maximum) ||
             !double.IsFinite(unitsExponent) || !double.IsFinite(unitsScale) || !double.IsFinite(unitsOffset) ||
             !double.IsFinite(cycleTime) || !double.IsFinite(valueIfDisabled) ||
-            width < 0 || height < 0 || maximum < minimum || cycleTime < 0)
+            width < 0 || height < 0 || maximum < minimum || cycleTime < 0 ||
+            frames < 0 || framesX < 0 || framesY < 0 || positions.Any(position => position < 0))
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
         return new CabViewControlDefinition(kind, type, label, graphic, style, units,
             screenPage, x, y, width, height, minimum, maximum, direction, orientation,
