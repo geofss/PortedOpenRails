@@ -191,7 +191,7 @@ public sealed class CabViewDefinitionReader
             new STFReader.TokenProcessor("ortsunitsexponent", () => unitsExponent = ReadDoubleBlock(reader, 1d)),
             new STFReader.TokenProcessor("ortsunitsscalefactor", () => unitsScale = ReadDoubleBlock(reader, 1d)),
             new STFReader.TokenProcessor("ortsunitsoffset", () => unitsOffset = ReadDoubleBlock(reader, 0d)),
-            new STFReader.TokenProcessor("ortscycletime", () => cycleTime = ReadDoubleBlock(reader, 0d)),
+            new STFReader.TokenProcessor("ortscycletime", () => cycleTime = ReadTimeBlock(reader, 0d)),
             new STFReader.TokenProcessor("disablediflowvoltagepowersupplyoff", () => disabledIfLowVoltagePowerOff = ReadBooleanBlock(reader)),
             new STFReader.TokenProcessor("disabledifcabpowersupplyoff", () => disabledIfCabPowerOff = ReadBooleanBlock(reader)),
             new STFReader.TokenProcessor("hideifdisabled", () => hideIfDisabled = ReadBooleanBlock(reader)),
@@ -294,6 +294,9 @@ public sealed class CabViewDefinitionReader
         reader.SkipRestOfBlock();
         return value;
     }
+
+    private static double ReadTimeBlock(STFReader reader, double fallback) =>
+        reader.ReadFloatBlock(STFReader.UNITS.Time, (float)fallback);
 
     private static int ReadIntBlock(STFReader reader, int fallback)
     {
