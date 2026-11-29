@@ -566,6 +566,8 @@
                             </select>
                         </div>
                     }
+                    @if (!simulationStarted)
+                    {
                     <RouteTerrainViewer Route="loadedRoute" Store="composite"
                         GraphicsQuality="@browserGraphicsQuality"
                         GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
@@ -578,6 +580,7 @@
                         SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
                         SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
                         ViewDistanceKm="@browserViewDistanceKm" />
+                    }
                     @if (CanDriveLoadedRoute)
                     {
                         <p class="success" role="status">Browser driving session initialized: route network, connected traversal, consist physics and driver controls are ready for desktop validation. This does not certify full upstream simulation parity.</p>
@@ -1031,6 +1034,22 @@
         <span class="or-port-credit">Ported by geofss</span>
     </footer>
 </main>
+
+@if (simulationStarted && loadedRoute is not null)
+{
+    <SimulationFullscreen Route="loadedRoute" Store="composite"
+        GraphicsQuality="@browserGraphicsQuality"
+        GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
+        Consist="SelectedConsist"
+        CarAssets="SelectedConsistCarAssets"
+        MotionRoute="traversedRoute"
+        MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
+        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
+        SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
+        SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
+        SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
+        ViewDistanceKm="@browserViewDistanceKm" />
+}
 
 @code {
     private TrainDrivingControls? drivingControls;
