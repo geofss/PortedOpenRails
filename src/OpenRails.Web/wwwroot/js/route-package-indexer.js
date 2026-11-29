@@ -261,7 +261,7 @@ export async function inspectArchive(id, profileId = "default") {
     }
     // Re-indexing an existing archive must not leave a stale in-memory
     // descriptor map pointing at the previous persisted index/File snapshot.
-    archiveContextCache.delete(id);
+    archiveContextCache.delete(profileDirectoryName(profileId) + ":" + id);
     return {
         id,
         fileName: metadata.fileName,
@@ -399,7 +399,7 @@ export async function openEntry(id, requestedPath, profileId = "default") {
     const normalized = normalizeEntryPath(requestedPath);
     const root = await navigator.storage.getDirectory();
     const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
-    const context = await readStoredIndex(directory, id);
+    const context = await readStoredIndex(directory, id, profileId);
     const key = normalized.toLocaleLowerCase("en-US");
     const entry = context.entriesByPath.get(key);
     if (!entry) throw new Error("Archive entry was not found: " + normalized);
