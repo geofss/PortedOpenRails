@@ -3,6 +3,9 @@ import {
     calculateSoundParameters,
     normalizeSamplePlaybackOptions,
     playSample,
+    loadSoundScript,
+    unloadSoundScript,
+    dispose,
     resolveSoundAssetCandidates
 } from "../src/OpenRails.Web/wwwroot/js/train-driving-audio.js";
 
@@ -108,4 +111,36 @@ assert.deepEqual(resolveSoundAssetCandidates(
 assert.deepEqual(resolveSoundAssetCandidates(
     "TRAINS/TRAINSET/GP38/SOUND/GP38.sms", "C:\\\\outside.wav"), []);
 
-console.log("Native sound-script WAV path resolution validation tests passed.");
+class TestAudioContext {
+    constructor() { this.sampleRate = 44100; }
+    async decodeAudioData(bytes) {
+        assert.ok(bytes instanceof ArrayBuffer);
+        return { duration: 1, sampleRate: 44100, numberOfChannels: 1 };
+    }
+    async close() {}
+}
+globalThis.window = { AudioContext: TestAudioContext };
+const loadedPaths = [];
+const loadResult = await loadSoundScript(
+    "TRAINS/TRAINSET/GP38/SOUND/GP38.sms",
+    `Tr_SMS ( Stream ( Discrete_Trigger ( Idle_Trigger ( ) FileName ( "Sounds/idle.wav" ) ) ) )`,
+    async path => {
+        loadedPaths.push(path);
+        return path === "TRAINS/TRAINSET/GP38/SOUND/Sounds/idle.wav"
+            ? new Uint8Array([1, 2, 3, 4]).buffer
+            : null;
+    });
+assert.equal(loadResult.sampleCount, 1);
+assert.deepEqual(loadResult.triggers, ["Idle_Trigger"]);
+assert.deepEqual(loadedPaths, ["TRAINS/TRAINSET/GP38/SOUND/Sounds/idle.wav"]);
+unloadSoundScript("TRAINS/TRAINSET/GP38/SOUND/GP38.sms");
+await assert.rejects(
+    loadSoundScript(
+        "TRAINS/TRAINSET/GP38/SOUND/GP38.sms",
+        `Tr_SMS ( Stream ( Discrete_Trigger ( Idle_Trigger ( ) FileName ( "missing.wav" ) ) ) )`,
+        async () => null),
+    /not found or did not return binary data/);
+dispose();
+delete globalThis.window;
+
+console.log("Native sound-script loading, WAV decoding, fallback lookup and cleanup tests passed.");
