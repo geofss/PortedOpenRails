@@ -403,7 +403,9 @@ public sealed class TrainConsistSimulationSession
         Func<TrainConsistMotionState, IReadOnlyList<double>>? couplerForceProvider = null,
         int tractionDirection = 1,
         IReadOnlyList<double>? adhesionCoefficientByCar = null,
-        IReadOnlyList<double>? additionalBrakeForceNewtonsByCar = null)
+        IReadOnlyList<double>? additionalBrakeForceNewtonsByCar = null,
+        Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider = null,
+        IReadOnlyList<bool>? sandingByCar = null)
     {
         if (!double.IsFinite(brakeCommandPercent) || brakeCommandPercent < 0 || brakeCommandPercent > 100)
             throw new ArgumentOutOfRangeException(nameof(brakeCommandPercent));
@@ -421,7 +423,9 @@ public sealed class TrainConsistSimulationSession
             couplerForceProvider,
             tractionDirection,
             adhesionCoefficientByCar,
-            additionalBrakeForceNewtonsByCar);
+            additionalBrakeForceNewtonsByCar,
+            axleWheelSpeedProvider,
+            sandingByCar);
     }
 
     /// <summary>
@@ -527,7 +531,9 @@ public sealed class TrainConsistSimulationSession
         IReadOnlyList<float>? averageForceByCar = null,
         int tractionDirection = 1,
         IReadOnlyList<double>? adhesionCoefficientByCar = null,
-        IReadOnlyList<double>? additionalBrakeForceNewtonsByCar = null)
+        IReadOnlyList<double>? additionalBrakeForceNewtonsByCar = null,
+        Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider = null,
+        IReadOnlyList<bool>? sandingByCar = null)
     {
         ArgumentNullException.ThrowIfNull(restGapsMeters);
         ArgumentNullException.ThrowIfNull(slackMetersByBoundary);
@@ -550,7 +556,8 @@ public sealed class TrainConsistSimulationSession
             maximumBrakeForceNewtonsByCar, resistanceProvider,
             new double[State.Cars.Count], emergency, powerReduction,
             averageForceByCar, CalculateCouplerForces, tractionDirection,
-            adhesionCoefficientByCar, additionalBrakeForceNewtonsByCar);
+            adhesionCoefficientByCar, additionalBrakeForceNewtonsByCar,
+            axleWheelSpeedProvider, sandingByCar);
     }
 
     private static void ValidateAdhesionCoefficients(IReadOnlyList<double>? coefficients, int carCount)

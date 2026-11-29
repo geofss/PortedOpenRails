@@ -30,7 +30,9 @@ public sealed record TrainConsistSimulationSetup(
         IReadOnlyList<double>? handBrakePercentByCar = null,
         float powerReduction = 0,
         IReadOnlyList<double>? adhesionCoefficientByCar = null,
-        int tractionDirection = 1)
+        int tractionDirection = 1,
+        Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider = null,
+        IReadOnlyList<bool>? sandingByCar = null)
     {
         ArgumentNullException.ThrowIfNull(throttlePercentByCar);
         var carCount = InitialState.Cars.Count;
@@ -71,7 +73,9 @@ public sealed record TrainConsistSimulationSetup(
             powerReduction,
             tractionDirection: tractionDirection,
             adhesionCoefficientByCar: adhesionCoefficientByCar,
-            additionalBrakeForceNewtonsByCar: handBrakeForces);
+            additionalBrakeForceNewtonsByCar: handBrakeForces,
+            axleWheelSpeedProvider: axleWheelSpeedProvider,
+            sandingByCar: sandingByCar);
     }
 }
 
