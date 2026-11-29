@@ -96,4 +96,7 @@ assert.match(app, /Explore path .*25 m alignment limit was exceeded/,
 assert.match(app, /RestoreExplorePathStartAsync/,
   "Explore must provide a restore action when the route start is changed");
 
+assert.match(app, /selectedExploreStartTrackNodeIndex = null;[\\s\\S]*?explorePathWarning = null;[\\s\\S]*?isExploreMode = false;/,
+  "changing routes must invalidate the previous Explore path-to-TDB binding");
+
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
