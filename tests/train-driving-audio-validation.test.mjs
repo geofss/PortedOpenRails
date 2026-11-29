@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {
     calculateSoundParameters,
     normalizeSamplePlaybackOptions,
-    playSample
+    playSample,
+    resolveSoundAssetCandidates
 } from "../src/OpenRails.Web/wwwroot/js/train-driving-audio.js";
 
 const idle = calculateSoundParameters(0, 0, 0);
@@ -93,4 +94,19 @@ Tr_SMS (
 )`);
 assert.deepEqual(unsafeAssets.samples.map(sample => sample.path), ["safe.wav"]);
 
-console.log("MSTS/Open Rails STF sound-script parsing validation tests passed.");
+const localSoundPaths = resolveSoundAssetCandidates(
+    "TRAINS/TRAINSET/GP38/SOUND/GP38.sms",
+    "Sounds/engine-idle.wav");
+assert.deepEqual(localSoundPaths, [
+    "TRAINS/TRAINSET/GP38/SOUND/Sounds/engine-idle.wav",
+    "TRAINS/TRAINSET/GP38/SOUND/SOUND/Sounds/engine-idle.wav",
+    "SOUND/Sounds/engine-idle.wav"
+]);
+assert.deepEqual(resolveSoundAssetCandidates(
+    "TRAINS/TRAINSET/GP38/SOUND/GP38.sms", "../outside.wav"), []);
+assert.deepEqual(resolveSoundAssetCandidates(
+    "TRAINS/TRAINSET/GP38/SOUND/GP38.sms", "/root.wav"), []);
+assert.deepEqual(resolveSoundAssetCandidates(
+    "TRAINS/TRAINSET/GP38/SOUND/GP38.sms", "C:\\\\outside.wav"), []);
+
+console.log("Native sound-script WAV path resolution validation tests passed.");
