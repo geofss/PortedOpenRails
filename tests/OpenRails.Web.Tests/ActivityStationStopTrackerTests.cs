@@ -199,7 +199,7 @@ public sealed class ActivityStationStopTrackerTests
             tracker.CaptureState().PathIdentity, new[] { 2 });
         Assert.Throws<ArgumentException>(() => tracker.RestoreState(invalid));
     }
-\n
+
     [Fact]
     public void StationProgressSnapshotRejectsChangedPathTopology()
     {
