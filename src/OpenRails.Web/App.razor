@@ -2312,8 +2312,9 @@
             activityPathWarning = null;
             activityParseError = null;
             activityStartingSpeedMetersPerSecond = null;
-            selectedExploreStart ??= ExploreStartChoices.FirstOrDefault();
-            selectedExplorePathId ??= ExploreDestinationChoices.FirstOrDefault()?.PathId;
+            if (!ExploreStartChoices.Contains(selectedExploreStart, StringComparer.OrdinalIgnoreCase))
+                selectedExploreStart = ExploreStartChoices.FirstOrDefault();
+            selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
             await ApplyExplorePathStartAsync();
             return;
         }
