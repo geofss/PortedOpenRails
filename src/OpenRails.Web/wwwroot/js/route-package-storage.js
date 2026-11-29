@@ -8,7 +8,9 @@ function profileDirectoryName(profileId) {
 }
 async function getProfileDirectory(root, profileId, create = false) {
     const packages = await root.getDirectoryHandle(DIRECTORY_NAME, { create });
+    if (typeof packages.getDirectoryHandle !== "function") return packages;
     const profiles = await packages.getDirectoryHandle("profiles", { create });
+    if (typeof profiles.getDirectoryHandle !== "function") return profiles;
     return profiles.getDirectoryHandle(profileDirectoryName(profileId), { create });
 }
 const PROGRESS_INTERVAL_BYTES = 16 * 1024 * 1024;
