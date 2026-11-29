@@ -84,3 +84,10 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 - Eleven driving actions can be rebound: throttle increase/decrease, train brake, reverser forward/neutral/reverse, reset, left/right doors, emergency stop and emergency release.
 - Duplicate key assignments are rejected; defaults can be restored; mappings are persisted with backward-compatible browser preferences and passed into the active driving component.
 - This is a functional browser adaptation, not yet the complete upstream Open Rails command inventory or its native export/import format.
+
+
+## MainForm Start command integration — 2026-11-29
+
+- The main-menu Start command now invokes the active driving session's start lifecycle instead of only navigating to the driving panel.
+- The command remains disabled until a selected Activity and validated route/consist/simulation are ready, and until the driving component is mounted.
+- Timetable and Explore launch remain unavailable until their native service/path bindings are implemented; the UI does not imply they are runnable.
