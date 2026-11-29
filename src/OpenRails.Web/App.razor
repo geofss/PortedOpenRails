@@ -299,6 +299,11 @@
                                 <p>Autosave, language, units, update mode, telemetry and general simulator preferences.</p>
                                 <label><input type="checkbox" @bind="browserAutosaveEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Browser session autosave preference</label>
                                 <label>Autosave interval <select @bind="browserAutosaveMinutes" @bind:after="SaveBrowserPreferencesAsync"><option value="15">15 mins</option><option value="30">30 mins</option><option value="60">60 mins</option></select></label>
+                                <label for="or-speed-unit">Speed display units</label>
+                                <select id="or-speed-unit" @bind="browserSpeedUnit" @bind:after="SaveBrowserPreferencesAsync">
+                                    <option value="kmh">Kilometres per hour</option>
+                                    <option value="mph">Miles per hour</option>
+                                </select>
                                 <p class="hint">When a driving session is active, the browser saves its simulation and driver-command snapshot at the selected interval. Snapshots remain tied to the same imported route and consist.</p>
                                 break;
                             case "Audio":
@@ -317,12 +322,16 @@
                                         <option value="high">High · maximum browser preview detail</option>
                                     </select>
                                 </label>
-                                <p class="hint">This setting controls WebGL render scale and terrain/scenery streaming budgets. Native viewing distance, FOV, shadows, anti-aliasing and VSync controls are not yet ported.</p>
+                                <label for="or-view-distance">Terrain / scenery viewing radius · @browserViewDistanceKm km</label>
+                                <input id="or-view-distance" type="range" min="3" max="30" step="3" @bind="browserViewDistanceKm" @bind:after="SaveBrowserPreferencesAsync" />
+                                <p class="hint">Viewing radius controls camera-centred terrain and WORLD tile streaming. Native FOV, shadows, anti-aliasing and VSync controls are not yet ported.</p>
                                 break;
                             case "Simulation":
                                 <h3>Simulation</h3>
-                                <p>Upstream controls: locomotive start state, activity options, simple controls and physics, curve speed limits, coupler breakage, advanced adhesion, TCS scripts, alerter and air-brake options.</p>
-                                <p class="hint">The native option model and persistence have not yet been ported. Do not treat these as active simulator settings.</p>
+                                <p>Browser simulation controls that affect the active traction model.</p>
+                                <label for="or-adhesion-scale">Traction adhesion scale · @browserAdhesionScalePercent%</label>
+                                <input id="or-adhesion-scale" type="range" min="50" max="150" step="5" @bind="browserAdhesionScalePercent" @bind:after="ApplyAdhesionOptionAsync" />
+                                <p class="hint">Scales the wheel-rail adhesion coefficient used by browser consist physics. Activity rain/snow conditions apply an additional reduction. This is a browser-port tuning control, not full native Simulation Options parity.</p>
                                 break;
                             case "Keyboard":
                                 <h3>Keyboard</h3>
@@ -840,6 +849,7 @@
                                 AudioVolume="@browserAudioVolume"
                                 AudioVolumeChanged="SetBrowserAudioVolumeAsync"
                                 SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
+                                SpeedUnit="browserSpeedUnit"
                                 KeyboardBindings="browserKeyboardBindings"
                                 StorageKey="@SimulationSnapshotKey"
                                 BrowserAutosaveEnabled="@browserAutosaveEnabled"
@@ -862,7 +872,8 @@
                         MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
                         SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
                         SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
-                        SessionWeather="@(selectedActivityMetadata is null ? null : EffectiveActivityWeatherName)" />
+                        SessionWeather="@(selectedActivityMetadata is null ? null : EffectiveActivityWeatherName)"
+                        ViewDistanceKm="@browserViewDistanceKm" />
                     @if (loadedRoute.TrackNetwork.Diagnostics.Count > 0 || loadedRoute.TrackShapeAssets.Missing.Count > 0 || (traversedRoute?.Diagnostics.Count ?? 0) > 0)
                     {
                         <p class="hint">Route data diagnostics: @(loadedRoute.TrackNetwork.Diagnostics.Count + loadedRoute.TrackShapeAssets.Missing.Count + (traversedRoute?.Diagnostics.Count ?? 0))</p>
@@ -1004,11 +1015,17 @@
     private int browserAutosaveMinutes = 30;
     private int browserAudioVolume = 80;
     private string browserGraphicsQuality = "high";
+    private string browserSpeedUnit = "kmh";
+    private int browserViewDistanceKm = 12;
+    private int browserAdhesionScalePercent = 100;
     private bool optionsSnapshotLogging;
     private bool optionsSnapshotAutosave;
     private int optionsSnapshotAutosaveMinutes;
     private int optionsSnapshotAudioVolume;
     private string optionsSnapshotGraphicsQuality = "high";
+    private string optionsSnapshotSpeedUnit = "kmh";
+    private int optionsSnapshotViewDistanceKm = 12;
+    private int optionsSnapshotAdhesionScalePercent = 100;
     private string selectedOptionsTab = "General";
     private string? capturingKeyboardAction;
     private string? keyboardBindingMessage;
@@ -1257,6 +1274,13 @@
         await SaveBrowserPreferencesAsync();
     }
 
+    private async Task ApplyAdhesionOptionAsync()
+    {
+        browserAdhesionScalePercent = Math.Clamp(browserAdhesionScalePercent, 50, 150);
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
+
     private async Task SaveBrowserPreferencesAsync()
     {
         var preferences = new BrowserUiPreferences(loggingEnabled, browserAutosaveEnabled,
@@ -1290,8 +1314,8 @@
             browserAudioVolume = Math.Clamp(preferences.AudioVolume, 0, 100);
             browserGraphicsQuality = preferences.GraphicsQuality is "low" or "medium" ? preferences.GraphicsQuality : "high";
             browserSpeedUnit = preferences.SpeedUnit == "mph" ? "mph" : "kmh";
-            browserViewDistanceKm = Math.Clamp(preferences.ViewDistanceKm, 3, 30);
-            browserAdhesionScalePercent = Math.Clamp(preferences.AdhesionScalePercent, 50, 150);
+            browserViewDistanceKm = Math.Clamp(preferences.ViewDistanceKm == 0 ? 12 : preferences.ViewDistanceKm, 3, 30);
+            browserAdhesionScalePercent = Math.Clamp(preferences.AdhesionScalePercent == 0 ? 100 : preferences.AdhesionScalePercent, 50, 150);
             if (preferences.KeyboardBindings is not null)
             {
                 var defaults = DefaultKeyboardBindings();
@@ -1366,6 +1390,9 @@
         optionsSnapshotAutosaveMinutes = browserAutosaveMinutes;
         optionsSnapshotAudioVolume = browserAudioVolume;
         optionsSnapshotGraphicsQuality = browserGraphicsQuality;
+        optionsSnapshotSpeedUnit = browserSpeedUnit;
+        optionsSnapshotViewDistanceKm = browserViewDistanceKm;
+        optionsSnapshotAdhesionScalePercent = browserAdhesionScalePercent;
         optionsSnapshotKeyboardBindings = new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase);
         showOptionsDialog = true;
     }
@@ -1383,6 +1410,9 @@
         browserAutosaveMinutes = optionsSnapshotAutosaveMinutes;
         browserAudioVolume = optionsSnapshotAudioVolume;
         browserGraphicsQuality = optionsSnapshotGraphicsQuality;
+        browserSpeedUnit = optionsSnapshotSpeedUnit;
+        browserViewDistanceKm = optionsSnapshotViewDistanceKm;
+        browserAdhesionScalePercent = optionsSnapshotAdhesionScalePercent;
         browserKeyboardBindings = new Dictionary<string, string>(optionsSnapshotKeyboardBindings, StringComparer.OrdinalIgnoreCase);
         capturingKeyboardAction = null;
         await SaveBrowserPreferencesAsync();
@@ -2509,7 +2539,8 @@
                 startDistanceMeters: serviceStartDistance,
                 initialSpeedMetersPerSecond: initialSpeed);
             drivingController = new BrowserTrainDrivingController(simulationSetup, route: traversedRoute,
-                adhesionCoefficientMultiplier: ActivityWeatherAdhesionMultiplier);
+                adhesionCoefficientMultiplier: Math.Clamp(ActivityWeatherAdhesionMultiplier *
+                    browserAdhesionScalePercent / 100d, 0, 1));
             currentMotionState = simulationSetup.InitialState;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
