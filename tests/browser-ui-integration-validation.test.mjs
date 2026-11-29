@@ -84,4 +84,16 @@ assert.match(app, /Native activity path start: TDB vector/,
 assert.match(app, /RestoreActivityPathStartAsync[\\s\\S]*?RebuildConnectedRouteAsync/,
   "the MainForm must let users restore the Activity-derived start after changing the route start manually");
 
+
+assert.match(app, /ApplyExplorePathStartAsync[\\s\\S]*?TraceMainRoute\\(\\)/,
+  "Explore must trace the selected native .pat path before launch");
+assert.match(app, /selectedExploreStartTrackNodeIndex == selectedTrackNodeIndex/,
+  "Explore Start must be gated by the path-resolved TDB start vector");
+assert.match(app, /selectedExploreStartReversed == reverseRouteStart/,
+  "Explore Start must be gated by the path-resolved direction");
+assert.match(app, /Explore path .*25 m alignment limit was exceeded/,
+  "Explore must reject path starts that do not align closely with the TDB");
+assert.match(app, /RestoreExplorePathStartAsync/,
+  "Explore must provide a restore action when the route start is changed");
+
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
