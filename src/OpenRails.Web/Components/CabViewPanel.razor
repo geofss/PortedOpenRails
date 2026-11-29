@@ -265,7 +265,16 @@
             Controller.SetHandbrake(value);
     }
 
-    private void TogglePassengerDoors()\n    {\n        if (Controller is not null)\n        {\n            var open = !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen);\n            Controller.SetDoors(open, open);\n        }\n    }\n\n    private void ToggleLeftDoors()
+    private void TogglePassengerDoors()
+    {
+        if (Controller is not null)
+        {
+            var open = !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen);
+            Controller.SetDoors(open, open);
+        }
+    }
+
+    private void ToggleLeftDoors()
     {
         if (Controller is not null)
             Controller.SetDoors(!Controller.LeftDoorsOpen, Controller.RightDoorsOpen);
