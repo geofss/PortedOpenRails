@@ -194,3 +194,103 @@ export async function deleteArchive(id, profileId = "default") {
         }
     }
 }
+
+const DEMO_MODEL1_URL = "https://github.com/geofss/PortedOpenRails/releases/download/demorouteassets/DemoModel1.zip";
+const DEMO_MODEL1_SHA256 = "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b";
+const DEMO_MODEL1_COOKIE = "portedopenrails_demo_model1_seen";
+
+function readCookie(name) {
+    const prefix = name + "=";
+    return document.cookie.split(";").map(value => value.trim()).find(value => value.startsWith(prefix))?.slice(prefix.length) ?? null;
+}
+function writeCookie(name, value, maxAge = 31536000) {
+    document.cookie = name + "=" + value + "; Max-Age=" + maxAge + "; Path=/; SameSite=Lax; Secure";
+}
+
+export async function getDemoModel1InstallState(profileId = "default") {
+    const packages = await listArchives(profileId);
+    const installed = packages.some(item => item.fileName.toLowerCase() === "demomodel1.zip");
+    const seen = readCookie(DEMO_MODEL1_COOKIE) === "1";
+    const dismissed = readCookie(DEMO_MODEL1_COOKIE + "_dismissed") === "1";
+    if (!seen) writeCookie(DEMO_MODEL1_COOKIE, "1");
+    return { installed, firstLaunch: !seen, recoveryAvailable: seen && !installed && !dismissed, dismissed };
+}
+
+export function dismissDemoModel1Recovery() {
+    writeCookie(DEMO_MODEL1_COOKIE + "_dismissed", "1");
+}
+
+export async function installDemoModel1(profileId = "default", progress = null) {
+    if (!(navigator.storage && typeof navigator.storage.getDirectory === "function"))
+        throw new Error("This browser does not support private disk storage (OPFS).");
+    const existing = (await listArchives(profileId)).find(item => item.fileName.toLowerCase() === "demomodel1.zip");
+    if (existing) return existing;
+
+    let persistentStorageGranted = false;
+    if (typeof navigator.storage.persist === "function") {
+        try { persistentStorageGranted = await navigator.storage.persist(); } catch { /* best effort */ }
+    }
+    const response = await fetch(DEMO_MODEL1_URL, { mode: "cors", credentials: "omit", cache: "no-cache" });
+    if (!response.ok || !response.body)
+        throw new Error("Demo Model 1 download failed (HTTP " + response.status + ").");
+    const expectedLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(expectedLength) && expectedLength > 0) {
+        const estimate = await navigator.storage.estimate();
+        const available = Number.isFinite(estimate.quota) && Number.isFinite(estimate.usage)
+            ? Math.max(0, estimate.quota - estimate.usage) : null;
+        if (available !== null && available < expectedLength + 64 * 1024 * 1024)
+            throw new Error("Not enough browser storage is available for Demo Model 1.");
+    }
+
+    const root = await navigator.storage.getDirectory();
+    const directory = await getProfileDirectory(root, profileId, true);
+    const id = crypto.randomUUID();
+    const archiveName = id + ".zip";
+    const metadataName = id + ".json";
+    const handle = await directory.getFileHandle(archiveName, { create: true });
+    let writer;
+    let completed = false;
+    let transferred = 0;
+    try {
+        writer = await handle.createWritable({ keepExistingData: false });
+        const reader = response.body.getReader();
+        try {
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                transferred += value.byteLength;
+                await writer.write(value);
+                if (progress && typeof progress.invokeMethodAsync === "function")
+                    await progress.invokeMethodAsync("Report", transferred, expectedLength || 0);
+            }
+        } finally {
+            reader.releaseLock();
+        }
+        await writer.close();
+        writer = null;
+
+        const file = await (await handle.getFile()).arrayBuffer();
+        const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", file)))
+            .map(value => value.toString(16).padStart(2, "0")).join("");
+        if (digest !== DEMO_MODEL1_SHA256)
+            throw new Error("Demo Model 1 checksum verification failed. The incomplete archive was discarded.");
+
+        const metadata = {
+            id, fileName: "DemoModel1.zip", archiveName, sizeBytes: transferred,
+            createdUtc: new Date().toISOString(), persistentStorageGranted, source: "official-authorized-demo-route"
+        };
+        const metadataHandle = await directory.getFileHandle(metadataName, { create: true });
+        const metadataWriter = await metadataHandle.createWritable();
+        await metadataWriter.write(JSON.stringify(metadata));
+        await metadataWriter.close();
+        completed = true;
+        writeCookie(DEMO_MODEL1_COOKIE, "1");
+        return { id, fileName: metadata.fileName, sizeBytes: transferred, persistentStorageGranted };
+    } finally {
+        if (!completed) {
+            try { if (writer) await writer.abort(); } catch { /* cleanup */ }
+            try { await directory.removeEntry(archiveName); } catch { /* cleanup */ }
+            try { await directory.removeEntry(metadataName); } catch { /* cleanup */ }
+        }
+    }
+}
