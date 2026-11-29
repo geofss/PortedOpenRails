@@ -308,7 +308,7 @@
 
     private string GetGraphicStyle(CabViewControlDefinition control, string dataUri)
     {
-        var isDial = control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase);
+        var isDial = IsDialControl(control);
         var isStaticPageSwitch = !isDial && control.Frames <= 0;
         var columns = isDial || isStaticPageSwitch ? 1 : Math.Max(1, control.FramesX);
         var rows = isDial || isStaticPageSwitch ? 1 : Math.Max(1, control.FramesY);
@@ -333,6 +333,10 @@
                $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
                (isDial ? $"transform:rotate({GetDialAngle(control, value).ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);transform-origin:50% {(control.Height > 0 ? control.Pivot / control.Height * 100d : 50d).ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" : "");
     }
+
+    private static bool IsDialControl(CabViewControlDefinition control) =>
+        control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase) ||
+        control.ControlType.EndsWith("DIAL", StringComparison.OrdinalIgnoreCase);
 
     private int GetSpriteFrame(CabViewControlDefinition control, double value)
     {
