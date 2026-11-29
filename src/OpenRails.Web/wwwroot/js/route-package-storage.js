@@ -1,6 +1,16 @@
 import { releaseArchiveContext } from "./route-package-indexer.js";
 
 const DIRECTORY_NAME = "portedopenrails-packages";
+function profileDirectoryName(profileId) {
+    if (typeof profileId !== "string" || !(profileId === "default" || /^[0-9a-f]{32}$/i.test(profileId)))
+        throw new Error("Invalid installation profile identifier.");
+    return profileId;
+}
+async function getProfileDirectory(root, profileId, create = false) {
+    const packages = await root.getDirectoryHandle(DIRECTORY_NAME, { create });
+    const profiles = await packages.getDirectoryHandle("profiles", { create });
+    return profiles.getDirectoryHandle(profileDirectoryName(profileId), { create });
+}
 const PROGRESS_INTERVAL_BYTES = 16 * 1024 * 1024;
 
 function safeDisplayName(value) {
@@ -8,7 +18,7 @@ function safeDisplayName(value) {
     return name.length > 180 ? name.slice(-180) : (name || "route.zip");
 }
 
-export async function storeArchive(streamReference, originalName, expectedBytes, maxBytes, quotaMarginBytes, progress) {
+export async function storeArchive(streamReference, originalName, expectedBytes, maxBytes, quotaMarginBytes, progress, profileId = "default") {
     if (!("storage" in navigator) || typeof navigator.storage.getDirectory !== "function") {
         throw new Error("This browser does not support the Origin Private File System (OPFS) required for large route archives.");
     }
@@ -38,7 +48,7 @@ export async function storeArchive(streamReference, originalName, expectedBytes,
     }
 
     const directory = await navigator.storage.getDirectory();
-    const packageDirectory = await directory.getDirectoryHandle(DIRECTORY_NAME, { create: true });
+    const packageDirectory = await getProfileDirectory(directory, profileId, true);
     const id = crypto.randomUUID();
     const archiveName = `${id}.zip`;
     const metadataName = `${id}.json`;
@@ -131,14 +141,14 @@ function validateArchiveId(id) {
     return id;
 }
 
-export async function listArchives() {
+export async function listArchives(profileId = "default") {
     if (!("storage" in navigator) || typeof navigator.storage.getDirectory !== "function") {
         return [];
     }
     const root = await navigator.storage.getDirectory();
     let directory;
     try {
-        directory = await root.getDirectoryHandle(DIRECTORY_NAME);
+        directory = await getProfileDirectory(root, profileId);
     } catch (error) {
         if (error?.name === "NotFoundError") return [];
         throw error;
@@ -169,11 +179,11 @@ export async function listArchives() {
     return packages.sort((a, b) => a.fileName.localeCompare(b.fileName));
 }
 
-export async function deleteArchive(id) {
+export async function deleteArchive(id, profileId = "default") {
     const safeId = validateArchiveId(id);
     releaseArchiveContext(safeId);
     const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
+    const directory = await getProfileDirectory(root, profileId);
     for (const suffix of [".zip", ".json", ".index.json"]) {
         try {
             await directory.removeEntry(`${safeId}${suffix}`);
