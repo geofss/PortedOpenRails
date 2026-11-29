@@ -73,7 +73,7 @@ assert.deepEqual(parsedScript.samples.map(sample => sample.trigger), [
     "Brake_Trigger"
 ]);
 assert.ok(parsedScript.samples.every(sample => sample.stream === "Streams/Stream"));
-assert.deepEqual(tokenizeSoundScript('"quoted ( token)" // ignored comment\\nNode ( value )'),
+assert.deepEqual(tokenizeSoundScript('"quoted ( token)" // ignored comment\nNode ( value )'),
     ["quoted ( token)", "Node", "(", "value", ")"]);
 assert.throws(() => parseSoundScript("Tr_SMS ( Stream ( FileName ( \"unterminated ) )"),
     /Unterminated quoted string/);
