@@ -44,6 +44,7 @@ public sealed class BrowserTrainDrivingController
     private readonly double[] additionalBrakeForceBuffer;
     private readonly Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider;
     private readonly Func<int, bool>? sandingStateProvider;
+    private readonly IReadOnlyList<double> adhesionCoefficientByCar;
 
     public TrainConsistMotionState State => setup.Session.State;
     public TrainConsistMotionState InterpolatedState => setup.Session.InterpolatedState;
@@ -78,11 +79,17 @@ public sealed class BrowserTrainDrivingController
         double aerodynamicDragAreaSquareMeters = 6,
         TrackNetworkRoute? route = null,
         Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider = null,
-        Func<int, bool>? sandingStateProvider = null)
+        Func<int, bool>? sandingStateProvider = null,
+        double adhesionCoefficientMultiplier = 1)
     {
         this.setup = setup ?? throw new ArgumentNullException(nameof(setup));
         this.axleWheelSpeedProvider = axleWheelSpeedProvider;
         this.sandingStateProvider = sandingStateProvider;
+        if (!double.IsFinite(adhesionCoefficientMultiplier) || adhesionCoefficientMultiplier is < 0 or > 1)
+            throw new ArgumentOutOfRangeException(nameof(adhesionCoefficientMultiplier));
+        adhesionCoefficientByCar = Array.AsReadOnly(Enumerable.Repeat(
+            TrainCarAdhesionModel.DefaultAdhesionCoefficient * adhesionCoefficientMultiplier,
+            setup.InitialState.Cars.Count).ToArray());
         if (!double.IsFinite(rollingResistanceCoefficient) || rollingResistanceCoefficient < 0)
             throw new ArgumentOutOfRangeException(nameof(rollingResistanceCoefficient));
         if (!double.IsFinite(aerodynamicDragAreaSquareMeters) || aerodynamicDragAreaSquareMeters < 0)
@@ -227,6 +234,7 @@ public sealed class BrowserTrainDrivingController
                 return forces;
             },
             tractionDirection: (int)ReverserPosition,
+            adhesionCoefficientByCar: adhesionCoefficientByCar,
             additionalBrakeForceNewtonsByCar: additionalBrakeForceBuffer,
             axleWheelSpeedProvider: axleWheelSpeedProvider,
             sandingByCar: sandingStateProvider is null ? null : Enumerable.Range(0, throttleCommandBuffer.Length).Select(sandingStateProvider).ToArray());
