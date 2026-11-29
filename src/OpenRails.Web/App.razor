@@ -1755,16 +1755,16 @@
             timetableLaunchError = $"Timetable train '{train.Train}' starts from a pool; pool placement is not yet implemented.";
             return;
         }
-        else if (startValue.Contains(' ') ||
-            !TimeOnly.TryParseExact(startValue, "HH:mm",
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None, out var timetableStartTime))
-        {
-            timetableLaunchError = $"Timetable train '{train.Train}' has unsupported #start value '{train.StartTime}'. Use a plain 24-hour HH:mm time or $next.";
-            return;
-        }
         else
         {
+            if (startValue.Contains(' ') ||
+                !TimeOnly.TryParseExact(startValue, "HH:mm",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var timetableStartTime))
+            {
+                timetableLaunchError = $"Timetable train '{train.Train}' has unsupported #start value '{train.StartTime}'. Use a plain 24-hour HH:mm time or $next.";
+                return;
+            }
             timetableStartClockSeconds = timetableStartTime.ToTimeSpan().TotalSeconds;
         }
         var pathValue = train.Path.Trim();
