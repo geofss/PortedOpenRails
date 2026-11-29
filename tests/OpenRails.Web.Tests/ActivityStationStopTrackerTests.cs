@@ -144,4 +144,59 @@ public sealed class ActivityStationStopTrackerTests
         Assert.False(tracker.Advance(1, 2, 150, 200, 0).StationStopReached);
         Assert.Equal(0, tracker.VisitedStops);
     }
-}
+ 
+    [Fact]
+    public void StationProgressSnapshotRestoresVisitedStopsAndRejectsOtherPath()
+    {
+        var path = new RoutePathDefinition("route/path.pat", "Main", "Main", "A", "C", 0,
+            new[]
+            {
+                new RoutePathPoint(1, 2, 100, 0, 200, 1, 1),
+                new RoutePathPoint(1, 2, 300, 0, 400, 1, 1),
+                new RoutePathPoint(1, 2, 500, 0, 600, 1, 1)
+            },
+            new[]
+            {
+                new RoutePathNode(0, 1, uint.MaxValue, 0),
+                new RoutePathNode(2, 2, uint.MaxValue, 1),
+                new RoutePathNode(2, uint.MaxValue, uint.MaxValue, 2)
+            },
+            Array.Empty<string>());
+        var tracker = new ActivityStationStopTracker(path, 15);
+        tracker.Advance(1, 2, 300, 400, 0);
+        var snapshot = tracker.CaptureState();
+
+        var restored = new ActivityStationStopTracker(path, 15);
+        restored.RestoreState(snapshot);
+        Assert.Equal(1, restored.VisitedStops);
+        Assert.True(restored.Advance(1, 2, 500, 600, 0).StationStopReached);
+        Assert.True(restored.AllStopsCompleted);
+
+        var otherPath = new RoutePathDefinition("route/other.pat", "Other", "Other", "A", "C", 0,
+            path.TrackPoints, path.Nodes, Array.Empty<string>());
+        Assert.Throws<ArgumentException>(() => new ActivityStationStopTracker(otherPath, 15).RestoreState(snapshot));
+    }
+
+    [Fact]
+    public void StationProgressSnapshotRejectsNonPrefixStopSequence()
+    {
+        var path = new RoutePathDefinition("route/path.pat", "Main", "Main", "A", "C", 0,
+            new[]
+            {
+                new RoutePathPoint(1, 2, 100, 0, 200, 1, 1),
+                new RoutePathPoint(1, 2, 300, 0, 400, 1, 1),
+                new RoutePathPoint(1, 2, 500, 0, 600, 1, 1)
+            },
+            new[]
+            {
+                new RoutePathNode(0, 1, uint.MaxValue, 0),
+                new RoutePathNode(2, 2, uint.MaxValue, 1),
+                new RoutePathNode(2, uint.MaxValue, uint.MaxValue, 2)
+            },
+            Array.Empty<string>());
+        var tracker = new ActivityStationStopTracker(path, 15);
+        var invalid = new ActivityStationStopTrackerSnapshot(
+            tracker.CaptureState().PathIdentity, new[] { 2 });
+        Assert.Throws<ArgumentException>(() => tracker.RestoreState(invalid));
+    }
+\n}\n
