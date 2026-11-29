@@ -385,6 +385,7 @@
     }
     private ElementReference canvas;
     private IJSObjectReference? module;
+    private IJSObjectReference? fullscreenModule;
     private string? renderError;
     private bool initialized;
     private bool hasDrawn;
@@ -412,7 +413,8 @@
     {
         try
         {
-            isFullscreen = await JS.InvokeAsync<bool>("openRailsFullscreen.toggle", "main.shell");
+            fullscreenModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/simulation-fullscreen.js");
+            isFullscreen = await fullscreenModule.InvokeAsync<bool>("toggle", ".route-world-view");
             await InvokeAsync(StateHasChanged);
         }
         catch (JSException ex)
@@ -1148,6 +1150,10 @@
             worldStreaming = null;
         }
         cameraCallback?.Dispose();
+        if (fullscreenModule is not null)
+        {
+            try { await fullscreenModule.DisposeAsync(); } catch { }
+        }
         cameraCallback = null;
         if (module is not null)
         {
