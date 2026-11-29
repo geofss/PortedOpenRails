@@ -8,7 +8,7 @@ See [ORIGINAL_UI_PORT_AUDIT.md](ORIGINAL_UI_PORT_AUDIT.md) for the control-by-co
 
 Ported: MainForm two-column shell, Activity/Timetable mode switch, Explore path selectors, locomotive/consist selectors, native timetable-set grouping and train-column selection, ten Options tab surfaces, Tools/Documents dropdowns, Logging preference, and an explicit disabled Multiplayer panel. Browser preference persistence and Start eligibility checks are wired.
 
-Remaining: multiple isolated installation profiles; exact upstream activity selection dependencies and environment overrides; Explore path-to-TDB traversal binding; timetable day/season/weather/weather-file selection and runnable train resolution; true Start/Resume/Replay save lifecycle; actual native Options settings model and application to renderer/simulation/audio/keyboard; TestingForm; live notification feed; localization; full keyboard/accessibility parity; and screenshot/interaction regression tests. See [ORIGINAL_UI_PORT_AUDIT.md](ORIGINAL_UI_PORT_AUDIT.md).
+Remaining: multiple isolated installation profiles; exact upstream activity selection dependencies and environment overrides; timetable day/season/weather/weather-file selection and runnable train resolution; true Start/Resume/Replay save lifecycle; actual native Options settings model and application to renderer/simulation/audio/keyboard; TestingForm; live notification feed; localization; full keyboard/accessibility parity; and screenshot/interaction regression tests. See [ORIGINAL_UI_PORT_AUDIT.md](ORIGINAL_UI_PORT_AUDIT.md).
 
 ## 2. Route and content pipeline
 
