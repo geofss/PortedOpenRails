@@ -35,6 +35,13 @@
                     var binding = CabViewControlBindingResolver.Resolve(control);
                     <div class="or-cab-live-control">
                         <strong>@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)</strong>
+                        @if (graphicImages.TryGetValue(control.GraphicPath, out var graphicImage) &&
+                            control.Frames > 0 && control.FramesX > 0 && control.FramesY > 0)
+                        {
+                            <div class="or-cab-control-graphic" role="img"
+                                 aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                 style="@GetGraphicStyle(control, graphicImage)"></div>
+                        }
                         @if (control.Kind.Equals("gauge", StringComparison.OrdinalIgnoreCase) &&
                             binding != CabViewControlBinding.NotConnected && control.Maximum > control.Minimum)
                         {
@@ -91,6 +98,7 @@
     private bool HasNightImage => Store is not null && SelectedView is { } view &&
         !string.IsNullOrWhiteSpace(view.NightImagePath) && Store.Contains(view.NightImagePath);
     private string? loadError;
+    private readonly Dictionary<string, string> graphicImages = new(StringComparer.OrdinalIgnoreCase);
     private string? loadedPath;
     private string? loadedDefinitionPath;
     private IVirtualContentStore? loadedStore;
@@ -114,6 +122,31 @@
         if (Controller is not null && int.TryParse(args.Value?.ToString(), out var value) &&
             Enum.IsDefined(typeof(TrainReverserPosition), value))
             Controller.SetReverser((TrainReverserPosition)value);
+    }
+
+    private string GetGraphicStyle(CabViewControlDefinition control, string dataUri)
+    {
+        var columns = Math.Max(1, control.FramesX);
+        var rows = Math.Max(1, control.FramesY);
+        var frameCount = Math.Min(Math.Max(1, control.Frames), columns * rows);
+        var binding = CabViewControlBindingResolver.Resolve(control);
+        var value = GetGaugeValue(control, binding);
+        var range = control.Maximum - control.Minimum;
+        var normalized = range > 0 ? Math.Clamp((value - control.Minimum) / range, 0, 1) : 0;
+        var frame = control.Positions.Count > 0
+            ? control.Positions[Math.Clamp((int)Math.Round(normalized * (control.Positions.Count - 1)), 0, control.Positions.Count - 1)]
+            : (int)Math.Round(normalized * (frameCount - 1));
+        frame = Math.Clamp(frame, 0, frameCount - 1);
+        var column = frame % columns;
+        var row = frame / columns;
+        var x = columns == 1 ? 0 : column * 100d / (columns - 1);
+        var y = rows == 1 ? 0 : row * 100d / (rows - 1);
+        var width = Math.Max(1, control.Width);
+        var height = Math.Max(1, control.Height);
+        return $"width:{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}px;" +
+               $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}px;" +
+               $"background-image:url('{dataUri}');background-size:{columns * 100}% {rows * 100}%;" +
+               $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;";
     }
 
     private double GetGaugeValue(CabViewControlDefinition control, CabViewControlBinding binding)
@@ -187,6 +220,24 @@
         }
         if (Definition is not null && viewIndex >= Definition.Views.Count)
             viewIndex = 0;
+        graphicImages.Clear();
+        if (Store is not null && Definition is not null)
+        {
+            foreach (var graphicPath in Definition.Controls.Select(control => control.GraphicPath)
+                         .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!Store.Contains(graphicPath)) continue;
+                try
+                {
+                    var texture = new AceTextureReader().Read(Store, graphicPath);
+                    graphicImages[graphicPath] = AceTexturePngEncoder.EncodeDataUri(texture);
+                }
+                catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
+                {
+                    // A single unsupported control texture must not hide the rest of the cab.
+                }
+            }
+        }
         var view = SelectedView;
         var path = view is null ? null : showNight && HasNightImage ? view.NightImagePath : view.DayImagePath;
         if (string.Equals(path, loadedPath, StringComparison.OrdinalIgnoreCase))
