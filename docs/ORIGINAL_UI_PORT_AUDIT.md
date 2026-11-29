@@ -100,3 +100,12 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 - A .pat trace error, invalid start point, missing path, missing track database, or start offset greater than 25 m blocks Start with a visible explanation.
 - Changing the route start/direction after selecting an Activity also disables Start until the Activity's resolved path start is restored.
 - Added selector tests for .pat point matching, tile-to-world conversion, direction, offset and non-finite coordinates.
+
+
+## Explore path launch integration — 2026-11-29
+
+- Selecting Explore now resolves the selected native .pat path's first valid TrackPDP to the nearest TDB vector endpoint.
+- The route start and direction are set from that native path point, and the connected route/simulation setup is rebuilt before Start can become available.
+- The same 25 m path-to-TDB alignment limit used for Activities is enforced; incomplete paths, missing TDB data and mismatched starts withhold Start with a visible explanation.
+- Changing the Explore start or destination re-resolves the path; changing the route start manually exposes a restore action.
+- MainForm Start is now eligible for a validated Explore session as well as a validated Activity. Timetable launch remains withheld until train-service path/consist/start resolution is complete.
