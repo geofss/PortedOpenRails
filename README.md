@@ -1,6 +1,6 @@
 # PortedOpenRails- beta v7.5 🚂🌍
-[![Build and deploy](https://github.com/geofss/PortedOpenRails/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/geofss/PortedOpenRails/actions/workflows/build.yml?query=branch%3Amain)
-[![Route regression tests](https://github.com/geofss/PortedOpenRails/actions/workflows/route-tests.yml/badge.svg?branch=main)](https://github.com/geofss/PortedOpenRails/actions/workflows/route-tests.yml?query=branch%3Amain)
+[![Build](https://github.com/geofss/PortedOpenRails/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/geofss/PortedOpenRails/actions/workflows/build.yml?query=branch%3Amain)
+[![Route tests](https://github.com/geofss/PortedOpenRails/actions/workflows/route-tests.yml/badge.svg?branch=main)](https://github.com/geofss/PortedOpenRails/actions/workflows/route-tests.yml?query=branch%3Amain)
 
 
 **Open Rails, being ported to run in a web browser — while keeping its original C# code wherever possible.**
