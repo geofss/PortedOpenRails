@@ -1203,3 +1203,100 @@ button:hover:not(:disabled),
     z-index: 2;
     margin: 0;
 }
+
+
+/* Dedicated running-simulation layout: retain the existing WebGL canvas and
+   driving controller, but remove the surrounding launcher/diagnostics UI. */
+body:has(.shell.simulation-active) {
+    display: block;
+    min-height: 100dvh;
+    overflow: hidden;
+    background: #080d12;
+}
+.shell.simulation-active {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: block;
+    width: 100vw;
+    height: 100dvh;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #080d12;
+}
+.shell.simulation-active > .or-mainform-heading,
+.shell.simulation-active > .or-mainform-footer,
+.shell.simulation-active .or-mainform-selection {
+    display: none !important;
+}
+.shell.simulation-active .or-mainform-workspace {
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+}
+.shell.simulation-active .or-mainform-details {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: hidden;
+}
+.shell.simulation-active .or-mainform-details > * {
+    display: none !important;
+}
+.shell.simulation-active .or-mainform-details > .route-world-view,
+.shell.simulation-active .or-mainform-details > #driving-controls {
+    display: block !important;
+}
+.shell.simulation-active .route-world-view {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #080d12;
+}
+.shell.simulation-active .route-world-view > h3,
+.shell.simulation-active .route-world-view > p.hint,
+.shell.simulation-active .route-world-advanced {
+    display: none !important;
+}
+.shell.simulation-active .route-world-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border-radius: 0;
+}
+.shell.simulation-active .route-camera-presets {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 1010;
+    margin: 0;
+}
+.shell.simulation-active #driving-controls {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    z-index: 1020;
+    width: min(380px, calc(100vw - 24px));
+    max-height: min(42dvh, 420px);
+    overflow: auto;
+    margin: 0;
+}
