@@ -601,7 +601,8 @@
                                 BrowserAutosaveMinutes="@browserAutosaveMinutes"
                                 AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
                                 AiServiceSignalConstraints="AiServiceSignalConstraints"
-                                MotionChanged="OnTrainMotionChanged" />
+                                MotionChanged="OnTrainMotionChanged"
+                                SimulationRunningChanged="OnSimulationRunningChanged" />
                         </div>
                     }
                     else if (drivingController is not null)
@@ -1288,6 +1289,12 @@
         selectedConsistName = consist.Name;
         selectedServicePath = null;
         InitializeSimulationSetup();
+    }
+
+    private Task OnSimulationRunningChanged(bool running)
+    {
+        simulationStarted = running;
+        return InvokeAsync(StateHasChanged);
     }
 
     private async Task StartSelectedSessionAsync()
