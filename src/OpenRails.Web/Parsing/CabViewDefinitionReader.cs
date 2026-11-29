@@ -130,6 +130,7 @@ public sealed class CabViewDefinitionReader
         var style = "";
         var units = "";
         var screenPage = "";
+        var screenPages = new List<string>();
         var newScreenPage = "";
         var mouseControl = false;
         var newScreenDisplay = -1;
@@ -183,7 +184,12 @@ public sealed class CabViewDefinitionReader
             new STFReader.TokenProcessor("style", () => style = ReadSingleStringBlock(reader)),
             new STFReader.TokenProcessor("units", () => units = ReadSingleStringBlock(reader).Replace('/', '_')),
             new STFReader.TokenProcessor("ortslabel", () => label = ReadSingleStringBlock(reader)),
-            new STFReader.TokenProcessor("ortsscreenpage", () => screenPage = ReadSingleStringBlock(reader)),
+            new STFReader.TokenProcessor("ortsscreenpage", () =>
+            {
+                var page = ReadSingleStringBlock(reader);
+                screenPages.Add(page);
+                if (string.IsNullOrWhiteSpace(screenPage)) screenPage = page;
+            }),
             new STFReader.TokenProcessor("ortsnewscreenpage", () => (newScreenPage, newScreenDisplay) = ReadNewScreenBlock(reader)),
             new STFReader.TokenProcessor("ortscabviewpoint", () => cabViewpoint = ReadIntBlock(reader, 0)),
             new STFReader.TokenProcessor("ortsparameter1", () => parameter1 = ReadDoubleBlock(reader, 0d)),
@@ -280,7 +286,7 @@ public sealed class CabViewDefinitionReader
             frames < 0 || framesX < 0 || framesY < 0)
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
         return new CabViewControlDefinition(kind, type, label, graphic, style, units,
-            screenPage, x, y, width, height, minimum, maximum, direction, orientation,
+            screenPage, Array.AsReadOnly(screenPages.ToArray()), x, y, width, height, minimum, maximum, direction, orientation,
             display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()), Array.AsReadOnly(values.ToArray()), Array.AsReadOnly(stateStyles.ToArray()),
             newScreenPage, mouseControl, unitsExponent, unitsScale, unitsOffset, cycleTime,
             disabledIfLowVoltagePowerOff, disabledIfCabPowerOff, hideIfDisabled, valueIfDisabled,
@@ -348,7 +354,7 @@ public sealed class CabViewDefinitionReader
 public sealed record CabViewVector(float X, float Y, float Z);
 public sealed record CabViewImage(string DayImagePath, string NightImagePath, string CabLightImagePath);
 public sealed record CabViewControlDefinition(string Kind, string ControlType, string Label,
-    string GraphicPath, string Style, string Units, string ScreenPage,
+    string GraphicPath, string Style, string Units, string ScreenPage, IReadOnlyList<string> ScreenPages,
     double X, double Y, double Width, double Height, double Minimum, double Maximum,
     int Direction, int Orientation, int Display, int ControlId,
     int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions, IReadOnlyList<double> Values, IReadOnlyList<int> StateStyles,
