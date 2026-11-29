@@ -107,6 +107,7 @@
                             @if (selectedTrackNodeIndex != activityStartNode || reverseRouteStart != selectedActivityStartReversed)
                             {
                                 <p class="error">The selected route start no longer matches this activity path. Restore the activity path start before starting.</p>
+                                <button type="button" @onclick="RestoreActivityPathStartAsync" disabled="@isBuildingRoute">Restore activity path start</button>
                             }
                         }
                         @if (!string.IsNullOrWhiteSpace(activityParseError))
@@ -2189,6 +2190,16 @@
         if (SelectedServiceBinding?.Consist is { } consist)
             selectedConsistName = consist.Name;
         InitializeSimulationSetup();
+    }
+
+    private async Task RestoreActivityPathStartAsync()
+    {
+        if (selectedActivityStartTrackNodeIndex is not { } expectedStart || selectedActivityMetadata is null)
+            return;
+        selectedTrackNodeIndex = expectedStart;
+        reverseRouteStart = selectedActivityStartReversed;
+        selectedBranchTrackNodeIndices.Clear();
+        await RebuildConnectedRouteAsync();
     }
 
     private async Task SelectActivity(ChangeEventArgs args)
