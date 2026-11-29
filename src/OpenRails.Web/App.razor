@@ -1735,14 +1735,38 @@
             timetableLaunchError = "Load the selected route before resolving a timetable train.";
             return;
         }
-        if (!TimeOnly.TryParseExact(train.StartTime.Trim(), "HH:mm",
+        var startValue = train.StartTime.Trim();
+        if (string.Equals(startValue, "$next", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableStartClockSeconds = 0;
+        }
+        else if (startValue.StartsWith("$static", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' is marked static and cannot be selected as the player train.";
+            return;
+        }
+        else if (startValue.StartsWith("$activated", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' starts through a timetable activation command; timetable dispatch is not yet implemented.";
+            return;
+        }
+        else if (startValue.StartsWith("$pool", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' starts from a pool; pool placement is not yet implemented.";
+            return;
+        }
+        else if (startValue.Contains(' ') ||
+            !TimeOnly.TryParseExact(startValue, "HH:mm",
                 System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None, out var timetableStartTime))
         {
-            timetableLaunchError = $"Timetable train '{train.Train}' has invalid #start time '{train.StartTime}'. Expected 24-hour HH:mm.";
+            timetableLaunchError = $"Timetable train '{train.Train}' has unsupported #start value '{train.StartTime}'. Use a plain 24-hour HH:mm time or $next.";
             return;
         }
-        timetableStartClockSeconds = timetableStartTime.ToTimeSpan().TotalSeconds;
+        else
+        {
+            timetableStartClockSeconds = timetableStartTime.ToTimeSpan().TotalSeconds;
+        }
         var pathValue = train.Path.Trim();
         var pathToken = System.IO.Path.GetFileNameWithoutExtension(pathValue);
         selectedTimetableRoutePath = loadedRoutePaths.FirstOrDefault(path =>
