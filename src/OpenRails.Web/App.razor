@@ -1705,7 +1705,6 @@
             {
                 using var stream = composite.OpenRead(selectedTimetableSetPath);
                 using var reader = new StreamReader(stream);
-                var directory = System.IO.Path.GetDirectoryName(selectedTimetableSetPath)?.Replace('\\', '/') ?? string.Empty;
                 var members = new List<string>();
                 var missing = new List<string>();
                 while (await reader.ReadLineAsync() is { } line)
@@ -1713,8 +1712,7 @@
                     var entry = line.Trim();
                     if (entry.Length == 0 || entry.StartsWith('#'))
                         continue;
-                    var virtualPath = VirtualPath.Normalize(string.IsNullOrWhiteSpace(directory)
-                        ? entry : $"{directory}/{entry}");
+                    var virtualPath = VirtualPath.ResolveRelative(selectedTimetableSetPath, entry);
                     var match = composite.Paths.FirstOrDefault(path =>
                         string.Equals(path, virtualPath, StringComparison.OrdinalIgnoreCase));
                     if (match is null) missing.Add(entry);
