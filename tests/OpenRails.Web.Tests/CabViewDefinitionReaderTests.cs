@@ -155,6 +155,7 @@ public sealed class CabViewDefinitionReaderTests
                         Pivot ( 18 )
                         ScalePos ( 35 325 )
                         DirIncrease ( 1 )
+                        ORTSAngle ( 12.5 )
                     )
                 )
             )
@@ -165,6 +166,7 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal(35, dial.ScaleFromDegrees);
         Assert.Equal(325, dial.ScaleToDegrees);
         Assert.Equal(1, dial.Direction);
+        Assert.Equal(12.5, dial.Rotation);
     }
 
     [Fact]
