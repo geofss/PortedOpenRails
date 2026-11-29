@@ -1,0 +1,29 @@
+@using OpenRails.Web.Content
+@using OpenRails.Web.Parsing
+@using OpenRails.Web.Simulation
+@using Microsoft.AspNetCore.Components
+
+<div class="simulation-fullscreen" role="region" aria-label="Fullscreen 3D train simulation">
+    <RouteTerrainViewer Route="Route" Store="Store"
+        GraphicsQuality="GraphicsQuality" GraphicsQualityChanged="GraphicsQualityChanged"
+        Consist="Consist" CarAssets="CarAssets" MotionRoute="MotionRoute"
+        MotionState="MotionState" SimulationTimeSeconds="SimulationTimeSeconds"
+        SessionTerrainSeasonFolder="SessionTerrainSeasonFolder" SessionWeather="SessionWeather"
+        SessionClockOffsetSeconds="SessionClockOffsetSeconds" ViewDistanceKm="ViewDistanceKm" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RouteLoadResult Route { get; set; } = default!;
+    [Parameter] public IVirtualContentStore? Store { get; set; }
+    [Parameter] public string GraphicsQuality { get; set; } = "high";
+    [Parameter] public EventCallback<string> GraphicsQualityChanged { get; set; }
+    [Parameter] public ConsistMetadata? Consist { get; set; }
+    [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
+    [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
+    [Parameter] public TrainConsistMotionState? MotionState { get; set; }
+    [Parameter] public double SimulationTimeSeconds { get; set; }
+    [Parameter] public string? SessionTerrainSeasonFolder { get; set; }
+    [Parameter] public string? SessionWeather { get; set; }
+    [Parameter] public double SessionClockOffsetSeconds { get; set; }
+    [Parameter] public int ViewDistanceKm { get; set; } = 12;
+}
