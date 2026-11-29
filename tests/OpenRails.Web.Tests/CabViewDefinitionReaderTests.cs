@@ -25,7 +25,7 @@ public sealed class CabViewDefinitionReaderTests
                             ScaleRange ( 0 160 )
                             Graphic ( cabview/Speed.ace )
                             OrTSLabel ( Speed )
-                            MouseControl ( MouseControlReverser )
+                            MouseControl ( 1 )
                             ORTSScreenPage ( Main )
                             ORTSNewScreenPage ( Engine )
                             ORTSUnitsExponent ( 2 )
@@ -59,7 +59,7 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal(20, speedometer.Y);
         Assert.Equal(160, speedometer.Maximum);
         Assert.Equal("TRAINS/TRAINSET/DEMO/cabview/Speed.ace", speedometer.GraphicPath);
-        Assert.Equal("MouseControlReverser", speedometer.MouseControl);
+        Assert.True(speedometer.MouseControl);
         Assert.Equal("Main", speedometer.ScreenPage);
         Assert.Equal("Engine", speedometer.NewScreenPage);
         Assert.Equal(2, speedometer.UnitsExponent);
