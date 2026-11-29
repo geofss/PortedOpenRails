@@ -119,7 +119,8 @@ public sealed class TrainConsistSimulationSetupBuilder
         IReadOnlyList<ConsistCarAssetReference> carAssets,
         double routeLengthMeters,
         double startDistanceMeters = 0,
-        double initialSpeedMetersPerSecond = 0)
+        double initialSpeedMetersPerSecond = 0,
+        IReadOnlyList<LocomotiveAxleDriveConfiguration?>? axleDriveConfigurationsByCar = null)
     {
         ArgumentNullException.ThrowIfNull(consist);
         ArgumentNullException.ThrowIfNull(carAssets);
@@ -130,6 +131,8 @@ public sealed class TrainConsistSimulationSetupBuilder
             throw new ArgumentOutOfRangeException(nameof(startDistanceMeters));
 
         var cars = consist.Cars.Where(car => !car.IsEndOfTrain).ToArray();
+        if (axleDriveConfigurationsByCar is not null && axleDriveConfigurationsByCar.Count != cars.Length)
+            throw new ArgumentException("Each vehicle must have a matching optional axle-drive configuration.", nameof(axleDriveConfigurationsByCar));
         if (cars.Length == 0)
             throw new ArgumentException("The selected consist contains no vehicle bodies.", nameof(consist));
 
@@ -242,7 +245,8 @@ public sealed class TrainConsistSimulationSetupBuilder
             initialState,
             traction,
             routeLengthMeters: routeLengthMeters,
-            brakeProfilesByCar: brakeProfiles);
+            brakeProfilesByCar: brakeProfiles,
+            axleDriveConfigurationsByCar: axleDriveConfigurationsByCar);
 
         return new TrainConsistSimulationSetup(
             session,
