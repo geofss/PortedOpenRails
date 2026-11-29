@@ -368,7 +368,7 @@ export function clearArchiveContextCache() {
 export async function listEntries(id, profileId = "default") {
     validateId(id);
     const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
+    const directory = await getProfileDirectory(root, profileId);
     const index = await readStoredIndex(directory, id, profileId);
     return index.index.entries.map(entry => entry.path);
 }
@@ -376,7 +376,7 @@ export async function listEntries(id, profileId = "default") {
 export async function listEntryDescriptors(id, profileId = "default") {
     validateId(id);
     const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
+    const directory = await getProfileDirectory(root, profileId);
     const index = await readStoredIndex(directory, id, profileId);
     return index.index.entries.map(entry => ({
         path: entry.path,
@@ -398,7 +398,7 @@ export async function openEntry(id, requestedPath, profileId = "default") {
     validateId(id);
     const normalized = normalizeEntryPath(requestedPath);
     const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
+    const directory = await getProfileDirectory(root, profileId);
     const context = await readStoredIndex(directory, id, profileId);
     const key = normalized.toLocaleLowerCase("en-US");
     const entry = context.entriesByPath.get(key);
