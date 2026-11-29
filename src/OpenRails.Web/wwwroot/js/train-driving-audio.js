@@ -153,6 +153,66 @@ export function dispose() {
 
 const soundScripts = new Map();
 
+// MSTS car sound trigger IDs mapped from the upstream Events.From(Source.MSTSCar) table.
+const discreteTriggerEvents = new Map([
+    [2, "DynamicBrakeIncrease"], [3, "DynamicBrakeOff"], [4, "SandingOn"], [5, "SandingOff"],
+    [6, "WiperOn"], [7, "WiperOff"], [8, "HornOn"], [9, "HornOff"], [10, "BellOn"],
+    [11, "BellOff"], [12, "CompressorOn"], [13, "CompressorOff"], [14, "TrainBrakePressureIncrease"],
+    [15, "ReverserChange"], [16, "ThrottleChange"], [17, "TrainBrakeChange"], [18, "EngineBrakeChange"],
+    [20, "DynamicBrakeChange"], [21, "EngineBrakePressureIncrease"], [22, "EngineBrakePressureDecrease"],
+    [23, "EnginePowerOn"], [24, "EnginePowerOff"], [27, "WaterInjector2On"], [28, "WaterInjector2Off"],
+    [30, "WaterInjector1On"], [31, "WaterInjector1Off"], [32, "DamperChange"], [33, "BlowerChange"],
+    [34, "CylinderCocksToggle"], [36, "FireboxDoorChange"], [37, "LightSwitchToggle"],
+    [38, "WaterScoopDown"], [39, "WaterScoopUp"], [40, "FireboxDoorOpen"], [41, "FireboxDoorClose"],
+    [42, "SteamSafetyValveOn"], [43, "SteamSafetyValveOff"], [44, "SteamHeatChange"],
+    [45, "Pantograph1Up"], [46, "Pantograph1Down"], [47, "PantographToggle"],
+    [48, "VigilanceAlarmReset"], [54, "TrainBrakePressureDecrease"], [56, "VigilanceAlarmOn"],
+    [57, "VigilanceAlarmOff"], [58, "Couple"], [59, "CoupleB"], [60, "CoupleC"],
+    [61, "Uncouple"], [62, "UncoupleB"], [63, "UncoupleC"], [66, "Pantograph2Up"],
+    [67, "Pantograph2Down"], [90, "WaterMotionPump1On"], [91, "WaterMotionPump1Off"],
+    [92, "WaterMotionPump2On"], [93, "WaterMotionPump2Off"], [101, "GearUp"], [102, "GearDown"],
+    [103, "ReverserToForwardBackward"], [104, "ReverserToNeutral"], [105, "DoorOpen"],
+    [106, "DoorClose"], [107, "MirrorOpen"], [108, "MirrorClose"], [109, "TrainControlSystemInfo1"],
+    [110, "TrainControlSystemInfo2"], [111, "TrainControlSystemActivate"], [112, "TrainControlSystemDeactivate"],
+    [113, "TrainControlSystemPenalty1"], [114, "TrainControlSystemPenalty2"],
+    [115, "TrainControlSystemWarning1"], [116, "TrainControlSystemWarning2"],
+    [117, "TrainControlSystemAlert1"], [118, "TrainControlSystemAlert2"],
+    [119, "CylinderCompoundToggle"], [120, "BlowdownValveToggle"],
+    ...Array.from({ length: 16 }, (_, index) => [121 + index, `SteamPulse${index + 1}`]),
+    [137, "CylinderCocksOpen"], [138, "CylinderCocksClose"], [139, "TrainBrakePressureStoppedChanging"],
+    [140, "EngineBrakePressureStoppedChanging"], [141, "BrakePipePressureIncrease"],
+    [142, "BrakePipePressureDecrease"], [143, "BrakePipePressureStoppedChanging"],
+    [145, "WaterScoopRaiseLower"], [146, "WaterScoopBroken"], [147, "SteamGearLeverToggle"],
+    [148, "AIFiremanSoundOn"], [149, "AIFiremanSoundOff"], [150, "CircuitBreakerOpen"],
+    [151, "CircuitBreakerClosing"], [152, "CircuitBreakerClosed"], [153, "CircuitBreakerClosingOrderOn"],
+    [154, "CircuitBreakerClosingOrderOff"], [155, "CircuitBreakerOpeningOrderOn"],
+    [156, "CircuitBreakerOpeningOrderOff"], [157, "CircuitBreakerClosingAuthorizationOn"],
+    [158, "CircuitBreakerClosingAuthorizationOff"], [159, "LargeEjectorChange"], [160, "SmallEjectorChange"],
+    [161, "CabLightSwitchToggle"], [162, "CabRadioOn"], [163, "CabRadioOff"], [164, "BrakesStuck"],
+    [165, "VacuumExhausterOn"], [166, "VacuumExhausterOff"], [167, "SecondEnginePowerOn"],
+    [168, "SecondEnginePowerOff"], [169, "Pantograph3Up"], [170, "Pantograph3Down"],
+    [171, "Pantograph4Up"], [172, "Pantograph4Down"], [173, "HotBoxBearingOn"],
+    [174, "HotBoxBearingOff"], [175, "BoilerBlowdownOn"], [176, "BoilerBlowdownOff"],
+    ...Array.from({ length: 8 }, (_, index) => [181 + index, `GenericEvent${index + 1}`]),
+    [189, "BatterySwitchOn"], [190, "BatterySwitchOff"], [191, "BatterySwitchCommandOn"],
+    [192, "BatterySwitchCommandOff"], [193, "MasterKeyOn"], [194, "MasterKeyOff"],
+    [195, "ServiceRetentionButtonOn"], [196, "ServiceRetentionButtonOff"],
+    [197, "ServiceRetentionCancellationButtonOn"], [198, "ServiceRetentionCancellationButtonOff"],
+    ...Array.from({ length: 9 }, (_, index) => [200 + index, `GearPosition${index}`]),
+    [210, "LargeEjectorOn"], [211, "LargeEjectorOff"], [212, "SmallEjectorOn"], [213, "SmallEjectorOff"],
+    [214, "TractionCutOffRelayOpen"], [215, "TractionCutOffRelayClosing"], [216, "TractionCutOffRelayClosed"],
+    [217, "TractionCutOffRelayClosingOrderOn"], [218, "TractionCutOffRelayClosingOrderOff"],
+    [219, "TractionCutOffRelayOpeningOrderOn"], [220, "TractionCutOffRelayOpeningOrderOff"],
+    [221, "TractionCutOffRelayClosingAuthorizationOn"], [222, "TractionCutOffRelayClosingAuthorizationOff"],
+    [223, "ElectricTrainSupplyOn"], [224, "ElectricTrainSupplyOff"],
+    [225, "ElectricTrainSupplyCommandOn"], [226, "ElectricTrainSupplyCommandOff"],
+    [227, "PowerConverterOn"], [228, "PowerConverterOff"], [229, "VentilationHigh"],
+    [230, "VentilationLow"], [231, "VentilationOff"], [232, "HeatingOn"], [233, "HeatingOff"],
+    [234, "AirConditioningOn"], [235, "AirConditioningOff"], [240, "GenericItem1On"],
+    [241, "GenericItem1Off"], [242, "GenericItem2On"], [243, "GenericItem2Off"],
+    [250, "OverchargeBrakingOn"], [251, "OverchargeBrakingOff"]
+]);
+
 /** Tokenize the nested STF syntax used by MSTS/Open Rails sound scripts. */
 export function tokenizeSoundScript(source) {
     if (typeof source !== "string") throw new TypeError("Sound script source must be text.");
@@ -236,8 +296,14 @@ export function parseSoundScript(source) {
             /(?:^|_)trigger$/i.test(child.name || "") &&
             !/^(?:discrete|variable|random|sequential|streaming)_trigger$/i.test(child.name || ""));
         const isTriggerContainer = /^(?:discrete|variable|random|sequential|streaming)_trigger$/i.test(nodeName);
+        const discreteId = isTriggerContainer
+            ? Number(node.values.find(value => /^\\d+$/.test(value)))
+            : Number.NaN;
+        const nativeDiscreteEvent = Number.isInteger(discreteId)
+            ? discreteTriggerEvents.get(discreteId) || `MSTS_Event_${discreteId}`
+            : null;
         const nextTrigger = nestedEvent?.name ||
-            (isTriggerContainer ? trigger : /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger);
+            (isTriggerContainer ? nativeDiscreteEvent || trigger : /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger);
         const nextStreamPath = /stream/i.test(nodeName) ? [...streamPath, nodeName] : streamPath;
         if (/^filename$/i.test(nodeName)) {
             for (const value of node.values) {
