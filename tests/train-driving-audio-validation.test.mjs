@@ -99,7 +99,6 @@ const localSoundPaths = resolveSoundAssetCandidates(
     "Sounds/engine-idle.wav");
 assert.deepEqual(localSoundPaths, [
     "TRAINS/TRAINSET/GP38/SOUND/Sounds/engine-idle.wav",
-    "TRAINS/TRAINSET/GP38/SOUND/SOUND/Sounds/engine-idle.wav",
     "SOUND/Sounds/engine-idle.wav"
 ]);
 assert.deepEqual(resolveSoundAssetCandidates(
