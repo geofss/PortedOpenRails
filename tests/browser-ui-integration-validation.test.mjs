@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [app, driving, routeViewer, cab, renderer] = await Promise.all([
+const [app, driving, routeViewer, cab, renderer, spriteSelector] = await Promise.all([
   read("../src/OpenRails.Web/App.razor"),
   read("../src/OpenRails.Web/Components/TrainDrivingControls.razor"),
   read("../src/OpenRails.Web/Components/RouteTerrainViewer.razor"),
   read("../src/OpenRails.Web/Components/CabViewPanel.razor"),
-  read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js")
+  read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js"),
+  read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs")
 ]);
 
 assert.match(app, /AudioVolumeChanged="SetBrowserAudioVolumeAsync"/,
