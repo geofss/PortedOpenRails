@@ -403,9 +403,9 @@
             CabViewControlBinding.ClockHours => (Controller.SimulationTimeSeconds / 3600d) % 12d,
             CabViewControlBinding.ClockMinutes => (Controller.SimulationTimeSeconds / 60d) % 60d,
             CabViewControlBinding.ClockSeconds => Controller.SimulationTimeSeconds % 60d,
-            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => Controller.ThrottlePercent,
-            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => Controller.BrakePercent,
-            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => Controller.HandbrakePercent,
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => MapPercentToControlRange(control, Controller.ThrottlePercent),
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => MapPercentToControlRange(control, Controller.BrakePercent),
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => MapPercentToControlRange(control, Controller.HandbrakePercent),
             CabViewControlBinding.BrakePipe => Controller.BrakePipeState.PressuresKPa.FirstOrDefault(),
             CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.FirstOrDefault(),
             _ => control.Minimum
@@ -442,9 +442,9 @@
         var numeric = binding switch
         {
             CabViewControlBinding.Speedometer => (lead?.SpeedMetersPerSecond ?? 0) * (control.Units.Contains("mph", StringComparison.OrdinalIgnoreCase) ? 2.2369362921 : 3.6),
-            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => Controller.ThrottlePercent,
-            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => Controller.BrakePercent,
-            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => Controller.HandbrakePercent,
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => MapPercentToControlRange(control, Controller.ThrottlePercent),
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => MapPercentToControlRange(control, Controller.BrakePercent),
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => MapPercentToControlRange(control, Controller.HandbrakePercent),
             CabViewControlBinding.BrakePipe => Controller.BrakePipeState.PressuresKPa.FirstOrDefault(),
             CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.FirstOrDefault(),
             _ => double.NaN
@@ -453,6 +453,9 @@
         var displayed = TransformControlValue(control, numeric);
         return $"{displayed:N1} {control.Units.Replace('_', '/')}";
     }
+
+    private static double MapPercentToControlRange(CabViewControlDefinition control, double percent) =>
+        control.Minimum + Math.Clamp(percent, 0, 100) / 100d * (control.Maximum - control.Minimum);
 
     private static double TransformControlValue(CabViewControlDefinition control, double value)
     {
