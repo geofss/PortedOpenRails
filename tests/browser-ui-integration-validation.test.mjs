@@ -86,7 +86,7 @@ assert.match(app, /RestoreActivityPathStartAsync[\s\S]*?RebuildConnectedRouteAsy
   "the MainForm must let users restore the Activity-derived start after changing the route start manually");
 
 
-assert.match(app, /ApplyExplorePathStartAsync[\s\S]*?TraceMainRoute\\(\\)/,
+assert.match(app, /ApplyExplorePathStartAsync[\s\S]*?TraceMainRoute\(\)/,
   "Explore must trace the selected native .pat path before launch");
 assert.match(app, /selectedExploreStartTrackNodeIndex == selectedTrackNodeIndex/,
   "Explore Start must be gated by the path-resolved TDB start vector");
@@ -103,9 +103,9 @@ assert.match(app, /selectedExploreStartTrackNodeIndex = null;[\s\S]*?explorePath
 
 assert.match(app, /selectedTimetableTrainDefinition is not null[\s\S]*?selectedTimetableRoutePath is not null[\s\S]*?CanDriveLoadedRoute/,
   "Timetable Start must require a resolved train, native path, matching start and runnable consist");
-assert.match(app, /train\\.Path[\s\S]*?path\\.PathId[\s\S]*?train\\.Consist/,
+assert.match(app, /train\.Path[\s\S]*?path\.PathId[\s\S]*?train\.Consist/,
   "timetable train metadata must resolve both the native path and consist");
-assert.match(app, /ServiceRoutePositionResolver\\.Resolve\\([\s\S]*?timetablePath\\.TraceMainRoute\\(\\)/,
+assert.match(app, /ServiceRoutePositionResolver\.Resolve\([\s\S]*?timetablePath\.TraceMainRoute\(\)/,
   "timetable path waypoints must be projected onto the connected route before session construction");
 assert.match(app, /RestoreTimetablePathStartAsync/,
   "timetable launch must expose a restore action if the user changes its required path start");
@@ -123,11 +123,11 @@ assert.match(app, /ChangeActivitySeasonOverride[\s\S]*?ChangeActivityWeatherOver
   "Activity environment overrides must update the route's seasonal terrain selection");
 assert.match(app, /ActivityWeatherAdhesionMultiplier[\s\S]*?adhesionCoefficientMultiplier:/,
   "Activity weather must feed the consist's wheel-rail adhesion coefficient");
-assert.match(routeViewer, /SessionTerrainSeasonFolder[\s\S]*?ViewDistanceKm[\s\S]*?radiusMeters: Math\\.Clamp/,
+assert.match(routeViewer, /SessionTerrainSeasonFolder[\s\S]*?ViewDistanceKm[\s\S]*?radiusMeters: Math\.Clamp/,
   "Activity season and Video viewing radius must reach the terrain/scenery viewport");
 assert.match(driving, /CaptureDataLogSample[\s\S]*?ExportDataLogAsync[\s\S]*?downloadCsv/,
   "the Data logger must capture live telemetry and export CSV");
-assert.match(dataLogger, /URL\\.createObjectURL[\s\S]*?link\\.download/,
+assert.match(dataLogger, /URL\.createObjectURL[\s\S]*?link\.download/,
   "browser telemetry CSV export must use a downloadable Blob URL");
 assert.match(app, /browserGamepadSensitivity[\s\S]*?GamepadSensitivityChanged/,
   "RailDriver Options must expose the working browser gamepad sensitivity control");
