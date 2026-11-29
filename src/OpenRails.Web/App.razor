@@ -1145,16 +1145,19 @@
 
     private IReadOnlyList<string> TimetableChoices => composite?.Paths
         .Where(path => path.EndsWith(".timetable", StringComparison.OrdinalIgnoreCase) ||
+                       path.EndsWith(".timetable-or", StringComparison.OrdinalIgnoreCase) ||
                        path.EndsWith(".tt", StringComparison.OrdinalIgnoreCase))
         .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray() ?? Array.Empty<string>();
-    private IReadOnlyList<string> TimetableSetChoices => TimetableChoices
-        .Select(path => System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty)
-        .Where(path => !string.IsNullOrWhiteSpace(path))
+    private IReadOnlyList<string> TimetableSetChoices => (composite?.Paths
+        .Where(path => path.EndsWith(".timetablelist-or", StringComparison.OrdinalIgnoreCase)) ?? Array.Empty<string>())
+        .Concat(TimetableChoices.Select(path => System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty)
+            .Where(path => !string.IsNullOrWhiteSpace(path)))
         .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
-    private IReadOnlyList<string> TimetablesInSelectedSet => TimetableChoices
-        .Where(path => string.Equals(
+    private IReadOnlyList<string> TimetablesInSelectedSet => selectedTimetableGroupMembers ??
+        TimetableChoices.Where(path => string.Equals(
             System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/'),
             selectedTimetableSetPath, StringComparison.OrdinalIgnoreCase)).ToArray();
+    private IReadOnlyList<string>? selectedTimetableGroupMembers;
 
     private async Task SetMode(bool activityMode)
     {
@@ -1641,6 +1644,42 @@
         selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
         timetableLaunchError = null;
+        selectedTimetableGroupMembers = null;
+        if (selectedTimetableSetPath?.EndsWith(".timetablelist-or", StringComparison.OrdinalIgnoreCase) == true &&
+            composite is not null)
+        {
+            try
+            {
+                using var stream = composite.OpenRead(selectedTimetableSetPath);
+                using var reader = new StreamReader(stream);
+                var directory = System.IO.Path.GetDirectoryName(selectedTimetableSetPath)?.Replace('\\', '/') ?? string.Empty;
+                var members = new List<string>();
+                var missing = new List<string>();
+                while (await reader.ReadLineAsync() is { } line)
+                {
+                    var entry = line.Trim();
+                    if (entry.Length == 0 || entry.StartsWith('#'))
+                        continue;
+                    var virtualPath = VirtualPath.Normalize(string.IsNullOrWhiteSpace(directory)
+                        ? entry : $"{directory}/{entry}");
+                    var match = composite.Paths.FirstOrDefault(path =>
+                        string.Equals(path, virtualPath, StringComparison.OrdinalIgnoreCase));
+                    if (match is null) missing.Add(entry);
+                    else if (match.EndsWith(".timetable", StringComparison.OrdinalIgnoreCase) ||
+                             match.EndsWith(".timetable-or", StringComparison.OrdinalIgnoreCase))
+                        members.Add(match);
+                }
+                selectedTimetableGroupMembers = members;
+                if (missing.Count > 0)
+                    timetableLaunchError = $"Timetable group references missing files: {string.Join(", ", missing.Take(8))}";
+                if (members.Count == 0 && string.IsNullOrWhiteSpace(timetableLaunchError))
+                    timetableLaunchError = "The selected timetable group contains no available timetable files.";
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
+            {
+                timetableLaunchError = $"Could not read timetable group '{selectedTimetableSetPath}': {exception.Message}";
+            }
+        }
         var firstTimetable = TimetablesInSelectedSet.FirstOrDefault();
         if (firstTimetable is not null)
             await LoadTimetableAsync(firstTimetable);
