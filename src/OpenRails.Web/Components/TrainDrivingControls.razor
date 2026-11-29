@@ -106,7 +106,7 @@
          aria-label="Keyboard driving controls"
          @onkeydown="HandleKeyboardControl" @onkeydown:preventDefault="true">
         <strong>Keyboard controls</strong>
-        <span>Focus here, then use ↑ / ↓ to adjust throttle, Space to toggle full brake, R / N / F for reverser, L / K to toggle left / right doors while stopped, or Esc to release throttle and brake; X applies emergency stop; Z explicitly releases it.</span>
+        <span>Focus here to use the configured controls: throttle + @KeyboardBindingLabel("ThrottleIncrease") / − @KeyboardBindingLabel("ThrottleDecrease"), brake @KeyboardBindingLabel("TrainBrake"), reverser @KeyboardBindingLabel("ReverserForward") / @KeyboardBindingLabel("ReverserNeutral") / @KeyboardBindingLabel("ReverserReverse"), doors @KeyboardBindingLabel("LeftDoors") / @KeyboardBindingLabel("RightDoors"), reset @KeyboardBindingLabel("EmergencyReset"), emergency stop @KeyboardBindingLabel("EmergencyStop"), release @KeyboardBindingLabel("EmergencyRelease").</span>
         <span class="keyboard-control-state">Throttle @Controller.ThrottlePercent.ToString("N0")% · Brake @Controller.BrakePercent.ToString("N0")%</span>
     </div>
     @if (!string.IsNullOrWhiteSpace(simulationError))
@@ -211,6 +211,10 @@
     private bool IsKeyboardBinding(string action, string key) =>
         KeyboardBindings.TryGetValue(action, out var binding) &&
         string.Equals(binding, key is " " or "Spacebar" ? "Space" : key, StringComparison.OrdinalIgnoreCase);
+    private string KeyboardBindingLabel(string action) =>
+        KeyboardBindings.TryGetValue(action, out var key)
+            ? key switch { "ArrowUp" => "↑", "ArrowDown" => "↓", "Space" => "Space", _ => key }
+            : "—";
     private IReadOnlyList<ConsistCar> DrivingCars => Consist?.Cars.Where(car => !car.IsEndOfTrain).ToArray() ?? Array.Empty<ConsistCar>();
     [Parameter] public EventCallback<TrainConsistMotionState> MotionChanged { get; set; }
     [Parameter] public ServiceRouteStartPosition? AiServiceRoutePlan { get; set; }
