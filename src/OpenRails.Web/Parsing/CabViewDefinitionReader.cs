@@ -208,14 +208,34 @@ public sealed class CabViewDefinitionReader
         });
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(width) ||
             !double.IsFinite(height) || !double.IsFinite(minimum) || !double.IsFinite(maximum) ||
-            width < 0 || height < 0 || maximum < minimum)
+            !double.IsFinite(unitsExponent) || !double.IsFinite(unitsScale) || !double.IsFinite(unitsOffset) ||
+            !double.IsFinite(cycleTime) || !double.IsFinite(valueIfDisabled) ||
+            width < 0 || height < 0 || maximum < minimum || cycleTime < 0)
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
         return new CabViewControlDefinition(kind, type, label, graphic, style, units,
             screenPage, x, y, width, height, minimum, maximum, direction, orientation,
-            display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()));
+            display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()),
+            newScreenPage, mouseControl, unitsExponent, unitsScale, unitsOffset, cycleTime,
+            disabledIfLowVoltagePowerOff, disabledIfCabPowerOff, hideIfDisabled, valueIfDisabled);
     }
 
-    private static double ReadDoubleBlock(STFReader reader, double fallback)\n    {\n        reader.MustMatch("(");\n        var value = reader.ReadDouble(fallback);\n        reader.SkipRestOfBlock();\n        return value;\n    }\n\n    private static bool ReadBooleanBlock(STFReader reader)\n    {\n        reader.MustMatch("(");\n        var value = reader.ReadInt(0) != 0;\n        reader.SkipRestOfBlock();\n        return value;\n    }\n\n    private static string ReadSingleStringBlock(STFReader reader)
+    private static double ReadDoubleBlock(STFReader reader, double fallback)
+    {
+        reader.MustMatch("(");
+        var value = reader.ReadDouble(fallback);
+        reader.SkipRestOfBlock();
+        return value;
+    }
+
+    private static bool ReadBooleanBlock(STFReader reader)
+    {
+        reader.MustMatch("(");
+        var value = reader.ReadInt(0) != 0;
+        reader.SkipRestOfBlock();
+        return value;
+    }
+
+    private static string ReadSingleStringBlock(STFReader reader)
     {
         reader.MustMatch("(");
         var value = reader.ReadString();
@@ -240,7 +260,10 @@ public sealed record CabViewControlDefinition(string Kind, string ControlType, s
     string GraphicPath, string Style, string Units, string ScreenPage,
     double X, double Y, double Width, double Height, double Minimum, double Maximum,
     int Direction, int Orientation, int Display, int ControlId,
-    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions,\n    string NewScreenPage, string MouseControl, double UnitsExponent, double UnitsScale,\n    double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,\n    bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double ValueIfDisabled);
+    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions,
+    string NewScreenPage, string MouseControl, double UnitsExponent, double UnitsScale,
+    double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,
+    bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double ValueIfDisabled);
 public sealed record CabViewDefinition(string SourcePath, IReadOnlyList<CabViewVector> Locations,
     IReadOnlyList<CabViewVector> Directions, IReadOnlyList<CabViewImage> Views,
     int ControlBlockCount, IReadOnlyList<CabViewControlDefinition> Controls);
