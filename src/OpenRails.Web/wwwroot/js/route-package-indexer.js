@@ -469,5 +469,12 @@ export async function readEntryBytes(id, requestedPath, profileId = "default", m
 
 export async function openEntry(id, requestedPath, profileId = "default") {
     const blob = await readValidatedEntryBlob(id, requestedPath, profileId);
-    return DotNet.createJSStreamReference(blob);
+    // Blazor's stream-reference bridge accepts native typed arrays and Blob.
+    // Pass an explicit Uint8Array to avoid Blob identity/polyfill mismatches
+    // in managed browsers and older WebAssembly runtime environments.
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer)) {
+        throw new TypeError("Route metadata stream could not be converted to a native Uint8Array.");
+    }
+    return DotNet.createJSStreamReference(bytes);
 }
