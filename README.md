@@ -21,8 +21,9 @@ The Open Rails Management Team has granted permission to use Demo Model 1 to tes
 
 ## Contributors
 
-- **ChatGPT (OpenAI)** — AI-assisted engineering contribution: implementation, debugging, CI/deployment fixes, and project documentation.
-
+- **ChatGPT** — assists me a lot while working this project as I'm a basic coder and doesn't understand most of this thingys
+- **Me (geofss)** - I'm the tester here, tests stuffs like I'm in chemistry lab lol.
+  
 ## Status
 
 Released beta version, still has many implementations before full release of the port.
