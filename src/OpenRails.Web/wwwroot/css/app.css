@@ -1123,3 +1123,45 @@ button:hover:not(:disabled),
     background: #e3effc;
     box-shadow: inset 0 0 0 1px #9ab9dc;
 }
+
+
+/* Desktop window sizing: use the available monitor width instead of the
+   prototype's former 900px cap. Keep the original Open Rails control styling. */
+@media (min-width: 781px) {
+    html, body {
+        width: 100%;
+        min-width: 0;
+    }
+    body {
+        box-sizing: border-box;
+        min-height: 100vh;
+        padding: 0;
+    }
+    .shell {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: none;
+        min-height: 100vh;
+        margin: 0;
+        padding: 12px clamp(12px, 1.5vw, 28px);
+        border-left: 0;
+        border-right: 0;
+        box-shadow: none;
+    }
+    .or-mainform-workspace {
+        grid-template-columns: minmax(300px, 30%) minmax(0, 1fr);
+        gap: 12px;
+    }
+    .or-mainform-selection,
+    .or-mainform-details {
+        min-width: 0;
+    }
+    .import-panel,
+    .route-choice,
+    .route-details,
+    .package-summary {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: none;
+    }
+}
