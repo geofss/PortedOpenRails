@@ -19,6 +19,10 @@ Open Rails is licensed under **GPL-3.0**. Any source copied or modified for this
 
 The Open Rails Management Team has granted permission to use Demo Model 1 to test this browser port and to distribute it to project users, subject to acknowledging the copyright of Making Tracks Ltd. The required acknowledgement and handling conditions are recorded in [Demo Model 1 attribution and permission](docs/DEMO_MODEL_1_ATTRIBUTION.md).
 
+## Contributors
+
+- **ChatGPT (OpenAI)** — AI-assisted engineering contribution: implementation, debugging, CI/deployment fixes, and project documentation.
+
 ## Status
 
 Released beta version, still has many implementations before full release of the port.
