@@ -39,5 +39,11 @@ assert.match(cab, /control.Positions.Count > 0[\s\S]*frameCount - 1/,
   "cab animation frame selection must honor native position tables and control scale");
 assert.match(cab, /background-position:/,
   "cab sprite animation must select the correct source frame from the graphic sheet");
+assert.match(cab, /CabLightImagePath/,
+  "cab panel must resolve the original CVF cab-light texture");
+assert.match(cab, /or-cab-light-overlay/,
+  "cab lighting must composite the source cab-light overlay over the cab image");
+assert.match(cab, /ToggleCabLight/,
+  "cab lighting must be user-toggleable without replacing the day/night view");
 
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
