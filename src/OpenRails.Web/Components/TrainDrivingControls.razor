@@ -707,6 +707,8 @@
         simulationError = null;
     }
 
+    public bool IsRunning => isRunning;
+
     public Task StartFromMainMenuAsync() => StartAsync();
 
     public async Task<bool> ResumeFromMainMenuAsync()
