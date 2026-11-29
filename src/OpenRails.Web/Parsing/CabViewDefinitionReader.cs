@@ -131,7 +131,7 @@ public sealed class CabViewDefinitionReader
         var units = "";
         var screenPage = "";
         var newScreenPage = "";
-        var mouseControl = "";
+        var mouseControl = false;
         var unitsExponent = 1d; var unitsScale = 1d; var unitsOffset = 0d;
         var cycleTime = 0d;
         var disabledIfLowVoltagePowerOff = false;
@@ -176,7 +176,7 @@ public sealed class CabViewDefinitionReader
             new STFReader.TokenProcessor("ortslabel", () => label = ReadSingleStringBlock(reader)),
             new STFReader.TokenProcessor("ortsscreenpage", () => screenPage = ReadSingleStringBlock(reader)),
             new STFReader.TokenProcessor("ortsnewscreenpage", () => newScreenPage = ReadSingleStringBlock(reader)),
-            new STFReader.TokenProcessor("mousecontrol", () => mouseControl = ReadSingleStringBlock(reader)),
+            new STFReader.TokenProcessor("mousecontrol", () => mouseControl = ReadBooleanBlock(reader)),
             new STFReader.TokenProcessor("ortsunitsexponent", () => unitsExponent = ReadDoubleBlock(reader, 1d)),
             new STFReader.TokenProcessor("ortsunitsscalefactor", () => unitsScale = ReadDoubleBlock(reader, 1d)),
             new STFReader.TokenProcessor("ortsunitsoffset", () => unitsOffset = ReadDoubleBlock(reader, 0d)),
@@ -260,7 +260,7 @@ public sealed record CabViewControlDefinition(string Kind, string ControlType, s
     double X, double Y, double Width, double Height, double Minimum, double Maximum,
     int Direction, int Orientation, int Display, int ControlId,
     int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions,
-    string NewScreenPage, string MouseControl, double UnitsExponent, double UnitsScale,
+    string NewScreenPage, bool MouseControl, double UnitsExponent, double UnitsScale,
     double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,
     bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double ValueIfDisabled);
 public sealed record CabViewDefinition(string SourcePath, IReadOnlyList<CabViewVector> Locations,
