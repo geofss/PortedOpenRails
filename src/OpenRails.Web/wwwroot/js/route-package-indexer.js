@@ -1,4 +1,14 @@
 const DIRECTORY_NAME = "portedopenrails-packages";
+function profileDirectoryName(profileId) {
+    if (typeof profileId !== "string" || !(profileId === "default" || /^[0-9a-f]{32}$/i.test(profileId)))
+        throw new Error("Invalid installation profile identifier.");
+    return profileId;
+}
+async function getProfileDirectory(root, profileId) {
+    const packages = await root.getDirectoryHandle(DIRECTORY_NAME);
+    const profiles = await packages.getDirectoryHandle("profiles");
+    return profiles.getDirectoryHandle(profileDirectoryName(profileId));
+}
 const MAX_ENTRIES = 100_000;
 const MAX_CENTRAL_DIRECTORY_BYTES = 256 * 1024 * 1024;
 const EOCD_SIGNATURE = 0x06054b50;
@@ -78,11 +88,11 @@ function parseZip64Extra(extra, needs) {
     return {};
 }
 
-export async function inspectArchive(id) {
+export async function inspectArchive(id, profileId = "default") {
     validateId(id);
     if (!navigator.storage?.getDirectory) throw new Error("OPFS is unavailable in this browser.");
     const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
+    const directory = await getProfileDirectory(root, profileId);
     const metadataFile = await (await directory.getFileHandle(id + ".json")).getFile();
     const metadata = JSON.parse(await metadataFile.text());
     if (validateId(metadata.id) !== id) throw new Error("Staged archive metadata does not match its identifier.");
@@ -310,13 +320,14 @@ export function validateStoredIndex(index, id, archiveSize) {
     return entriesByPath;
 }
 
-async function readStoredIndex(directory, id) {
-    const cached = archiveContextCache.get(id);
+async function readStoredIndex(directory, id, profileId) {
+    const cacheKey = profileDirectoryName(profileId) + ":" + id;
+    const cached = archiveContextCache.get(cacheKey);
     if (cached) {
         // Refresh insertion order so the least recently used route index is
         // evicted first when the bounded context cache is full.
-        archiveContextCache.delete(id);
-        archiveContextCache.set(id, cached);
+        archiveContextCache.delete(cacheKey);
+        archiveContextCache.set(cacheKey, cached);
         return cached;
     }
 
@@ -332,7 +343,7 @@ async function readStoredIndex(directory, id) {
 
     const entriesByPath = validateStoredIndex(index, id, archiveFile.size);
     const context = { index, entriesByPath, archiveFile };
-    archiveContextCache.set(id, context);
+    archiveContextCache.set(cacheKey, context);
     while (archiveContextCache.size > MAX_CACHED_ARCHIVE_CONTEXTS) {
         const oldestId = archiveContextCache.keys().next().value;
         if (oldestId === undefined) break;
@@ -342,9 +353,9 @@ async function readStoredIndex(directory, id) {
 }
 
 /** Releases the in-memory ZIP index and File reference for an imported route. */
-export function releaseArchiveContext(id) {
+export function releaseArchiveContext(id, profileId = "default") {
     validateId(id);
-    return archiveContextCache.delete(id);
+    return archiveContextCache.delete(profileDirectoryName(profileId) + ":" + id);
 }
 
 /** Clears all cached route index contexts, for application shutdown or route reset. */
@@ -352,15 +363,15 @@ export function clearArchiveContextCache() {
     archiveContextCache.clear();
 }
 
-export async function listEntries(id) {
+export async function listEntries(id, profileId = "default") {
     validateId(id);
     const root = await navigator.storage.getDirectory();
     const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
-    const index = await readStoredIndex(directory, id);
+    const index = await readStoredIndex(directory, id, profileId);
     return index.index.entries.map(entry => entry.path);
 }
 
-export async function listEntryDescriptors(id) {
+export async function listEntryDescriptors(id, profileId = "default") {
     validateId(id);
     const root = await navigator.storage.getDirectory();
     const directory = await root.getDirectoryHandle(DIRECTORY_NAME);
@@ -381,7 +392,7 @@ const crcTable = (() => {
     return table;
 })();
 
-export async function openEntry(id, requestedPath) {
+export async function openEntry(id, requestedPath, profileId = "default") {
     validateId(id);
     const normalized = normalizeEntryPath(requestedPath);
     const root = await navigator.storage.getDirectory();
