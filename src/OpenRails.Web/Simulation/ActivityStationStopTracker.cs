@@ -70,7 +70,9 @@ public sealed class ActivityStationStopTracker
     {
         var points = string.Join(";", path.TrackPoints.Select(point =>
             $"{point.TileX}:{point.TileZ}:{point.X:R}:{point.Y:R}:{point.Z:R}"));
-        return $"{path.FilePath}|{path.Name}|{path.StartName}|{path.EndName}|{path.Direction}|{points}";
+        var nodes = string.Join(";", path.Nodes.Select(node =>
+            $"{node.FromPdpIndex}:{node.NextNodeIndex}:{node.AlternateNodeIndex}"));
+        return $"{path.FilePath}|{path.Name}|{path.StartName}|{path.EndName}|{path.Direction}|{nodes}|{points}";
     }
 
     public ActivityStationStopProgress Advance(int tileX, int tileZ, double x, double z, double speedMetersPerSecond)
