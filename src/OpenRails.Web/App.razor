@@ -181,6 +181,16 @@
                                 <p>@selectedTimetableTrainDefinition.Briefing</p>
                             }
                             <p class="hint">@timetable.Trains.Count train column(s) found.</p>
+                            @if (selectedTimetableTrainDefinition is { } timetableTrain)
+                            {
+                                <dl class="or-compact-details">
+                                    <dt>Path</dt><dd>@timetableTrain.Path</dd>
+                                    <dt>Consist</dt><dd>@timetableTrain.Consist</dd>
+                                    <dt>Direction</dt><dd>@timetableTrain.Direction</dd>
+                                    <dt>Departure</dt><dd>@timetableTrain.StartTime</dd>
+                                    <dt>Stops</dt><dd>@timetableTrain.Stops.Count</dd>
+                                </dl>
+                            }
                         }
                         else
                         {
@@ -804,6 +814,7 @@
                                 CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
                                 AudioVolume="@browserAudioVolume"
                                 AudioVolumeChanged="SetBrowserAudioVolumeAsync"
+                                SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
                                 KeyboardBindings="browserKeyboardBindings"
                                 StorageKey="@SimulationSnapshotKey"
                                 BrowserAutosaveEnabled="@browserAutosaveEnabled"
@@ -1180,6 +1191,26 @@
         await drivingControls.StartFromMainMenuAsync();
     }
 
+    private Task SetSavedSnapshotAvailabilityAsync(bool available)
+    {
+        hasSavedSimulationSnapshot = available;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ResumeSelectedSessionAsync()
+    {
+        if (!CanResumeSelectedSession || drivingControls is null)
+            return;
+        hasSavedSimulationSnapshot = await drivingControls.ResumeFromMainMenuAsync();
+    }
+
+    private async Task ReplaySelectedSessionAsync()
+    {
+        if (!CanStartSelectedMode || drivingControls is null)
+            return;
+        await drivingControls.ReplayFromMainMenuAsync();
+    }
+
     private async Task SetBrowserAudioVolumeAsync(int value)
     {
         browserAudioVolume = Math.Clamp(value, 0, 100);
@@ -1401,7 +1432,7 @@
             return;
         }
         if (string.IsNullOrWhiteSpace(train.Consist) ||
-            !consistCatalog!.Consists.Any(consist => string.Equals(consist.Name, train.Consist, StringComparison.OrdinalIgnoreCase)))
+            consistCatalog?.Consists.Any(consist => string.Equals(consist.Name, train.Consist, StringComparison.OrdinalIgnoreCase)) != true)
         {
             timetableLaunchError = $"Timetable train '{train.Train}' references consist '{train.Consist}', which is not present in the imported rolling-stock catalog.";
             return;
