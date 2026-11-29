@@ -1074,3 +1074,28 @@ button:hover:not(:disabled),
     outline: 2px solid #1769aa;
     outline-offset: 1px;
 }
+
+.or-cab-lever-overlay input[type="range"]::-webkit-slider-runnable-track {
+    height: 100%;
+    background: transparent;
+}
+.or-cab-lever-overlay input[type="range"]::-moz-range-track {
+    height: 100%;
+    background: transparent;
+}
+.or-cab-lever-overlay input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 7px;
+    height: 18px;
+    margin-top: 0;
+    border: 1px solid #252525;
+    border-radius: 2px;
+    background: #dedede;
+}
+.or-cab-lever-overlay input[type="range"]::-moz-range-thumb {
+    width: 7px;
+    height: 18px;
+    border: 1px solid #252525;
+    border-radius: 2px;
+    background: #dedede;
+}
