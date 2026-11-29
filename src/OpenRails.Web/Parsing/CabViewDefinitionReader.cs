@@ -206,7 +206,7 @@ public sealed class CabViewDefinitionReader
             new STFReader.TokenProcessor("orientation", () => orientation = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("pivot", () => pivot = ReadDoubleBlock(reader, 0d)),
             new STFReader.TokenProcessor("scalepos", () => (scaleFromDegrees, scaleToDegrees) = ReadDoublePairBlock(reader)),
-            new STFReader.TokenProcessor("ortsangle", () => rotation = ReadDoubleBlock(reader, 0d)),
+            new STFReader.TokenProcessor("ortsangle", () => rotation = -ReadDoubleBlock(reader, 0d)),
             new STFReader.TokenProcessor("ortsdisplay", () => display = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("controlid", () => controlId = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("numframes", () =>
