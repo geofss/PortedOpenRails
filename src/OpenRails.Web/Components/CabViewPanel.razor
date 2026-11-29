@@ -355,6 +355,8 @@
     private string GetLiveValue(CabViewControlDefinition control, CabViewControlBinding binding)
     {
         if (Controller is null) return "No active train";
+        if (control.Kind.Equals("digitalclock", StringComparison.OrdinalIgnoreCase))
+            return TimeSpan.FromSeconds(Math.Max(0, Controller.SimulationTimeSeconds)).ToString(@"hh\\:mm\\:ss");
         var lead = Controller.InterpolatedState.Cars.FirstOrDefault();
         var raw = binding switch
         {
