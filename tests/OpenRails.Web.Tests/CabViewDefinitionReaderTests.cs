@@ -110,6 +110,32 @@ public sealed class CabViewDefinitionReaderTests
     }
 
     [Fact]
+    public void ReadsNativeDialSweepAndPivot()
+    {
+        using var store = CreateStore(("DIAL.CVF", """
+            SIMISA@@@@@@@@@@JINX0t1t______
+            Tr_CabViewFile (
+                CabViewControls ( 1
+                    Dial (
+                        Type ( SPEEDOMETER )
+                        Position ( 0 0 20 40 )
+                        ScaleRange ( 0 100 )
+                        Pivot ( 18 )
+                        ScalePos ( 35 325 )
+                        DirIncrease ( 1 )
+                    )
+                )
+            )
+            """));
+
+        var dial = Assert.Single(new CabViewDefinitionReader().Read(store, "DIAL.CVF").Controls);
+        Assert.Equal(18, dial.Pivot);
+        Assert.Equal(35, dial.ScaleFromDegrees);
+        Assert.Equal(325, dial.ScaleToDegrees);
+        Assert.Equal(1, dial.Direction);
+    }
+
+    [Fact]
     public void RejectsCabDefinitionWithUnpairedHeadPositionsAndDirections()
     {
         using var store = CreateStore(("CAB.CVF", """
