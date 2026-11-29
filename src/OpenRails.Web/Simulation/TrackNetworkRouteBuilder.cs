@@ -36,7 +36,8 @@ public sealed record TrackNetworkRoute(
 /// <summary>
 /// Follows connected vector nodes through TDB pins instead of treating each
 /// TrVectorNode as an unrelated route. At junctions, continuation is selected
-/// by the closest known endpoint geometry; ambiguous equal choices are reported.
+/// by the closest known endpoint geometry. Optional browser auto-selection resolves
+/// geometric ties in favor of the longest equally close continuation.
 /// </summary>
 public sealed class TrackNetworkRouteBuilder
 {
@@ -148,7 +149,10 @@ public sealed class TrackNetworkRouteBuilder
             {
                 // At a geometrically coincident switch, prefer the substantial
                 // continuation over a short turnout. Strict mode remains the default.
-                var automaticChoice = candidates
+                var equallyCloseCandidates = candidates
+                    .Where(candidate => Math.Abs(candidate.Gap - candidates[0].Gap) <= GeometryTieToleranceMeters)
+                    .ToArray();
+                var automaticChoice = equallyCloseCandidates
                     .OrderByDescending(candidate => candidate.Path.LengthMeters)
                     .ThenBy(candidate => candidate.Gap)
                     .ThenBy(candidate => candidate.Path.TrackNodeIndex)
