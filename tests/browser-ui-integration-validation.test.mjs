@@ -72,3 +72,12 @@ assert.match(cab, /ToggleCabLight/,
   "cab lighting must be user-toggleable without replacing the day/night view");
 
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
+
+assert.match(app, /selectedActivityMetadata\.PathId[\s\S]*?TraceMainRoute\(\)[\s\S]*?SelectNearest\(loadedRoute\.TrackNetwork, pathStart/,
+  "the selected Activity must resolve its native .pat path to a nearby TDB vector start");
+assert.match(app, /selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex[\s\S]*?selectedActivityStartReversed == reverseRouteStart/,
+  "MainForm Start must be withheld if the user changes the route start away from the Activity's native path start");
+assert.match(app, /offset > 25[\s\S]*?Start is withheld/,
+  "activity path binding must reject a mismatched .pat-to-TDB start rather than silently starting elsewhere");
+assert.match(app, /Native activity path start: TDB vector/,
+  "the MainForm must show the resolved native activity starting vector and direction");
