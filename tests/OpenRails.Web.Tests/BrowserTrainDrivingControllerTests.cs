@@ -8,6 +8,31 @@ namespace OpenRails.Web.Tests;
 public sealed class BrowserTrainDrivingControllerTests
 {
     [Fact]
+    public void LowerWeatherAdhesionMultiplierReducesAvailableTraction()
+    {
+        var consist = new ConsistMetadata("WeatherAdhesion", new[]
+        {
+            new ConsistCar("Engine", "Diesel", 1, true, false, false)
+        }, "weather-adhesion.con");
+        var traction = new LocomotiveTractionMetadata(
+            "WeatherAdhesion", 1_500_000, 1_500_000, 1_500_000, 100, 0, null, "weather-adhesion.eng");
+        var asset = CreateAsset(1, "Engine", true, 1_000, 10, 4_000, traction);
+        var fullAdhesionSetup = new TrainConsistSimulationSetupBuilder().Build(consist, new[] { asset }, 500);
+        var reducedAdhesionSetup = new TrainConsistSimulationSetupBuilder().Build(consist, new[] { asset }, 500);
+        var fullAdhesion = new BrowserTrainDrivingController(fullAdhesionSetup);
+        var reducedAdhesion = new BrowserTrainDrivingController(
+            reducedAdhesionSetup, adhesionCoefficientMultiplier: 0.5d);
+
+        fullAdhesion.SetThrottle(100);
+        reducedAdhesion.SetThrottle(100);
+        fullAdhesion.Advance(0.2);
+        reducedAdhesion.Advance(0.2);
+
+        Assert.True(fullAdhesion.State.Cars[0].SpeedMetersPerSecond >
+            reducedAdhesion.State.Cars[0].SpeedMetersPerSecond);
+    }
+
+    [Fact]
     public void InterpolatedStateIsForDisplayAndDoesNotReplacePhysicsState()
     {
         var consist = new ConsistMetadata("DisplayInterpolation", new[]
