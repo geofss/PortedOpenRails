@@ -174,7 +174,9 @@
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
     [Parameter] public TrainConsistMotionState? MotionState { get; set; }
     [Parameter] public double SimulationTimeSeconds { get; set; }
+    [Parameter] public double SessionClockOffsetSeconds { get; set; }
     [Parameter] public string GraphicsQuality { get; set; } = "high";
+    private double SceneAnimationTimeSeconds => SimulationTimeSeconds + SessionClockOffsetSeconds;
     [Parameter] public EventCallback<string> GraphicsQualityChanged { get; set; }
     [Parameter] public string? SessionTerrainSeasonFolder { get; set; }
     [Parameter] public string? SessionWeather { get; set; }
@@ -283,6 +285,8 @@
             throw new ArgumentException("Unsupported terrain season folder.", nameof(TerrainSeasonFolder));
         if (!double.IsFinite(SimulationTimeSeconds) || SimulationTimeSeconds < 0)
             throw new ArgumentOutOfRangeException(nameof(SimulationTimeSeconds));
+        if (!double.IsFinite(SessionClockOffsetSeconds) || SessionClockOffsetSeconds is < 0 or >= 86400)
+            throw new ArgumentOutOfRangeException(nameof(SessionClockOffsetSeconds));
         if (!double.IsFinite(lastSimulationTimeSeconds) ||
             Math.Abs(lastSimulationTimeSeconds - SimulationTimeSeconds) > 0.0001)
         {
@@ -291,7 +295,7 @@
                 motionUpdatePending = true;
         }
         if (hasDrawn && (!double.IsFinite(lastAnimatedSceneTimeSeconds) ||
-            Math.Abs(lastAnimatedSceneTimeSeconds - SimulationTimeSeconds) >= 0.2))
+            Math.Abs(lastAnimatedSceneTimeSeconds - SceneAnimationTimeSeconds) >= 0.2))
             animatedSceneUpdatePending = true;
     }
 
@@ -502,10 +506,10 @@
                 var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
                 var trackShapeGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .BuildTextured(Route.TrackShapePlacements, trackTextureAssets,
-                        cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SimulationTimeSeconds);
+                        cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
                 var worldShapeGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
-                        elapsedSeconds: SimulationTimeSeconds);
+                        elapsedSeconds: SceneAnimationTimeSeconds);
 
                 var rollingStockPlacements = new List<TrackShapePlacement>();
                 rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
@@ -581,7 +585,7 @@
                         $"{issue.Path}: {issue.Reason}"));
                     rollingStockGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit).BuildTextured(
                         rollingStockPlacements, rollingStockTextureAssets, animationClipIndex: 0,
-                        cameraPosition: cameraPosition, elapsedSeconds: SimulationTimeSeconds,
+                        cameraPosition: cameraPosition, elapsedSeconds: SceneAnimationTimeSeconds,
                         matrixOverridesProvider: BuildWheelOverrides);
 
                     var placementRouteDescription = MotionRoute is null
@@ -673,7 +677,7 @@
                 hasDrawn = true;
                 motionUpdatePending = false;
                 animatedSceneUpdatePending = false;
-                lastAnimatedSceneTimeSeconds = SimulationTimeSeconds;
+                lastAnimatedSceneTimeSeconds = SceneAnimationTimeSeconds;
                 if (cameraPosition is not null)
                 {
                     sceneGeometryUpdatePending = true;
@@ -870,10 +874,10 @@
         var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
         var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .BuildTextured(Route.TrackShapePlacements, trackTextureAssets,
-                cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SimulationTimeSeconds);
+                cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
         var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
-                elapsedSeconds: SimulationTimeSeconds);
+                elapsedSeconds: SceneAnimationTimeSeconds);
 
         var rollingPlacement = BuildRollingStockPlacement();
         var rollingGeometry = rollingPlacement is null
@@ -881,7 +885,7 @@
             : new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                 .BuildTextured(rollingPlacement.Placements, rollingStockTextureAssets,
                     animationClipIndex: 0, cameraPosition: cameraPosition,
-                    elapsedSeconds: SimulationTimeSeconds, matrixOverridesProvider: BuildWheelOverrides);
+                    elapsedSeconds: SceneAnimationTimeSeconds, matrixOverridesProvider: BuildWheelOverrides);
 
         var combinedTextures = new List<LoadedTrackShapeTexture>();
         var pathIndexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -940,7 +944,7 @@
         }
         motionUpdatePending = false;
         animatedSceneUpdatePending = false;
-        lastAnimatedSceneTimeSeconds = SimulationTimeSeconds;
+        lastAnimatedSceneTimeSeconds = SceneAnimationTimeSeconds;
         await InvokeAsync(StateHasChanged);
     }
 
@@ -954,10 +958,10 @@
         var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
         var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .BuildTextured(Route.TrackShapePlacements, trackTextureAssets,
-                cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SimulationTimeSeconds);
+                cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
         var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
-                elapsedSeconds: SimulationTimeSeconds);
+                elapsedSeconds: SceneAnimationTimeSeconds);
 
         var combinedTextures = new List<LoadedTrackShapeTexture>();
         var pathIndexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -997,7 +1001,7 @@
             : new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                 .BuildTextured(rollingPlacement.Placements, rollingStockTextureAssets,
                     animationClipIndex: 0, cameraPosition: cameraPosition,
-                    elapsedSeconds: SimulationTimeSeconds, matrixOverridesProvider: BuildWheelOverrides);
+                    elapsedSeconds: SceneAnimationTimeSeconds, matrixOverridesProvider: BuildWheelOverrides);
         var rollingBatches = rollingGeometry.Batches
             .Select(batch => Batch(batch, rollingStockTextureIndexes)).ToArray();
         var shapePixels = combinedTextures.Select(asset => new
@@ -1020,7 +1024,7 @@
         }
         motionUpdatePending = false;
         lastMotionState = MotionState;
-        lastAnimatedSceneTimeSeconds = SimulationTimeSeconds;
+        lastAnimatedSceneTimeSeconds = SceneAnimationTimeSeconds;
         await InvokeAsync(StateHasChanged);
     }
 
@@ -1067,13 +1071,13 @@
         if (MotionRoute is not null)
         {
             frame = frameBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, MotionRoute,
-                MotionState, rollingStockTextureAssets, SimulationTimeSeconds,
+                MotionState, rollingStockTextureAssets, SceneAnimationTimeSeconds,
                 animationClipIndex: 0, cameraPosition: cameraPosition);
         }
         else if (selectedTrackPath is not null)
         {
             frame = frameBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, selectedTrackPath,
-                MotionState, rollingStockTextureAssets, SimulationTimeSeconds,
+                MotionState, rollingStockTextureAssets, SceneAnimationTimeSeconds,
                 animationClipIndex: 0, cameraPosition: cameraPosition);
         }
         else return;
