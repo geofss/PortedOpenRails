@@ -744,6 +744,8 @@
                             <TrainDrivingControls @key="drivingController"
                                 Controller="drivingController!"
                                 Consist="SelectedConsist"
+                                ContentStore="composite"
+                                CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
                                 AudioVolume="@browserAudioVolume"
                                 AudioVolumeChanged="SetBrowserAudioVolumeAsync"
                                 StorageKey="@SimulationSnapshotKey"
