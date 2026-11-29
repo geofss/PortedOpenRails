@@ -11,6 +11,13 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector] = await Promise
   read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs")
 ]);
 
+assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
+  "the native MainForm Start command must start the active driving session rather than only jump to its panel");
+assert.match(app, /@ref="drivingControls"/,
+  "the MainForm Start command must target the active driving controls component");
+assert.match(driving, /public Task StartFromMainMenuAsync\(\) => StartAsync\(\)/,
+  "the driving panel must expose its session start command to the MainForm");
+
 assert.match(app, /AudioVolumeChanged="SetBrowserAudioVolumeAsync"/,
   "MainForm Audio Options must update the active driving audio module");
 assert.match(app, /GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"/,
@@ -21,13 +28,13 @@ assert.match(app, /CaptureKeyboardBindingAsync[\s\S]*?ResetKeyboardBindingsAsync
   "the Keyboard Options page must capture keys, reject conflicts, and restore defaults");
 assert.match(app, /KeyboardBindings = null/,
   "saved browser preferences must include optional backward-compatible keyboard bindings");
-assert.match(drive, /IsKeyboardBinding\("ThrottleIncrease", args.Key\)/,
+assert.match(driving, /IsKeyboardBinding\("ThrottleIncrease", args.Key\)/,
   "driving throttle commands must use the configured key map");
 assert.match(app, /optionsSnapshotKeyboardBindings[\s\S]*?CancelOptionsDialog[\s\S]*?browserKeyboardBindings = new Dictionary/,
   "cancelling Options must restore the keyboard assignments captured when the dialog opened");
-assert.match(drive, /KeyboardBindingLabel\("ThrottleIncrease"\)/,
+assert.match(driving, /KeyboardBindingLabel\("ThrottleIncrease"\)/,
   "the driving keyboard help must reflect the configured live throttle key");
-assert.match(drive, /IsKeyboardBinding\("EmergencyStop", args.Key\)/,
+assert.match(driving, /IsKeyboardBinding\("EmergencyStop", args.Key\)/,
   "emergency-stop input must use the configured key map");
 
 assert.match(app, /GraphicsQuality = "high"/,
