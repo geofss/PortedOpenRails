@@ -86,8 +86,8 @@ assert.deepEqual(descriptors, [
 
 const originalDotNet = globalThis.DotNet;
 globalThis.DotNet = { createJSStreamReference(blob) { return blob; } };
-const opened = await (await import("../src/OpenRails.Web/wwwroot/js/route-package-indexer.js"))
-  .then(module => module.openEntry(indexedArchiveId, "route/terrain.dat", indexedProfileId));
+const indexerModule = await import("../src/OpenRails.Web/wwwroot/js/route-package-indexer.js");
+const opened = await indexerModule.openEntry(indexedArchiveId, "route/terrain.dat", indexedProfileId);
 assert.equal(await opened.text(), "test", "openEntry must read from the active profile's archive");
 if (originalDotNet === undefined) delete globalThis.DotNet;
 else globalThis.DotNet = originalDotNet;
