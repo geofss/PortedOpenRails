@@ -97,6 +97,8 @@ const rendererSource = await readFile(new URL("../src/OpenRails.Web/wwwroot/js/r
 assert.match(rendererSource, /gl = program = terrainProgram = waterProgram = shapeProgram = canvasRef = null;/,
   "cleanup must clear every cached WebGL program before the renderer is initialized again");
 assert.match(rendererSource, /vNormal=normal/ , "terrain shader must receive native vertex normals");
+assert.match(rendererSource, /dFdx\(vWorldPosition\)/, "textured diffuse materials must derive face lighting from world-space geometry");
+assert.match(rendererSource, /uniform bool diffuseLighting/, "native TexDiff shader modes must enable diffuse lighting");
 assert.match(rendererSource, /waterPatches = all\.filter/ , "water meshes must be isolated and validated before rendering");
 const terrainDrawStart = rendererSource.indexOf("export function drawTerrainTextured");
 const allPatchesDeclaration = rendererSource.indexOf("const all = patches;", terrainDrawStart);
