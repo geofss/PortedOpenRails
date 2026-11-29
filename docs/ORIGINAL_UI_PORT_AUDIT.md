@@ -39,7 +39,7 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 | Options — Audio | Browser output preference only | Connect audio mixer and port sound volume/detail/external balance |
 | Options — Video | Route viewer has separate camera/quality controls | Map upstream viewing distance, FOV, LOD, object density, antialiasing, shadows, wire, signal glow, VSync and environment controls to renderer |
 | Options — Simulation | Page inventory and descriptions shown | Port and apply native locomotive/activity/physics/adhesion/braking/TCS/alerter options |
-| Options — Keyboard | Existing driving key bindings shown elsewhere | Native command map, remapping, export, defaults and conflict validation |
+| Options — Keyboard | Browser command bindings can be captured, conflict-checked, reset and persisted; active driving controls consume the configured map | Full upstream command inventory, export/import and browser shortcut limitations remain |
 | Options — RailDriver | Unavailable | Browser device support and native calibration/mapping |
 | Options — Data logger / Evaluation | Inventory shown | Native log/event collection, configuration and downloadable output |
 | Options — System | Browser limitations described | Port applicable language/update/window/performance preferences; replace OS-only settings with browser equivalents |
@@ -76,3 +76,11 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 6. Keep unsupported capabilities unavailable until their backend is implemented and tested.
 
 **Status:** MainForm shell and a substantial set of selection/command surfaces have been ported. This is not yet full UI parity; the table above is the remaining completion list.
+
+
+## Keyboard Options implementation — 2026-11-29
+
+- The Keyboard tab now edits the live browser driving key map instead of showing an informational placeholder.
+- Eleven driving actions can be rebound: throttle increase/decrease, train brake, reverser forward/neutral/reverse, reset, left/right doors, emergency stop and emergency release.
+- Duplicate key assignments are rejected; defaults can be restored; mappings are persisted with backward-compatible browser preferences and passed into the active driving component.
+- This is a functional browser adaptation, not yet the complete upstream Open Rails command inventory or its native export/import format.
