@@ -554,6 +554,56 @@
                 }
                 @if (loadedRoute is not null)
                 {
+                    <RouteTerrainViewer Route="loadedRoute" Store="composite"
+                        GraphicsQuality="@browserGraphicsQuality"
+                        GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
+                        Consist="SelectedConsist"
+                        CarAssets="SelectedConsistCarAssets"
+                        MotionRoute="traversedRoute"
+                        MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
+                        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
+                        SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
+                        SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
+                        SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
+                        ViewDistanceKm="@browserViewDistanceKm" />
+                    @if (CanDriveLoadedRoute)
+                    {
+                        <p class="success" role="status">Browser driving session initialized: route network, connected traversal, consist physics and driver controls are ready for desktop validation. This does not certify full upstream simulation parity.</p>
+                        <div id="driving-controls">
+                            <TrainDrivingControls @key="drivingController" @ref="drivingControls"
+                                Controller="drivingController!"
+                                Consist="SelectedConsist"
+                                ContentStore="composite"
+                                CarAssets="SelectedConsistCarAssets"
+                                AudioVolume="@browserAudioVolume"
+                                AudioVolumeChanged="SetBrowserAudioVolumeAsync"
+                                SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
+                                SpeedUnit="browserSpeedUnit"
+                                KeyboardBindings="browserKeyboardBindings"
+                                GamepadSensitivity="@browserGamepadSensitivity"
+                                GamepadSensitivityChanged="SetBrowserGamepadSensitivityAsync"
+                                DataLoggerEnabled="@browserDataLoggerEnabled"
+                                DataLoggerIntervalSeconds="@browserDataLoggerIntervalSeconds"
+                                StorageKey="@SimulationSnapshotKey"
+                                BrowserAutosaveEnabled="@browserAutosaveEnabled"
+                                BrowserAutosaveMinutes="@browserAutosaveMinutes"
+                                AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
+                                AiServiceSignalConstraints="AiServiceSignalConstraints"
+                                MotionChanged="OnTrainMotionChanged" />
+                        </div>
+                    }
+                    else if (drivingController is not null)
+                    {
+                        <p class="error" role="status">Driving controls are withheld until the route has a usable track network, a connected route, a resolved consist, and an initialized simulation session. The route preview remains available for diagnostics.</p>
+                    }
+                    @if (SelectedCabView is { } cabView)
+                    {
+                        <div class="route-details">
+                            <h3>Original locomotive cab</h3>
+                            <p class="hint">Loaded from @cabView.SourcePath · @cabView.Controls.Count original controls</p>
+                            <CabViewPanel Store="composite" Definition="cabView" Controller="drivingController" />
+                        </div>
+                    }
                     @if (consistCatalog is not null && consistCatalog.Consists.Count > 0)
                     {
                         <div class="route-details">
@@ -718,40 +768,6 @@
                             }
                         </div>
                     }
-                    @if (traversedRoute?.PendingJunctionNodeIndex is { } pendingJunction && RouteBranchOptions.Count > 1)
-                    {
-                        <div class="route-details">
-                            <label for="route-branch-node">Continuation at junction node @pendingJunction</label>
-                            <select id="route-branch-node"
-                                value="@(selectedBranchTrackNodeIndices.TryGetValue(pendingJunction, out var selectedBranch) ? selectedBranch.ToString() : "automatic")"
-                                @onchange="SelectRouteBranch">
-                                <option value="automatic">Stop here until a branch is selected</option>
-                                @foreach (var branch in RouteBranchOptions)
-                                {
-                                    <option value="@branch.TrackNodeIndex">TrackNode @branch.TrackNodeIndex · @branch.LengthMeters.ToString("N0") m</option>
-                                }
-                            </select>
-                            <p class="hint">Choose the continuation at this junction. The route builder will then continue and ask again only if another junction is ambiguous.</p>
-                        </div>
-                    }
-                    @if (RouteStartOptions.Count > 0)
-                    {
-                        <div class="route-details">
-                            <label for="route-start-node">Connected route starting vector</label>
-                            <select id="route-start-node" value="@selectedTrackNodeIndex" @onchange="SelectTrackStart">
-                                @foreach (var path in RouteStartOptions)
-                                {
-                                    <option value="@path.TrackNodeIndex">TrackNode @path.TrackNodeIndex · @path.LengthMeters.ToString("N0") m</option>
-                                }
-                            </select>
-                            <label for="route-start-direction">Traversal direction</label>
-                            <select id="route-start-direction" value="@(reverseRouteStart ? "reverse" : "forward")" @onchange="SelectRouteDirection">
-                                <option value="forward">Forward</option>
-                                <option value="reverse">Reverse</option>
-                            </select>
-                            <p class="hint">Starting vectors are ordered by distance to the route's declared RouteStart position</p>
-                        </div>
-                    }
                     <dl>
                         <dt>Track database nodes</dt><dd>@loadedRoute.TrackDatabase.NodeCount</dd>
                         <dt>Connected vector paths</dt><dd>@loadedRoute.TrackNetwork.VectorPathCount</dd>
@@ -837,14 +853,7 @@
                             }
                         </div>
                     }
-                    @if (SelectedCabView is { } cabView)
-                    {
-                        <div class="route-details">
-                            <h3>Original locomotive cab</h3>
-                            <p class="hint">Loaded from @cabView.SourcePath · @cabView.Controls.Count original controls</p>
-                            <CabViewPanel Store="composite" Definition="cabView" Controller="drivingController" />
-                        </div>
-                    }
+
                     @if (loadedRoute?.SignalConfiguration is { } signalConfiguration)
                     {
                         <div class="route-details">
@@ -886,48 +895,8 @@
                             }
                         </div>
                     }
-                    @if (CanDriveLoadedRoute)
-                    {
-                        <p class="success" role="status">Browser driving session initialized: route network, connected traversal, consist physics and driver controls are ready for desktop validation. This does not certify full upstream simulation parity.</p>
-                        <div id="driving-controls">
-                            <TrainDrivingControls @key="drivingController" @ref="drivingControls"
-                                Controller="drivingController!"
-                                Consist="SelectedConsist"
-                                ContentStore="composite"
-                                CarAssets="SelectedConsistCarAssets"
-                                AudioVolume="@browserAudioVolume"
-                                AudioVolumeChanged="SetBrowserAudioVolumeAsync"
-                                SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
-                                SpeedUnit="browserSpeedUnit"
-                                KeyboardBindings="browserKeyboardBindings"
-                                GamepadSensitivity="@browserGamepadSensitivity"
-                                GamepadSensitivityChanged="SetBrowserGamepadSensitivityAsync"
-                                DataLoggerEnabled="@browserDataLoggerEnabled"
-                                DataLoggerIntervalSeconds="@browserDataLoggerIntervalSeconds"
-                                StorageKey="@SimulationSnapshotKey"
-                                BrowserAutosaveEnabled="@browserAutosaveEnabled"
-                                BrowserAutosaveMinutes="@browserAutosaveMinutes"
-                                AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
-                                AiServiceSignalConstraints="AiServiceSignalConstraints"
-                                MotionChanged="OnTrainMotionChanged" />
-                        </div>
-                    }
-                    else if (drivingController is not null)
-                    {
-                        <p class="error" role="status">Driving controls are withheld until the route has a usable track network, a connected route, a resolved consist, and an initialized simulation session. The route preview remains available for diagnostics.</p>
-                    }
-                    <RouteTerrainViewer Route="loadedRoute" Store="composite"
-                        GraphicsQuality="@browserGraphicsQuality"
-                        GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
-                        Consist="SelectedConsist"
-                        CarAssets="SelectedConsistCarAssets"
-                        MotionRoute="traversedRoute"
-                        MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
-                        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
-                        SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
-                        SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
-                        SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
-                        ViewDistanceKm="@browserViewDistanceKm" />
+
+
                     @if (loadedRoute.TrackNetwork.Diagnostics.Count > 0 || loadedRoute.TrackShapeAssets.Missing.Count > 0 || (traversedRoute?.Diagnostics.Count ?? 0) > 0)
                     {
                         <p class="hint">Route data diagnostics: @(loadedRoute.TrackNetwork.Diagnostics.Count + loadedRoute.TrackShapeAssets.Missing.Count + (traversedRoute?.Diagnostics.Count ?? 0))</p>
@@ -2367,12 +2336,13 @@
                 : new TrackNetworkRouteBuilder().Build(
                     loadedRoute.TrackNetwork, selectedTrackNodeIndex,
                     startReversed: reverseRouteStart,
-                    preferredNextTrackNodeIndices: selectedBranchTrackNodeIndices);
+                    preferredNextTrackNodeIndices: selectedBranchTrackNodeIndices,
+                    autoResolveGeometricJunctionTies: true);
             activityRouteProfile = traversedRoute is null ? null : TrackNetworkRouteProfile.Build(traversedRoute);
             routeBuildMessage = $"Route track network built from {loadedRoute.Assets.TrackDatabasePath}." +
                 (traversedRoute is null
                     ? " No two-ended vector path was available for connected traversal."
-                    : $" Connected traversal followed {traversedRoute.Segments.Count} vector nodes.") +
+                    : $" Automatically selected the route start and followed {traversedRoute.Segments.Count} connected vector nodes.") +
                 (traversedRoute is { Diagnostics.Count: > 0 }
                     ? " Traversal diagnostics: " + string.Join(" ", traversedRoute.Diagnostics)
                     : string.Empty);
