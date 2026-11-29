@@ -81,13 +81,12 @@ public sealed class CabViewDefinitionReader
         if (reader.EndOfBlock())
             return controls;
         var declaredCount = reader.ReadInt(null);
-        var parsedEntries = 0;
         if (declaredCount < 0 || declaredCount > 100_000)
             throw new InvalidDataException($"Cab-view '{sourcePath}' declares invalid control count {declaredCount}.");
 
         STFReader.TokenProcessor[] processors =
         {
-            new("dial", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "dial")); }),
+            new("dial", () => { controls.Add(ReadControl(reader, sourcePath, "dial")); }),
             new("gauge", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "gauge")); }),
             new("digital", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "digital")); }),
             new("lever", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "lever")); }),
@@ -104,8 +103,6 @@ public sealed class CabViewDefinitionReader
             new("ortsanimateddisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "ortsanimateddisplay")); })
         };
         reader.ParseBlock(processors);
-        if (parsedEntries > declaredCount)
-            throw new InvalidDataException($"Cab-view '{sourcePath}' contains {parsedEntries} control entries but declares {declaredCount}.");
         return controls;
     }
 
