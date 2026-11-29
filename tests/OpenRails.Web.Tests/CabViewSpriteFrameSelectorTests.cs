@@ -60,5 +60,5 @@ public sealed class CabViewSpriteFrameSelectorTests
             0, 0, 100, 100, 0, 100, 1, 0, 0, 0,
             frames, framesX, framesY, positions ?? Array.Empty<int>(),
             values ?? Array.Empty<double>(), Array.Empty<int>(), "", false, 1, 1, 0, 0,
-            false, false, false, 0, -1, 0, 0, 0, 0, 0);
+            false, false, false, 0, -1, 0, 0, 0, 0, 0, 0);
 }
