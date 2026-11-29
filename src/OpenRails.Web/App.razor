@@ -550,7 +550,7 @@
                 }
                 @if (!string.IsNullOrWhiteSpace(routeBuildMessage))
                 {
-                    <p class="@(loadedRoute is null ? "error" : "success")">@routeBuildMessage</p>
+                    <p class="@(loadedRoute is null || traversedRoute is { IsDriveReady: false } ? "error" : "success")" role="status">@routeBuildMessage</p>
                 }
                 @if (loadedRoute is not null)
                 {
@@ -2372,7 +2372,10 @@
             routeBuildMessage = $"Route track network built from {loadedRoute.Assets.TrackDatabasePath}." +
                 (traversedRoute is null
                     ? " No two-ended vector path was available for connected traversal."
-                    : $" Connected traversal followed {traversedRoute.Segments.Count} vector nodes.");
+                    : $" Connected traversal followed {traversedRoute.Segments.Count} vector nodes.") +
+                (traversedRoute is { Diagnostics.Count: > 0 }
+                    ? " Traversal diagnostics: " + string.Join(" ", traversedRoute.Diagnostics)
+                    : string.Empty);
         }
         catch (Exception exception) when (exception is ArgumentException || exception is InvalidDataException)
         {
