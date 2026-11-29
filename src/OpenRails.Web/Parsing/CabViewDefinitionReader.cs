@@ -57,6 +57,14 @@ public sealed class CabViewDefinitionReader
                             controls.AddRange(ReadControls(reader, virtualPath));
                         })
                     });
+                }),
+                // Some legacy CVFs place this extension block at file scope.
+                // Accept it here as well as inside Tr_CabViewFile so side-view
+                // controls are not silently discarded when encountered there.
+                new STFReader.TokenProcessor("ortscabviewcontrols", () =>
+                {
+                    controlBlocks++;
+                    controls.AddRange(ReadControls(reader, virtualPath));
                 })
             });
 
