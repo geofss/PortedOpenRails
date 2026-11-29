@@ -859,7 +859,7 @@
                                 Controller="drivingController!"
                                 Consist="SelectedConsist"
                                 ContentStore="composite"
-                                CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
+                                CarAssets="SelectedConsistCarAssets"
                                 AudioVolume="@browserAudioVolume"
                                 AudioVolumeChanged="SetBrowserAudioVolumeAsync"
                                 SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
@@ -885,7 +885,7 @@
                         GraphicsQuality="@browserGraphicsQuality"
                         GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
                         Consist="SelectedConsist"
-                        CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
+                        CarAssets="SelectedConsistCarAssets"
                         MotionRoute="traversedRoute"
                         MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
                         SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
@@ -1091,6 +1091,8 @@
     private NativeTimetableDefinition? selectedTimetable;
     private NativeTimetableTrainDefinition? selectedTimetableTrainDefinition;
     private RoutePathDefinition? selectedTimetableRoutePath;
+    private ConsistMetadata? selectedTimetableConsist;
+    private IReadOnlyList<ConsistCarAssetReference> selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
     private uint? timetableStartTrackNodeIndex;
     private bool timetableStartReversed;
     private string? timetableLaunchError;
@@ -1147,6 +1149,8 @@
             selectedTimetableTrain = null;
             selectedTimetableTrainDefinition = null;
             selectedTimetableRoutePath = null;
+            selectedTimetableConsist = null;
+            selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
             timetableStartTrackNodeIndex = null;
             timetableStartReversed = false;
             timetableLaunchError = null;
@@ -1610,6 +1614,8 @@
         selectedTimetableTrain = null;
         selectedTimetableTrainDefinition = null;
         selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
         timetableLaunchError = null;
         var firstTimetable = TimetablesInSelectedSet.FirstOrDefault();
@@ -1651,6 +1657,8 @@
         selectedTimetableTrainDefinition = selectedTimetable?.Trains.FirstOrDefault(train =>
             string.Equals(train.Train, selectedTimetableTrain, StringComparison.Ordinal));
         selectedServicePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         selectedTimetableRoutePath = null;
         timetableStartTrackNodeIndex = null;
         timetableLaunchError = null;
@@ -1792,8 +1800,17 @@
         string.Join(",", selectedBranchTrackNodeIndices.OrderBy(pair => pair.Key)
             .Select(pair => $"{pair.Key}:{pair.Value}")));
 
-    private ConsistMetadata? SelectedConsist => consistCatalog?.Consists.FirstOrDefault(consist =>
-        consist.Name == selectedConsistName) ?? consistCatalog?.Consists.FirstOrDefault();
+    private ConsistMetadata? SelectedConsist =>
+        (!isActivityMode && selectedTimetableTrainDefinition is not null ? selectedTimetableConsist : null) ??
+        consistCatalog?.Consists.FirstOrDefault(consist => consist.Name == selectedConsistName) ??
+        consistCatalog?.Consists.FirstOrDefault();
+    private IReadOnlyList<ConsistCarAssetReference> SelectedConsistCarAssets =>
+        !isActivityMode && selectedTimetableTrainDefinition is not null
+            ? selectedTimetableCarAssets
+            : SelectedConsist is null ? Array.Empty<ConsistCarAssetReference>() :
+                consistCatalog?.CarAssets.Where(asset =>
+                    string.Equals(asset.ConsistName, SelectedConsist.Name, StringComparison.OrdinalIgnoreCase)).ToArray()
+                ?? Array.Empty<ConsistCarAssetReference>();
     private ServiceRouteBinding? SelectedServiceBinding => serviceRouteBindings.FirstOrDefault(binding =>
         string.Equals(binding.Service.SourcePath, selectedServicePath, StringComparison.OrdinalIgnoreCase) &&
         binding.IsRunnable);
@@ -1839,10 +1856,8 @@
         simulationSetup is not null &&
         drivingController is not null;
 
-    private CabViewDefinition? SelectedCabView => SelectedConsist is null
-        ? null
-        : consistCatalog?.CarAssets.FirstOrDefault(asset =>
-            asset.ConsistName == SelectedConsist.Name && asset.IsEngine && asset.CabView is not null)?.CabView;
+    private CabViewDefinition? SelectedCabView => SelectedConsistCarAssets
+        .FirstOrDefault(asset => asset.IsEngine && asset.CabView is not null)?.CabView;
 
     private int DavisResistanceCoverage => simulationSetup?.ResistanceParametersByCar.Count(parameters =>
         parameters.DavisA > 0 || parameters.DavisB > 0 || parameters.DavisC > 0) ?? 0;
@@ -2632,9 +2647,8 @@
         selectedServiceRoutePlan = null;
         var serviceBinding = SelectedServiceBinding;
         var timetableTrain = !isActivityMode ? selectedTimetableTrainDefinition : null;
-        var timetableConsist = timetableTrain is null ? null : consistCatalog?.Consists.FirstOrDefault(candidate =>
-            string.Equals(candidate.Name, timetableTrain.Consist, StringComparison.OrdinalIgnoreCase));
-        var consist = serviceBinding?.Consist ?? timetableConsist ?? SelectedConsist;
+        var timetableConsist = timetableTrain is null ? null : selectedTimetableConsist;
+        var consist = timetableConsist ?? serviceBinding?.Consist ?? SelectedConsist;
         if (consist is null || traversedRoute is null || traversedRoute.LengthMeters <= 0)
             return;
         try
@@ -2661,7 +2675,7 @@
             }
             var serviceStartDistance = selectedServiceRoutePlan?.DistanceMeters ?? 0;
             simulationSetup = new TrainConsistSimulationSetupBuilder().Build(
-                consist, consistCatalog!.CarAssets, traversedRoute.LengthMeters,
+                consist, SelectedConsistCarAssets, traversedRoute.LengthMeters,
                 startDistanceMeters: serviceStartDistance,
                 initialSpeedMetersPerSecond: initialSpeed);
             drivingController = new BrowserTrainDrivingController(simulationSetup, route: traversedRoute,
