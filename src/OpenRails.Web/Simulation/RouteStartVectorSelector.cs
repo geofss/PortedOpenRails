@@ -29,6 +29,70 @@ public sealed class RouteStartVectorSelector
             .ToArray());
     }
 
+    /// <summary>Ranks TDB vectors by proximity to the first point of a native .pat path.</summary>
+    public IReadOnlyList<TrackVectorPath> SelectNearest(
+        TrackNetwork network,
+        OpenRails.Web.Parsing.RoutePathPoint pathStart,
+        int maximumResults = 100)
+    {
+        ArgumentNullException.ThrowIfNull(network);
+        ArgumentNullException.ThrowIfNull(pathStart);
+        if (maximumResults <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumResults));
+        var (targetX, targetZ) = GetWorldPosition(pathStart);
+        return Array.AsReadOnly(network.VectorPaths
+            .Where(path => path.ConnectedNodeIndices.Count == 2)
+            .OrderBy(path => DistanceToStart(path, targetX, targetZ))
+            .ThenByDescending(path => path.LengthMeters)
+            .Take(maximumResults)
+            .ToArray());
+    }
+
+    /// <summary>Determines which TDB endpoint matches a native .pat path start.</summary>
+    public bool IsStartReversed(TrackVectorPath path, OpenRails.Web.Parsing.RoutePathPoint pathStart)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(pathStart);
+        var (targetX, targetZ) = GetWorldPosition(pathStart);
+        var first = path.Sections.FirstOrDefault()?.Start;
+        var end = path.EndPosition;
+        if (first is null || end is null)
+            return false;
+        return HorizontalDistance(end.X, end.Z, targetX, targetZ) <
+            HorizontalDistance(first.X, first.Z, targetX, targetZ);
+    }
+
+    /// <summary>Returns the nearest endpoint offset from a .pat path start, in metres.</summary>
+    public double DistanceToStart(TrackVectorPath path, OpenRails.Web.Parsing.RoutePathPoint pathStart)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(pathStart);
+        var (targetX, targetZ) = GetWorldPosition(pathStart);
+        return DistanceToStart(path, targetX, targetZ);
+    }
+
+    private static (double X, double Z) GetWorldPosition(OpenRails.Web.Parsing.RoutePathPoint point)
+    {
+        var x = point.TileX * TrackNetworkBuilder.TileSizeMeters + point.X;
+        var z = point.TileZ * TrackNetworkBuilder.TileSizeMeters + point.Z;
+        if (!float.IsFinite(point.X) || !float.IsFinite(point.Z) ||
+            !double.IsFinite(x) || !double.IsFinite(z))
+            throw new ArgumentOutOfRangeException(nameof(point),
+                "Path start coordinates must be finite and representable in world space.");
+        return (x, z);
+    }
+
+    private static double DistanceToStart(TrackVectorPath path, double targetX, double targetZ)
+    {
+        var first = path.Sections.FirstOrDefault()?.Start;
+        var end = path.EndPosition;
+        var firstDistance = first is null ? double.PositiveInfinity :
+            HorizontalDistance(first.X, first.Z, targetX, targetZ);
+        var endDistance = end is null ? double.PositiveInfinity :
+            HorizontalDistance(end.X, end.Z, targetX, targetZ);
+        return Math.Min(firstDistance, endDistance);
+    }
+
     public bool IsStartReversed(TrackVectorPath path, OpenRails.Web.Parsing.RouteStartCoordinates routeStart)
     {
         ArgumentNullException.ThrowIfNull(path);
