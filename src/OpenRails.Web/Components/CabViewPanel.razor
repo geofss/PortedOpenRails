@@ -15,11 +15,11 @@
                 }
             </select>
         }
-        @if (Definition.Controls.Any(control => control.CabViewpoint == viewIndex && !string.IsNullOrWhiteSpace(control.ScreenPage)))
+        @if (Definition.Controls.Any(control => control.CabViewpoint == viewIndex && GetScreenPages(control).Any()))
         {
             <nav class="or-cab-screen-pages" aria-label="Cab display pages">
-                @foreach (var page in Definition.Controls.Where(control => control.CabViewpoint == viewIndex).Select(control => control.ScreenPage)
-                    .Where(page => !string.IsNullOrWhiteSpace(page)).Distinct(StringComparer.OrdinalIgnoreCase))
+                @foreach (var page in Definition.Controls.Where(control => control.CabViewpoint == viewIndex).SelectMany(GetScreenPages)
+                    .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     <button type="button" aria-pressed="@(string.Equals(activeScreenPage, page, StringComparison.OrdinalIgnoreCase))"
                             @onclick="() => SelectScreenPage(page)">@page</button>
@@ -310,10 +310,18 @@
         }
     }
 
+    private static IEnumerable<string> GetScreenPages(CabViewControlDefinition control) =>
+        control.ScreenPages.Count > 0
+            ? control.ScreenPages.Where(page => !string.IsNullOrWhiteSpace(page))
+            : string.IsNullOrWhiteSpace(control.ScreenPage)
+                ? Array.Empty<string>()
+                : new[] { control.ScreenPage };
+
     private bool IsControlVisible(CabViewControlDefinition control)
     {
-        var pageMatches = string.IsNullOrWhiteSpace(control.ScreenPage) ||
-            string.Equals(control.ScreenPage, activeScreenPage, StringComparison.OrdinalIgnoreCase);
+        var pages = GetScreenPages(control).ToArray();
+        var pageMatches = pages.Length == 0 ||
+            pages.Contains(activeScreenPage, StringComparer.OrdinalIgnoreCase);
         return control.CabViewpoint == viewIndex && pageMatches && control.Display == activeScreenDisplay;
     }
 
@@ -321,7 +329,7 @@
     {
         activeScreenPage = page;
         var pageControl = Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex &&
-            string.Equals(control.ScreenPage, page, StringComparison.OrdinalIgnoreCase));
+            GetScreenPages(control).Contains(page, StringComparer.OrdinalIgnoreCase));
         if (pageControl is not null)
             activeScreenDisplay = pageControl.Display;
     }
@@ -535,7 +543,7 @@
             Definition is not null && selected >= 0 && selected < Definition.Views.Count)
         {
             viewIndex = selected;
-            var firstPageControl = Definition.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex && !string.IsNullOrWhiteSpace(control.ScreenPage));
+            var firstPageControl = Definition.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex && GetScreenPages(control).Any());
             activeScreenPage = firstPageControl?.ScreenPage;
             activeScreenDisplay = firstPageControl?.Display ?? Definition.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex)?.Display ?? 0;
             showNight = false;
@@ -554,7 +562,7 @@
             loadedStore = Store;
             loadedDefinitionPath = Definition?.SourcePath;
             viewIndex = 0;
-            var firstPageControl = Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex && !string.IsNullOrWhiteSpace(control.ScreenPage));
+            var firstPageControl = Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex && GetScreenPages(control).Any());
             activeScreenPage = firstPageControl?.ScreenPage;
             activeScreenDisplay = firstPageControl?.Display ?? Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex)?.Display ?? 0;
             showNight = false;
