@@ -70,7 +70,13 @@ public sealed class TimetableConsistResolverTests
         Assert.Contains(result.Diagnostics, message => message.Contains("Missing", StringComparison.Ordinal));
     }
 
-    private static ConsistCarAssetReference Asset(string consist, int uid, string name, bool engine) =>
-        new(consist, uid, name, engine ? "Diesel" : "Passenger", engine, false,
-            $"TRAINS/TRAINSET/{name}", true, null, null);
+    private static ConsistCarAssetReference Asset(string consist, int uid, string name, bool engine)
+    {
+        var folder = engine ? "Diesel" : "Passenger";
+        var assetPath = name + (engine ? ".eng" : ".wag");
+        var metadata = new RollingStockMetadata(name, folder, 1_000, 3, 4, 20, 4, 8,
+            "air_single_pipe", "distributor", 4_000, assetPath);
+        return new ConsistCarAssetReference(consist, uid, name, folder, engine, false,
+            assetPath, true, null, metadata, name + ".s", true, null, null);
+    }
 }
