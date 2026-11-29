@@ -290,7 +290,7 @@ export function parseSoundScript(source) {
     }
 
     const samples = [];
-    const visit = (node, trigger, streamPath) => {
+    const visit = (node, trigger, streamPath, loopMode = false) => {
         const nodeName = node.name || "";
         const nestedEvent = node.children.find(child =>
             /(?:^|_)trigger$/i.test(child.name || "") &&
@@ -305,16 +305,24 @@ export function parseSoundScript(source) {
         const nextTrigger = nestedEvent?.name ||
             (isTriggerContainer ? nativeDiscreteEvent || trigger : /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger);
         const nextStreamPath = /stream/i.test(nodeName) ? [...streamPath, nodeName] : streamPath;
+        const nextLoopMode = /^(?:startloop|startlooprelease)$/i.test(nodeName)
+            ? true
+            : /^playoneshot$/i.test(nodeName) ? false : loopMode;
         if (/^filename$/i.test(nodeName)) {
             for (const value of node.values) {
                 const path = value.replaceAll("\\", "/").replace(/^\.\//, "");
                 const segments = path.split("/");
                 if (!/\.wav$/i.test(path) || path.startsWith("/") || /^[a-z]:/i.test(path) ||
                     segments.some(segment => segment === ".." || segment === "")) continue;
-                samples.push({ path, trigger: nextTrigger || "unassigned", stream: nextStreamPath.join("/") });
+                samples.push({
+                    path,
+                    trigger: nextTrigger || "unassigned",
+                    stream: nextStreamPath.join("/"),
+                    loop: nextLoopMode
+                });
             }
         }
-        for (const child of node.children) visit(child, nextTrigger, nextStreamPath);
+        for (const child of node.children) visit(child, nextTrigger, nextStreamPath, nextLoopMode);
     };
     for (const root of roots) visit(root, null, []);
     const unique = new Map();
@@ -390,7 +398,10 @@ export function triggerSoundScript(name, trigger, options = {}) {
     const script = soundScripts.get(name);
     if (!script) throw new Error(`Sound script '${name}' has not been loaded.`);
     const matches = script.samples.filter(sample => sample.trigger.toLowerCase() === String(trigger).toLowerCase());
-    return matches.map(sample => playSample(sample.sampleName, options)).filter(Boolean);
+    return matches.map(sample => playSample(sample.sampleName, {
+        ...options,
+        loop: options.loop ?? sample.loop
+    })).filter(Boolean);
 }
 
 export function stopSoundScript(name) {
