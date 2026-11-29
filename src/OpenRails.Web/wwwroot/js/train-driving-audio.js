@@ -327,7 +327,8 @@ export function parseSoundScript(source) {
     for (const root of roots) visit(root, null, []);
     const unique = new Map();
     for (const sample of samples) {
-        const key = sample.path.toLowerCase() + "|" + sample.trigger.toLowerCase() + "|" + sample.stream.toLowerCase();
+        const key = sample.path.toLowerCase() + "|" + sample.trigger.toLowerCase() + "|" +
+            sample.stream.toLowerCase() + "|" + (sample.loop ? "loop" : "oneshot");
         if (!unique.has(key)) unique.set(key, sample);
     }
     return { roots, samples: [...unique.values()] };
