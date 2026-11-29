@@ -166,6 +166,7 @@
     private bool showCabLight;
     private int viewIndex;
     private string? activeScreenPage;
+    private int activeScreenDisplay;
     private CabViewImage? SelectedView => Definition is not null && viewIndex >= 0 && viewIndex < Definition.Views.Count
         ? Definition.Views[viewIndex]
         : null;
@@ -199,7 +200,11 @@
     {
         if (Controller is null || !CanActivateMouseControl(control)) return;
         if (!string.IsNullOrWhiteSpace(control.NewScreenPage))
+        {
             activeScreenPage = control.NewScreenPage;
+            if (control.NewScreenDisplay >= 0)
+                activeScreenDisplay = control.NewScreenDisplay;
+        }
         if (!control.MouseControl) return;
 
         switch (CabViewControlBindingResolver.Resolve(control))
@@ -237,11 +242,21 @@
         }
     }
 
-    private bool IsControlVisible(CabViewControlDefinition control) =>
-        string.IsNullOrWhiteSpace(control.ScreenPage) ||
-        string.Equals(control.ScreenPage, activeScreenPage, StringComparison.OrdinalIgnoreCase);
+    private bool IsControlVisible(CabViewControlDefinition control)
+    {
+        var pageMatches = string.IsNullOrWhiteSpace(control.ScreenPage) ||
+            string.Equals(control.ScreenPage, activeScreenPage, StringComparison.OrdinalIgnoreCase);
+        return pageMatches && control.Display == activeScreenDisplay;
+    }
 
-    private void SelectScreenPage(string page) => activeScreenPage = page;
+    private void SelectScreenPage(string page)
+    {
+        activeScreenPage = page;
+        var pageControl = Definition?.Controls.FirstOrDefault(control =>
+            string.Equals(control.ScreenPage, page, StringComparison.OrdinalIgnoreCase));
+        if (pageControl is not null)
+            activeScreenDisplay = pageControl.Display;
+    }
 
     private void ChangeThrottle(ChangeEventArgs args)
     {
@@ -444,8 +459,9 @@
             loadedStore = Store;
             loadedDefinitionPath = Definition?.SourcePath;
             viewIndex = 0;
-            activeScreenPage = Definition?.Controls.Select(control => control.ScreenPage)
-                .FirstOrDefault(page => !string.IsNullOrWhiteSpace(page));
+            var firstPageControl = Definition?.Controls.FirstOrDefault(control => !string.IsNullOrWhiteSpace(control.ScreenPage));
+            activeScreenPage = firstPageControl?.ScreenPage;
+            activeScreenDisplay = firstPageControl?.Display ?? Definition?.Controls.FirstOrDefault()?.Display ?? 0;
             showNight = false;
             showCabLight = false;
             loadedPath = null;
