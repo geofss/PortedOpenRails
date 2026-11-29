@@ -431,6 +431,7 @@
             <div class="route-details" role="group" aria-label="Restore default route">
                 <h3>Demo Model 1 is not installed</h3>
                 <p class="hint">The default route is missing from this browser's private storage. Reinstall it without placing the ZIP in your Downloads folder.</p>
+                <p class="hint">If this school Chromebook blocks private browser storage, <a href="DemoModel1.zip" download>download Demo Model 1 manually</a>, then select it with “Browse route package…”. The manual import path is available for archives within the in-memory browser limit.</p>
                 <div class="or-action-row">
                     <button type="button" @onclick="() => InstallDemoModel1Async(true)" disabled="@isLoading">Yes, install route</button>
                     <button type="button" class="secondary" @onclick="DismissDemoModel1RecoveryAsync" disabled="@isLoading">No, don't ask again</button>
@@ -2404,6 +2405,7 @@
         catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
         {
             errorMessage = $"Default route setup is unavailable: {exception.Message}";
+            showDemoRouteRecovery = true;
         }
     }
 
@@ -2425,7 +2427,8 @@
         }
         catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
         {
-            errorMessage = $"Could not install Demo Model 1: {exception.Message}";
+            errorMessage = $"Could not install Demo Model 1 in private browser storage: {exception.Message} If this is a managed Chromebook, use the manual download and import option below.";
+            showDemoRouteRecovery = true;
             return;
         }
         finally
