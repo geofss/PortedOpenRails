@@ -16,6 +16,16 @@ export function calculateSoundParameters(throttlePercent, speedKmh, brakePercent
     };
 }
 
+export function normalizeSamplePlaybackOptions(options = {}) {
+    const rate = Number(options.playbackRate);
+    const gain = Number(options.gain);
+    return {
+        loop: Boolean(options.loop),
+        playbackRate: Number.isFinite(rate) ? clamp(rate, 0.25, 4) : 1,
+        gain: Number.isFinite(gain) ? clamp(gain, 0, 1) : 1
+    };
+}
+
 function requireAudioContext() {
     const AudioContextType = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextType) throw new Error("Web Audio is unavailable in this browser.");
@@ -58,7 +68,7 @@ export async function start() {
     setEnabled(true);
 }
 
-/** Decode an audio asset (typically a WAV file from a package) into a named sample. */
+/** Decode a WAV or other browser-supported audio asset into a named sample. */
 export async function loadSample(name, bytes) {
     if (typeof name !== "string" || !name.trim()) throw new TypeError("Sample name must be non-empty.");
     const audio = requireAudioContext();
@@ -66,25 +76,23 @@ export async function loadSample(name, bytes) {
     if (!(sourceBytes instanceof ArrayBuffer)) throw new TypeError("Sample data must be an ArrayBuffer or typed-array.");
     const offset = bytes instanceof ArrayBuffer ? 0 : bytes.byteOffset || 0;
     const length = bytes instanceof ArrayBuffer ? bytes.byteLength : bytes.byteLength;
-    const copy = sourceBytes.slice(offset, offset + length);
-    const decoded = await audio.decodeAudioData(copy);
+    const decoded = await audio.decodeAudioData(sourceBytes.slice(offset, offset + length));
     decodedSamples.set(name, decoded);
     return { name, durationSeconds: decoded.duration, sampleRate: decoded.sampleRate, channels: decoded.numberOfChannels };
 }
 
-/** Play a loaded sample with bounded gain and pitch; returns a voice handle. */
+/** Play a loaded sample with bounded gain and pitch; returns the sample name or null when audio is disabled. */
 export function playSample(name, options = {}) {
     if (!enabled || !context) return null;
     const buffer = decodedSamples.get(name);
     if (!buffer) throw new Error(`Sample '${name}' has not been loaded.`);
+    const normalized = normalizeSamplePlaybackOptions(options);
     const voice = context.createBufferSource();
     const gainNode = context.createGain();
     voice.buffer = buffer;
-    voice.loop = Boolean(options.loop);
-    const rate = Number(options.playbackRate);
-    voice.playbackRate.value = Number.isFinite(rate) ? clamp(rate, 0.25, 4) : 1;
-    const gain = Number(options.gain);
-    gainNode.gain.value = (Number.isFinite(gain) ? clamp(gain, 0, 1) : 1) * volume;
+    voice.loop = normalized.loop;
+    voice.playbackRate.value = normalized.playbackRate;
+    gainNode.gain.value = normalized.gain * volume;
     voice.connect(gainNode);
     gainNode.connect(context.destination);
     const record = { voice, gainNode, name };
