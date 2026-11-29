@@ -1034,3 +1034,20 @@ button:hover:not(:disabled),
     background: #d8d8d8;
     font-weight: 700;
 }
+
+.or-cab-positioned-digital {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    color: #f4f4f4;
+    background: rgb(8 12 10 / 82%);
+    border: 1px solid rgb(190 205 190 / 55%);
+    border-radius: 2px;
+    font: 600 clamp(8px, 1.25vw, 15px) / 1.1 ui-monospace, monospace;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+}
