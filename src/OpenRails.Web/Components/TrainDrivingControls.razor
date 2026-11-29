@@ -734,7 +734,7 @@
     private async Task StartAsync()
     {
         if (isRunning)
-            return Task.CompletedTask;
+            return;
         simulationError = null;
         runCancellation = new CancellationTokenSource();
         Controller.Resume();
