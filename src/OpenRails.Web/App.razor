@@ -161,7 +161,7 @@
             <div class="or-mainform-group">
                 <h2>Singleplayer</h2>
                 <div class="or-action-row">
-                    <a class="or-menu-command primary @(CanStartSelectedMode ? "" : "disabled")" href="@(CanStartSelectedMode ? "#driving-controls" : "#route-heading")" aria-disabled="@(!CanStartSelectedMode)">Start</a>
+                    <button type="button" class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Start the selected activity in the active driving session">Start</button>
                     <button type="button" disabled title="Resume and replay save-state selection is not yet ported">Resume / Replay…</button>
                 </div>
                 <p class="hint">Start is enabled only when the selected route, connected track, consist and simulation session are ready.</p>
@@ -765,7 +765,7 @@
                     {
                         <p class="success" role="status">Browser driving session initialized: route network, connected traversal, consist physics and driver controls are ready for desktop validation. This does not certify full upstream simulation parity.</p>
                         <div id="driving-controls">
-                            <TrainDrivingControls @key="drivingController"
+                            <TrainDrivingControls @key="drivingController" @ref="drivingControls"
                                 Controller="drivingController!"
                                 Consist="SelectedConsist"
                                 ContentStore="composite"
@@ -925,6 +925,7 @@
 </main>
 
 @code {
+    private TrainDrivingControls? drivingControls;
     private bool isActivityMode = true;
     private bool isExploreMode;
     private bool showOptionsDialog;
@@ -1062,6 +1063,13 @@
         selectedConsistName = consist.Name;
         selectedServicePath = null;
         InitializeSimulationSetup();
+    }
+
+    private async Task StartSelectedSessionAsync()
+    {
+        if (!CanStartSelectedMode || drivingControls is null)
+            return;
+        await drivingControls.StartFromMainMenuAsync();
     }
 
     private async Task SetBrowserAudioVolumeAsync(int value)
