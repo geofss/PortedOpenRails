@@ -6,6 +6,7 @@ let renderScale = 1;
 let cameraChangeCallback = null, cameraNotifyFrame = 0, cameraNotifyTimer = null;
 let lastSceneCameraPosition = null, lastNotifiedCameraPosition = null;
 let lastSceneSpan = 1, lastCameraNotifyAt = 0;
+let cameraFocus = null;
 const qualityStorageKey = "ported-openrails-preview-quality";
 
 const supportedQualityPresets = new Set(["low", "medium", "high"]);
@@ -222,6 +223,14 @@ export function setCameraPreset(name) {
   return true;
 }
 export function getCameraPreset() { return activeCameraPreset; }
+
+// Keep the active consist in frame while the route streams around it.
+export function setCameraFocus(x, y, z) {
+  if ([x, y, z].every(Number.isFinite)) cameraFocus = [x, y, z];
+  else cameraFocus = null;
+  if (gl && storedTerrainPatches) redraw();
+  return cameraFocus !== null;
+}
 
 export function getCameraWorldPosition() {
   return lastSceneCameraPosition ? [...lastSceneCameraPosition] : null;
@@ -591,11 +600,16 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     const x=trackLines[i],y=trackLines[i+1],z=trackLines[i+2];
     minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
   }
-  const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2,centerZ=(minZ+maxZ)/2;
+  const sceneCenterX=(minX+maxX)/2,sceneCenterY=(minY+maxY)/2,sceneCenterZ=(minZ+maxZ)/2;
   const span=Math.max(1,maxX-minX,maxZ-minZ),aspect=canvasRef.width/canvasRef.height;
-  lastSceneSpan = span;
+  const following = cameraFocus !== null;
+  const centerX=following?cameraFocus[0]:sceneCenterX;
+  const centerY=following?cameraFocus[1]:sceneCenterY;
+  const centerZ=following?cameraFocus[2]:sceneCenterZ;
+  const viewSpan=following?Math.min(span,500):span;
+  lastSceneSpan = viewSpan;
   const cos=Math.cos(rotation),sin=Math.sin(rotation);
-  const cameraDistance=span*1.35/zoom,near=span*0.015,far=span*20,focal=cameraDistance*0.85;
+  const cameraDistance=viewSpan*1.35/zoom,near=viewSpan*0.015,far=following?viewSpan*80:span*20,focal=cameraDistance*0.85;
   const cameraRadius=cameraDistance*Math.cos(pitch);
   lastSceneCameraPosition=[
     centerX-Math.sin(rotation)*cameraRadius,
@@ -608,7 +622,7 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     const depth=cameraDistance+rz*Math.cos(pitch)-dy*Math.sin(pitch);
     const safeDepth=Math.max(near,depth);
     const vertical=dy*Math.cos(pitch)+rz*Math.sin(pitch);
-    let px=rx*focal/safeDepth*2/span,py=vertical*focal/safeDepth*2/span;
+    let px=rx*focal/safeDepth*2/viewSpan,py=vertical*focal/safeDepth*2/viewSpan;
     if(aspect>1)py/=aspect;else px*=aspect;
     const depthNdc=(far+near)/(far-near)-(2*far*near)/((far-near)*safeDepth);
     return [px,py,depthNdc];
