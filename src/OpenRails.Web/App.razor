@@ -164,14 +164,7 @@
                                 <option value="@timetablePath">@System.IO.Path.GetFileName(timetablePath)</option>
                             }
                         </select>
-                        <label for="or-timetable-day">Day</label>
-                        <select id="or-timetable-day" disabled><option>Native day selection not yet parsed</option></select>
-                        <label for="or-timetable-season">Season</label>
-                        <select id="or-timetable-season" disabled><option>Native season selection not yet connected</option></select>
-                        <label for="or-timetable-weather">Weather</label>
-                        <select id="or-timetable-weather" disabled><option>Native weather selection not yet connected</option></select>
-                        <label for="or-timetable-weather-file">Weather file</label>
-                        <select id="or-timetable-weather-file" disabled><option>Weather-file catalog not yet ported</option></select>
+                        <p class="hint">Day, season and weather are not declared in this native timetable header format; route/activity environment is retained separately.</p>
                         <label for="or-timetable-train">Train</label>
                         <select id="or-timetable-train" value="@selectedTimetableTrain" @onchange="SelectTimetableTrain" disabled="@(selectedTimetable is null)">
                             <option value="">Select a train…</option>
@@ -187,7 +180,7 @@
                             {
                                 <p>@selectedTimetableTrainDefinition.Briefing</p>
                             }
-                            <p class="hint">@timetable.Trains.Count train column(s) found · native timetable selection only; timetable dispatch is not yet wired to Start.</p>
+                            <p class="hint">@timetable.Trains.Count train column(s) found.</p>
                         }
                         else
                         {
@@ -200,7 +193,8 @@
                 <h2>Singleplayer</h2>
                 <div class="or-action-row">
                     <button type="button" class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Start the selected Activity or Explore session in the active driving session">Start</button>
-                    <button type="button" disabled title="Resume and replay save-state selection is not yet ported">Resume / Replay…</button>
+                    <button type="button" @onclick="ResumeSelectedSessionAsync" disabled="@(!CanResumeSelectedSession || drivingControls is null)" title="Restore the saved state for this route and consist">Resume</button>
+                    <button type="button" @onclick="ReplaySelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Restart the selected session from its native starting state">Replay</button>
                 </div>
                 <p class="hint">Start is enabled only when the selected route, connected track, consist and simulation session are ready.</p>
             </div>
@@ -1013,6 +1007,11 @@
     private string? selectedTimetableTrain;
     private NativeTimetableDefinition? selectedTimetable;
     private NativeTimetableTrainDefinition? selectedTimetableTrainDefinition;
+    private RoutePathDefinition? selectedTimetableRoutePath;
+    private uint? timetableStartTrackNodeIndex;
+    private bool timetableStartReversed;
+    private string? timetableLaunchError;
+    private bool hasSavedSimulationSnapshot;
     private static readonly string[] OptionTabs =
         ["General", "Audio", "Video", "Simulation", "Keyboard", "RailDriver", "Data logger", "Evaluation", "System", "Experimental"];
     private const string BrowserPreferencesKey = "portedopenrails.mainform.preferences.v1";
@@ -1331,41 +1330,121 @@
         await SaveBrowserPreferencesAsync();
     }
 
-    private void SelectTimetableSet(ChangeEventArgs args)
+    private async Task SelectTimetableSet(ChangeEventArgs args)
     {
         selectedTimetableSetPath = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
         selectedTimetablePath = null;
         selectedTimetable = null;
         selectedTimetableTrain = null;
         selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        timetableStartTrackNodeIndex = null;
+        timetableLaunchError = null;
         var firstTimetable = TimetablesInSelectedSet.FirstOrDefault();
         if (firstTimetable is not null)
-            SelectTimetable(new ChangeEventArgs { Value = firstTimetable });
+            await LoadTimetableAsync(firstTimetable);
     }
 
-    private void SelectTimetable(ChangeEventArgs args)
+    private async Task SelectTimetable(ChangeEventArgs args)
     {
-        selectedTimetablePath = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
+        var path = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
+        await LoadTimetableAsync(path);
+    }
+
+    private async Task LoadTimetableAsync(string? path)
+    {
+        selectedTimetablePath = path;
         selectedTimetable = null;
         selectedTimetableTrain = null;
         selectedTimetableTrainDefinition = null;
-        if (selectedTimetablePath is null || composite is null)
+        selectedTimetableRoutePath = null;
+        timetableStartTrackNodeIndex = null;
+        timetableLaunchError = null;
+        if (path is null || composite is null)
             return;
         try
         {
-            selectedTimetable = new NativeTimetableDefinitionReader().Read(composite, selectedTimetablePath);
+            selectedTimetable = new NativeTimetableDefinitionReader().Read(composite, path);
+            errorMessage = null;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
         {
-            errorMessage = $"Could not read timetable '{selectedTimetablePath}': {exception.Message}";
+            timetableLaunchError = $"Could not read timetable '{path}': {exception.Message}";
         }
     }
 
-    private void SelectTimetableTrain(ChangeEventArgs args)
+    private async Task SelectTimetableTrain(ChangeEventArgs args)
     {
         selectedTimetableTrain = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
         selectedTimetableTrainDefinition = selectedTimetable?.Trains.FirstOrDefault(train =>
             string.Equals(train.Train, selectedTimetableTrain, StringComparison.Ordinal));
+        selectedTimetableRoutePath = null;
+        timetableStartTrackNodeIndex = null;
+        timetableLaunchError = null;
+        if (selectedTimetableTrainDefinition is not { } train)
+            return;
+        if (loadedRoute is null)
+        {
+            timetableLaunchError = "Load the selected route before resolving a timetable train.";
+            return;
+        }
+        var pathValue = train.Path.Trim();
+        var pathToken = System.IO.Path.GetFileNameWithoutExtension(pathValue);
+        selectedTimetableRoutePath = loadedRoutePaths.FirstOrDefault(path =>
+            string.Equals(path.PathId, pathValue, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(path.PathId, pathToken, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(path.Name, pathValue, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(path.Name, pathToken, StringComparison.OrdinalIgnoreCase));
+        if (selectedTimetableRoutePath is null)
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' references path '{train.Path}', which was not found in this route's native .pat files.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(train.Consist) ||
+            !consistCatalog!.Consists.Any(consist => string.Equals(consist.Name, train.Consist, StringComparison.OrdinalIgnoreCase)))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' references consist '{train.Consist}', which is not present in the imported rolling-stock catalog.";
+            return;
+        }
+        var trace = selectedTimetableRoutePath.TraceMainRoute();
+        if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
+        {
+            timetableLaunchError = $"Timetable path '{selectedTimetableRoutePath.Name}' is incomplete or has no valid start point: {string.Join(" ", trace.Diagnostics)}";
+            return;
+        }
+        try
+        {
+            var selector = new RouteStartVectorSelector();
+            var pathStart = trace.Points[0];
+            var nearest = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
+            var offset = nearest is null ? double.PositiveInfinity : selector.DistanceToStart(nearest, pathStart);
+            if (nearest is null || !double.IsFinite(offset) || offset > 25)
+            {
+                timetableLaunchError = $"Timetable path '{selectedTimetableRoutePath.Name}' begins {offset:N1} m from the nearest TDB vector endpoint; the 25 m alignment limit was exceeded.";
+                return;
+            }
+            selectedTrackNodeIndex = nearest.TrackNodeIndex;
+            reverseRouteStart = selector.IsStartReversed(nearest, pathStart);
+            timetableStartTrackNodeIndex = selectedTrackNodeIndex;
+            timetableStartReversed = reverseRouteStart;
+            selectedConsistName = train.Consist;
+            selectedBranchTrackNodeIndices.Clear();
+            await RebuildConnectedRouteAsync();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
+        {
+            timetableLaunchError = $"Could not resolve timetable train '{train.Train}': {exception.Message}";
+        }
+    }
+
+    private async Task RestoreTimetablePathStartAsync()
+    {
+        if (timetableStartTrackNodeIndex is not { } expectedStart || selectedTimetableTrainDefinition is null)
+            return;
+        selectedTrackNodeIndex = expectedStart;
+        reverseRouteStart = timetableStartReversed;
+        selectedBranchTrackNodeIndices.Clear();
+        await RebuildConnectedRouteAsync();
     }
 
     private readonly List<PackageLayer> layers = [];
@@ -1452,18 +1531,26 @@
             }).Where(constraint => constraint is not null).Cast<AiServiceSignalConstraint>().ToArray();
 
     private bool CanStartSelectedMode =>
-        isActivityMode && (isExploreMode
-            ? selectedExploreStartTrackNodeIndex is not null &&
-              string.IsNullOrWhiteSpace(explorePathWarning) &&
-              selectedExploreStartTrackNodeIndex == selectedTrackNodeIndex &&
-              selectedExploreStartReversed == reverseRouteStart &&
-              CanDriveLoadedRoute
-            : selectedActivityMetadata is not null &&
-              activityParseError is null &&
-              activityPathWarning is null &&
-              selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex &&
-              selectedActivityStartReversed == reverseRouteStart &&
-              CanDriveLoadedRoute);
+        isActivityMode
+            ? (isExploreMode
+                ? selectedExploreStartTrackNodeIndex is not null &&
+                  string.IsNullOrWhiteSpace(explorePathWarning) &&
+                  selectedExploreStartTrackNodeIndex == selectedTrackNodeIndex &&
+                  selectedExploreStartReversed == reverseRouteStart &&
+                  CanDriveLoadedRoute
+                : selectedActivityMetadata is not null &&
+                  activityParseError is null &&
+                  activityPathWarning is null &&
+                  selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex &&
+                  selectedActivityStartReversed == reverseRouteStart &&
+                  CanDriveLoadedRoute)
+            : selectedTimetableTrainDefinition is not null &&
+              selectedTimetableRoutePath is not null &&
+              timetableStartTrackNodeIndex == selectedTrackNodeIndex &&
+              timetableStartReversed == reverseRouteStart &&
+              string.IsNullOrWhiteSpace(timetableLaunchError) &&
+              CanDriveLoadedRoute;
+    private bool CanResumeSelectedSession => CanStartSelectedMode && hasSavedSimulationSnapshot;
 
     private bool CanDriveLoadedRoute =>
         loadedRoute?.Validation.TrackNetworkUsable == true &&
@@ -2243,19 +2330,34 @@
         currentMotionState = null;
         selectedServiceRoutePlan = null;
         var serviceBinding = SelectedServiceBinding;
-        var consist = serviceBinding?.Consist ?? SelectedConsist;
+        var timetableTrain = !isActivityMode ? selectedTimetableTrainDefinition : null;
+        var timetableConsist = timetableTrain is null ? null : consistCatalog?.Consists.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, timetableTrain.Consist, StringComparison.OrdinalIgnoreCase));
+        var consist = serviceBinding?.Consist ?? timetableConsist ?? SelectedConsist;
         if (consist is null || traversedRoute is null || traversedRoute.LengthMeters <= 0)
             return;
         try
         {
             var initialSpeed = activityStartingSpeedMetersPerSecond ??
                 serviceBinding?.Service.InitialSpeedMetersPerSecond ?? 0;
-            selectedServiceRoutePlan = serviceBinding is null
-                ? null
-                : ServiceRoutePositionResolver.Resolve(
-                    serviceBinding.MainTrace!, activityRouteProfile ??
-                    throw new InvalidDataException("The connected route has no usable position profile."),
-                    path: serviceBinding.Path);
+            if (timetableTrain is not null)
+            {
+                var timetablePath = selectedTimetableRoutePath ??
+                    throw new InvalidDataException("The selected timetable train has no resolved native .pat path.");
+                selectedServiceRoutePlan = ServiceRoutePositionResolver.Resolve(
+                    timetablePath.TraceMainRoute(),
+                    activityRouteProfile ?? throw new InvalidDataException("The connected route has no usable position profile."),
+                    path: timetablePath);
+            }
+            else
+            {
+                selectedServiceRoutePlan = serviceBinding is null
+                    ? null
+                    : ServiceRoutePositionResolver.Resolve(
+                        serviceBinding.MainTrace!, activityRouteProfile ??
+                        throw new InvalidDataException("The connected route has no usable position profile."),
+                        path: serviceBinding.Path);
+            }
             var serviceStartDistance = selectedServiceRoutePlan?.DistanceMeters ?? 0;
             simulationSetup = new TrainConsistSimulationSetupBuilder().Build(
                 consist, consistCatalog!.CarAssets, traversedRoute.LengthMeters,
