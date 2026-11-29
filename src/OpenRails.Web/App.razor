@@ -101,9 +101,26 @@
                                 <dt>Difficulty</dt><dd>@activity.DifficultyName</dd>
                             </dl>
                         }
-                        else
+                        @if (selectedActivityStartTrackNodeIndex is { } activityStartNode)
+                        {
+                            <p class="hint">Native activity path start: TDB vector @activityStartNode · @(selectedActivityStartReversed ? "reverse" : "forward")</p>
+                            @if (selectedTrackNodeIndex != activityStartNode || reverseRouteStart != selectedActivityStartReversed)
+                            {
+                                <p class="error">The selected route start no longer matches this activity path. Restore the activity path start before starting.</p>
+                            }
+                        }
+                        @if (!string.IsNullOrWhiteSpace(activityPathWarning))
+                        {
+                            <p class="error" role="alert">@activityPathWarning</p>
+                        }
+                        else if (selectedActivityMetadata is not null && selectedActivityStartTrackNodeIndex is null)
+                        {
+                            <p class="error" role="alert">The Activity path has not been resolved to a TDB start. Start is unavailable.</p>
+                        }
+                        else if (selectedActivityMetadata is null)
                         {
                             <p class="hint">Select a route and activity. Activity-specific locomotive, consist, start location and environment values are resolved from its native definition.</p>
+                        }
                         }
                     </div>
                 }
@@ -1423,6 +1440,8 @@
         selectedDefault = true;
         selectedRoute = null;
         selectedActivityPath = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
         selectedServicePath = null;
         serviceChoices = Array.Empty<string>();
         loadedServices = Array.Empty<ServiceMetadata>();
@@ -1449,8 +1468,6 @@
         isExploreMode = false;
         selectedServicePath = null;
         selectedActivityPath = null;
-        selectedActivityStartTrackNodeIndex = null;
-        selectedActivityStartReversed = false;
         selectedActivityStartTrackNodeIndex = null;
         selectedActivityStartReversed = false;
         selectedActivityMetadata = null;
