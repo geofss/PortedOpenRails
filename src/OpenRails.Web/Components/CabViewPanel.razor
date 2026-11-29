@@ -50,7 +50,8 @@
                     {
                         @if (graphicImages.TryGetValue(control.GraphicPath, out var overlayGraphic) &&
                              control.Width > 0 && control.Height > 0 &&
-                             control.Frames > 0 && control.FramesX > 0 && control.FramesY > 0)
+                             (control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase) ||
+                              (control.Frames > 0 && control.FramesX > 0 && control.FramesY > 0)))
                         {
                             @if (CanActivateMouseControl(control))
                             {
@@ -267,11 +268,12 @@
 
     private string GetGraphicStyle(CabViewControlDefinition control, string dataUri)
     {
-        var columns = Math.Max(1, control.FramesX);
-        var rows = Math.Max(1, control.FramesY);
+        var isDial = control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase);
+        var columns = isDial ? 1 : Math.Max(1, control.FramesX);
+        var rows = isDial ? 1 : Math.Max(1, control.FramesY);
         var binding = CabViewControlBindingResolver.Resolve(control);
         var value = GetGaugeValue(control, binding);
-        var frame = CabViewSpriteFrameSelector.SelectFrame(control, value);
+        var frame = isDial ? 0 : CabViewSpriteFrameSelector.SelectFrame(control, value);
         var column = frame % columns;
         var row = frame / columns;
         var x = columns == 1 ? 0 : column * 100d / (columns - 1);
@@ -287,7 +289,17 @@
                $"width:{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
                $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
                $"background-image:url('{dataUri}');background-size:{columns * 100}% {rows * 100}%;" +
-               $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;";
+               $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               (isDial ? $"transform:rotate({GetDialAngle(control, value).ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);transform-origin:center center;" : "");
+    }
+
+    private static double GetDialAngle(CabViewControlDefinition control, double value)
+    {
+        var range = control.Maximum - control.Minimum;
+        if (range <= 0) return control.Orientation;
+        var ratio = Math.Clamp((value - control.Minimum) / range, 0, 1);
+        var direction = control.Direction == 0 ? 1 : Math.Sign(control.Direction);
+        return control.Orientation + ratio * 360d * direction;
     }
 
     private double GetGaugeValue(CabViewControlDefinition control, CabViewControlBinding binding)
