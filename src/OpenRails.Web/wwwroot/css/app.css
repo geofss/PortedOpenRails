@@ -1169,84 +1169,58 @@ button:hover:not(:disabled),
 .route-world-view { margin-top: 0.75rem; }
 .route-world-canvas { height: min(72vh, 900px); min-height: 560px; }
 
-/* The simulation is a separate root-level viewport, not a transformed main-menu child. */
-.shell.simulation-active {
-    background: transparent;
-}
-.shell.simulation-active > .or-mainform-heading,
-.shell.simulation-active > .or-mainform-workspace,
-.shell.simulation-active > #content-packages.import-panel {
-    display: none !important;
-}
-.shell.simulation-active .route-world-view {
-    display: none !important;
-}
-.simulation-fullscreen {
-    position: fixed;
-    inset: 0;
-    z-index: 2000;
+/* The game view uses the browser Fullscreen API; no fixed-position overlay. */
+.shell:fullscreen {
     width: 100vw;
     height: 100vh;
+    max-width: none;
+    margin: 0;
+    padding: 0;
     overflow: hidden;
+    border: 0;
     background: #080d12;
 }
-.simulation-fullscreen .route-world-view {
-    display: block !important;
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: #080d12 !important;
-}
-.simulation-fullscreen .route-world-view > h3,
-.simulation-fullscreen .route-world-view > p.hint,
-.simulation-fullscreen .route-world-view > .route-camera-presets,
-.simulation-fullscreen .route-world-advanced {
+.shell:fullscreen .or-mainform-heading,
+.shell:fullscreen .or-mainform-workspace > .or-mainform-selection,
+.shell:fullscreen .or-mainform-details,
+.shell:fullscreen .or-mainform-footer,
+.shell:fullscreen #content-packages {
     display: none !important;
 }
-.simulation-fullscreen .route-world-canvas {
-    display: block !important;
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    max-width: none !important;
-    max-height: none !important;
-    border-radius: 0 !important;
+.shell:fullscreen .or-mainform-workspace {
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
 }
-.shell.simulation-active #driving-controls {
+.shell:fullscreen .route-world-view {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #080d12;
+}
+.shell:fullscreen .route-world-view > h3,
+.shell:fullscreen .route-world-view > p.hint,
+.shell:fullscreen .route-world-view > .route-camera-presets,
+.shell:fullscreen .route-world-advanced {
+    display: none !important;
+}
+.shell:fullscreen .route-world-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border-radius: 0;
+}
+.shell:fullscreen #driving-controls {
     position: fixed;
     left: 12px;
     bottom: 12px;
-    z-index: 2002;
+    z-index: 10;
     width: min(360px, calc(100vw - 24px));
     max-height: 25vh;
     overflow: auto;
-    padding: 6px;
-    border: 1px solid #71808b;
-    border-radius: 8px;
-    background: #101820ef;
-    box-shadow: 0 8px 30px #0008;
 }
-.shell.simulation-active #driving-controls .or-window-titlebar { cursor: default; }
-.shell.simulation-active #driving-controls .or-train-driving-window { margin: 0; }
-.shell.simulation-active #driving-controls .or-driving-window-body { padding: 4px; }
-.shell.simulation-active #driving-controls .hint,
-.shell.simulation-active #driving-controls .driving-settings,
-.shell.simulation-active #driving-controls .or-train-driving-status,
-.shell.simulation-active #driving-controls #driving-settings,
-.shell.simulation-active #driving-controls .keyboard-control-pad,
-.shell.simulation-active #driving-controls h4,
-.shell.simulation-active #driving-controls .table-scroll { display: none !important; }
-.shell.simulation-active #driving-controls .driving-control-row {
-    display: inline-grid;
-    width: 32%;
-    margin: 4px 1%;
-}
-.shell.simulation-active #driving-controls button { padding: 6px 8px; }
