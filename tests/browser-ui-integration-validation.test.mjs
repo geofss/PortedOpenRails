@@ -8,7 +8,7 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector] = await Promise
   read("../src/OpenRails.Web/Components/RouteTerrainViewer.razor"),
   read("../src/OpenRails.Web/Components/CabViewPanel.razor"),
   read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js"),
-assert.match(cab, /CabViewSpriteFrameSelector\.SelectFrame/,
+  read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs")
 ]);
 
 assert.match(app, /AudioVolumeChanged="SetBrowserAudioVolumeAsync"/,
