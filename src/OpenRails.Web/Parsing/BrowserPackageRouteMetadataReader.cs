@@ -16,12 +16,13 @@ public static class BrowserPackageRouteMetadataReader
         IJSRuntime js,
         string archiveId,
         string routeFilePath,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string profileId = "default")
     {
         ArgumentNullException.ThrowIfNull(js);
         var path = VirtualPath.Normalize(routeFilePath);
         await using var entry = await BrowserPackageArchiveContentStore.OpenReadAsync(
-            js, archiveId, path, MaximumRouteMetadataBytes, cancellationToken);
+            js, archiveId, path, MaximumRouteMetadataBytes, cancellationToken, profileId);
         await using var buffer = new MemoryStream();
         await entry.Stream.CopyToAsync(buffer, 81920, cancellationToken);
         if (buffer.Length == 0)
