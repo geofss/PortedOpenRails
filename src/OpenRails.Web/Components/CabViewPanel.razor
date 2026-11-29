@@ -15,6 +15,17 @@
                 }
             </select>
         }
+        @if (Definition.Controls.Any(control => !string.IsNullOrWhiteSpace(control.ScreenPage)))
+        {
+            <nav class="or-cab-screen-pages" aria-label="Cab display pages">
+                @foreach (var page in Definition.Controls.Select(control => control.ScreenPage)
+                    .Where(page => !string.IsNullOrWhiteSpace(page)).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    <button type="button" aria-pressed="@(string.Equals(activeScreenPage, page, StringComparison.OrdinalIgnoreCase))"
+                            @onclick="() => SelectScreenPage(page)">@page</button>
+                }
+            </nav>
+        }
         @if (HasNightImage)
         {
             <button type="button" aria-pressed="@showNight" @onclick="ToggleLighting">@(showNight ? "Show day cab" : "Show night cab")</button>
@@ -35,7 +46,7 @@
                 }
                 @if (cabImageWidth > 0 && cabImageHeight > 0)
                 {
-                    @foreach (var control in Definition.Controls)
+                    @foreach (var control in Definition.Controls.Where(IsControlVisible))
                     {
                         @if (graphicImages.TryGetValue(control.GraphicPath, out var overlayGraphic) &&
                              control.Width > 0 && control.Height > 0 &&
@@ -67,7 +78,7 @@
         @if (Controller is not null && Definition.Controls.Count > 0)
         {
             <div class="or-cab-live-controls" aria-label="Cab controls and live instruments">
-                @foreach (var control in Definition.Controls)
+                @foreach (var control in Definition.Controls.Where(IsControlVisible))
                 {
                     var binding = CabViewControlBindingResolver.Resolve(control);
                     <div class="or-cab-live-control">
@@ -145,6 +156,7 @@
     private bool showNight;
     private bool showCabLight;
     private int viewIndex;
+    private string? activeScreenPage;
     private CabViewImage? SelectedView => Definition is not null && viewIndex >= 0 && viewIndex < Definition.Views.Count
         ? Definition.Views[viewIndex]
         : null;
@@ -162,7 +174,9 @@
 
     private bool CanActivateMouseControl(CabViewControlDefinition control)
     {
-        if (Controller is null || string.IsNullOrWhiteSpace(control.MouseControl)) return false;
+        if (Controller is null) return false;
+        if (!string.IsNullOrWhiteSpace(control.NewScreenPage)) return true;
+        if (string.IsNullOrWhiteSpace(control.MouseControl)) return false;
         var command = control.MouseControl.Replace("_", "", StringComparison.Ordinal)
             .Replace("-", "", StringComparison.Ordinal).ToUpperInvariant();
         return command.Contains("THROTTLE", StringComparison.Ordinal) ||
@@ -177,6 +191,9 @@
     private void ActivateMouseControl(CabViewControlDefinition control)
     {
         if (Controller is null || !CanActivateMouseControl(control)) return;
+        if (!string.IsNullOrWhiteSpace(control.NewScreenPage))
+            activeScreenPage = control.NewScreenPage;
+        if (string.IsNullOrWhiteSpace(control.MouseControl)) return;
         var command = control.MouseControl.Replace("_", "", StringComparison.Ordinal)
             .Replace("-", "", StringComparison.Ordinal).ToUpperInvariant();
         if (command.Contains("EMERGENCY", StringComparison.Ordinal))
@@ -201,6 +218,12 @@
         else if (command.Contains("THROTTLE", StringComparison.Ordinal) || command.Contains("REGULATOR", StringComparison.Ordinal))
             Controller.SetThrottle(Controller.ThrottlePercent >= 100 ? 0 : Controller.ThrottlePercent + 10);
     }
+
+    private bool IsControlVisible(CabViewControlDefinition control) =>
+        string.IsNullOrWhiteSpace(control.ScreenPage) ||
+        string.Equals(control.ScreenPage, activeScreenPage, StringComparison.OrdinalIgnoreCase);
+
+    private void SelectScreenPage(string page) => activeScreenPage = page;
 
     private void ChangeThrottle(ChangeEventArgs args)
     {
@@ -361,6 +384,8 @@
             loadedStore = Store;
             loadedDefinitionPath = Definition?.SourcePath;
             viewIndex = 0;
+            activeScreenPage = Definition?.Controls.Select(control => control.ScreenPage)
+                .FirstOrDefault(page => !string.IsNullOrWhiteSpace(page));
             showNight = false;
             showCabLight = false;
             loadedPath = null;
