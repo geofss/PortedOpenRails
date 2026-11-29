@@ -42,10 +42,12 @@ const indexedEntries = [
   { ...validEntry, path: "route/terrain.dat", uncompressedSize: 4, compressedSize: 4, compressionMethod: 0, crc32: 0xd87f7e0c },
   { ...validEntry, path: "route/world.dat", dataOffset: 256, uncompressedSize: 8192 }
 ];
+const archiveBytes = new Uint8Array(4096);
+archiveBytes.set(new TextEncoder().encode("test"), 64);
 const fakeFiles = new Map([
   [indexedArchiveId + ".index.json", new Blob([JSON.stringify({ version: 1, id: indexedArchiveId, entries: indexedEntries })])],
   [indexedArchiveId + ".json", new Blob([JSON.stringify({ id: indexedArchiveId, sizeBytes: 4096 })])],
-  [indexedArchiveId + ".zip", new Blob([new Uint8Array(4096)])]
+  [indexedArchiveId + ".zip", new Blob([archiveBytes])]
 ]);
 const fakeDirectory = {
   async getFileHandle(name) {
