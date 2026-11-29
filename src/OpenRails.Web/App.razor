@@ -2846,7 +2846,7 @@
                 initialSpeedMetersPerSecond: initialSpeed);
             drivingController = new BrowserTrainDrivingController(simulationSetup, route: traversedRoute,
                 adhesionCoefficientMultiplier: Math.Clamp(ActivityWeatherAdhesionMultiplier *
-                    browserAdhesionScalePercent / 100d, 0, 1));
+                    browserAdhesionScalePercent / 100d, 0, 4));
             currentMotionState = simulationSetup.InitialState;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
