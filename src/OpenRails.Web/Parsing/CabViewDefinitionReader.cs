@@ -272,7 +272,8 @@ public sealed class CabViewDefinitionReader
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(width) ||
             !double.IsFinite(height) || !double.IsFinite(minimum) || !double.IsFinite(maximum) ||
             !double.IsFinite(unitsExponent) || !double.IsFinite(unitsScale) || !double.IsFinite(unitsOffset) ||
-            !double.IsFinite(cycleTime) || !double.IsFinite(pivot) || !double.IsFinite(scaleFromDegrees) ||\n            !double.IsFinite(scaleToDegrees) || (valueIfDisabled is double disabledValue && !double.IsFinite(disabledValue)) || !double.IsFinite(parameter1) ||
+            !double.IsFinite(cycleTime) || !double.IsFinite(pivot) || !double.IsFinite(scaleFromDegrees) ||
+            !double.IsFinite(scaleToDegrees) || (valueIfDisabled is double disabledValue && !double.IsFinite(disabledValue)) || !double.IsFinite(parameter1) ||
             width < 0 || height < 0 || maximum < minimum || cycleTime < 0 ||
             frames < 0 || framesX < 0 || framesY < 0)
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
@@ -280,7 +281,8 @@ public sealed class CabViewDefinitionReader
             screenPage, x, y, width, height, minimum, maximum, direction, orientation,
             display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()), Array.AsReadOnly(values.ToArray()), Array.AsReadOnly(stateStyles.ToArray()),
             newScreenPage, mouseControl, unitsExponent, unitsScale, unitsOffset, cycleTime,
-            disabledIfLowVoltagePowerOff, disabledIfCabPowerOff, hideIfDisabled, valueIfDisabled,\n            newScreenDisplay, cabViewpoint, parameter1, pivot, scaleFromDegrees, scaleToDegrees);
+            disabledIfLowVoltagePowerOff, disabledIfCabPowerOff, hideIfDisabled, valueIfDisabled,
+            newScreenDisplay, cabViewpoint, parameter1, pivot, scaleFromDegrees, scaleToDegrees);
     }
 
     private static double ReadDoubleBlock(STFReader reader, double fallback)
@@ -291,7 +293,33 @@ public sealed class CabViewDefinitionReader
         return value;
     }
 
-    private static int ReadIntBlock(STFReader reader, int fallback)\n    {\n        reader.MustMatch("(");\n        var value = reader.ReadInt(fallback);\n        reader.SkipRestOfBlock();\n        return value;\n    }\n\n    private static (double First, double Second) ReadDoublePairBlock(STFReader reader)\n    {\n        reader.MustMatch("(");\n        var first = reader.ReadDouble(0d);\n        var second = reader.ReadDouble(0d);\n        reader.SkipRestOfBlock();\n        return (first, second);\n    }\n\n    private static (string Page, int Display) ReadNewScreenBlock(STFReader reader)\n    {\n        reader.MustMatch("(");\n        var page = reader.ReadString();\n        var display = reader.ReadInt(-1);\n        reader.SkipRestOfBlock();\n        return (page, display);\n    }\n\n    private static bool ReadBooleanBlock(STFReader reader)
+    private static int ReadIntBlock(STFReader reader, int fallback)
+    {
+        reader.MustMatch("(");
+        var value = reader.ReadInt(fallback);
+        reader.SkipRestOfBlock();
+        return value;
+    }
+
+    private static (double First, double Second) ReadDoublePairBlock(STFReader reader)
+    {
+        reader.MustMatch("(");
+        var first = reader.ReadDouble(0d);
+        var second = reader.ReadDouble(0d);
+        reader.SkipRestOfBlock();
+        return (first, second);
+    }
+
+    private static (string Page, int Display) ReadNewScreenBlock(STFReader reader)
+    {
+        reader.MustMatch("(");
+        var page = reader.ReadString();
+        var display = reader.ReadInt(-1);
+        reader.SkipRestOfBlock();
+        return (page, display);
+    }
+
+    private static bool ReadBooleanBlock(STFReader reader)
     {
         reader.MustMatch("(");
         var value = reader.ReadInt(0) != 0;
