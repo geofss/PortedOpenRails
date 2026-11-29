@@ -118,3 +118,15 @@ The following browser workflows are now connected on `port/axle-drive-state-hard
 - **Main menu:** Logging toggles the browser telemetry logger; Tools includes route validation. Multiplayer and notification feed remain unavailable because their browser transport/feed backends are not implemented.
 
 No merge, branch deletion, main-branch cleanup or production deployment is part of this checkpoint. The latest branch head must still pass CI and desktop-browser acceptance against the authorized Demo Model 1 route before deployment.
+
+
+## Timetable native-format addendum — 2026-11-29
+
+Additional timetable support completed after the previous checkpoint:
+
+- `.timetable-or` discovery and `.timetablelist-or` group-file expansion.
+- Native consist expression resolution for combined consists, angle-bracketed names and per-component `$reverse`; unique vehicle IDs and asset references are rebuilt for the combined player consist.
+- Player start clock validation for HH:mm and `$next`; static, activated and pool-start commands are explicitly rejected rather than silently misinterpreted.
+- Timetable season/static-weather selection, profile persistence, seasonal terrain assets, approximate adhesion integration and departure-clock animation offset.
+
+Still open: full timetable dispatcher and multi-train AI lifecycle, pool placement, activation triggers, other native #start commands, scheduled weather-file changes, timetable direction/stop dwell semantics, and native day/night lighting.
