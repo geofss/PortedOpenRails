@@ -21,24 +21,14 @@ public static class BrowserPackageRouteMetadataReader
     {
         ArgumentNullException.ThrowIfNull(js);
         var path = VirtualPath.Normalize(routeFilePath);
-        var module = await js.InvokeAsync<IJSObjectReference>(
-            "import", cancellationToken, "./js/route-package-indexer.js");
-        byte[] content;
-        try
-        {
-            content = await module.InvokeAsync<byte[]>(
-                "readEntryBytes", cancellationToken, archiveId, path, profileId, MaximumRouteMetadataBytes);
-        }
-        finally
-        {
-            await module.DisposeAsync();
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (content.Length == 0)
+        await using var entry = await BrowserPackageArchiveContentStore.OpenReadAsync(
+            js, archiveId, path, MaximumRouteMetadataBytes, cancellationToken, profileId);
+        await using var buffer = new MemoryStream();
+        await entry.Stream.CopyToAsync(buffer, 81920, cancellationToken);
+        if (buffer.Length == 0)
             throw new InvalidDataException($"Route metadata entry is empty: {path}");
 
-        var store = new SingleEntryContentStore(path, content);
+        var store = new SingleEntryContentStore(path, buffer.ToArray());
         return new RouteMetadataReader().Read(store, path);
     }
 
