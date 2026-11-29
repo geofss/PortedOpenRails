@@ -426,6 +426,22 @@
 
     <section class="route-choice" aria-labelledby="route-heading">
         <h2 id="route-heading">Route</h2>
+        @if (showDemoRouteRecovery)
+        {
+            <div class="route-details" role="group" aria-label="Restore default route">
+                <h3>Demo Model 1 is not installed</h3>
+                <p class="hint">The default route is missing from this browser's private storage. Reinstall it without placing the ZIP in your Downloads folder.</p>
+                <div class="or-action-row">
+                    <button type="button" @onclick="() => InstallDemoModel1Async(true)" disabled="@isLoading">Yes, install route</button>
+                    <button type="button" class="secondary" @onclick="DismissDemoModel1RecoveryAsync" disabled="@isLoading">No, don't ask again</button>
+                    <button type="button" class="secondary" @onclick="() => showDemoRouteRecovery = false" disabled="@isLoading">No</button>
+                </div>
+            </div>
+        }
+        @if (isInstallingDemoRoute)
+        {
+            <p class="status">Installing and verifying Demo Model 1 directly in private browser storage…</p>
+        }
         <div class="route-options">
             <label class="route-card upload-card">
                 <span class="route-card-title">Browse route package…</span>
@@ -1902,6 +1918,8 @@
     private RouteChoice? selectedRoute;
     private string? errorMessage;
     private bool isLoading;
+    private bool showDemoRouteRecovery;
+    private bool isInstallingDemoRoute;
     private bool largeUploadInProgress;
     private CancellationTokenSource? uploadCancellation;
     private long largeUploadBytes;
@@ -2356,6 +2374,84 @@
 
         await LoadBrowserPreferencesAsync();
         await LoadProfilePackagesAsync();
+        await InitializeDemoModel1Async();
+    }
+
+    private async Task InitializeDemoModel1Async()
+    {
+        try
+        {
+            using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
+            var state = await module.InvokeAsync<DemoModel1InstallState>("getDemoModel1InstallState", activeProfileId);
+            if (state.Installed)
+                return;
+            if (state.FirstLaunch)
+                await InstallDemoModel1Async(false);
+            else
+                showDemoRouteRecovery = state.RecoveryAvailable;
+        }
+        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
+        {
+            errorMessage = $"Default route setup is unavailable: {exception.Message}";
+        }
+    }
+
+    private async Task InstallDemoModel1Async(bool showSuccess)
+    {
+        if (isLoading || isInstallingDemoRoute)
+            return;
+        isLoading = true;
+        isInstallingDemoRoute = true;
+        errorMessage = null;
+        try
+        {
+            using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
+            var package = await module.InvokeAsync<StoredBrowserPackage>("installDemoModel1", activeProfileId);
+            storedPackages.RemoveAll(item => item.FileName.Equals("DemoModel1.zip", StringComparison.OrdinalIgnoreCase));
+            storedPackages.Insert(0, package);
+            showDemoRouteRecovery = false;
+            largePackageMessage = "Demo Model 1 downloaded, checksum verified, and stored privately in this browser. Loading the default route…";
+        }
+        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
+        {
+            errorMessage = $"Could not install Demo Model 1: {exception.Message}";
+            return;
+        }
+        finally
+        {
+            isInstallingDemoRoute = false;
+            isLoading = false;
+        }
+
+        var installed = storedPackages.FirstOrDefault(item =>
+            item.FileName.Equals("DemoModel1.zip", StringComparison.OrdinalIgnoreCase));
+        if (installed is null)
+            return;
+        await IndexStoredPackageAsync(installed);
+        if (stagedRouteMetadata.TryGetValue(installed.Id, out var candidates) && candidates.Count > 0)
+        {
+            await LoadStagedRouteAsync(installed, candidates[0].Path, candidates[0].Metadata);
+            if (showSuccess && selectedRoute is not null)
+                largePackageMessage = "Demo Model 1 has been restored and selected as the default route.";
+        }
+        else if (string.IsNullOrWhiteSpace(errorMessage))
+        {
+            errorMessage = "Demo Model 1 was installed, but no valid route metadata file was found in the archive.";
+        }
+    }
+
+    private async Task DismissDemoModel1RecoveryAsync()
+    {
+        try
+        {
+            using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
+            await module.InvokeVoidAsync("dismissDemoModel1Recovery");
+            showDemoRouteRecovery = false;
+        }
+        catch (JSException exception)
+        {
+            errorMessage = $"Could not save the recovery preference: {exception.Message}";
+        }
     }
 
     private async Task LoadProfilePackagesAsync()
@@ -3188,6 +3284,7 @@
 
     private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100, int GamepadSensitivity = 100, bool DataLoggerEnabled = false, int DataLoggerIntervalSeconds = 1, bool EvaluationDetailsEnabled = true, bool WeatherAdhesionEnabled = true, int TimetableSeasonSelection = 1, int TimetableWeatherSelection = 0, int? ActivitySeasonOverride = null, int? ActivityWeatherOverride = null);
     private sealed record BrowserInstallationProfile(string Id, string Name);
+    private sealed record DemoModel1InstallState(bool Installed, bool FirstLaunch, bool RecoveryAvailable, bool Dismissed);
     private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
     private sealed record StagedRouteMetadata(string Path, RouteMetadata Metadata);
 }
