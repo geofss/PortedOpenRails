@@ -60,6 +60,12 @@ public sealed class TrackNetworkRouteBuilder
             throw new InvalidDataException("Track network contains a vector path with invalid length metadata.");
 
         var byNode = network.VectorPaths.ToDictionary(path => path.TrackNodeIndex);
+        var pathsByConnectedNode = network.VectorPaths
+            .Where(path => path.ConnectedNodeIndices.Count == 2)
+            .SelectMany(path => path.ConnectedNodeIndices.Distinct()
+                .Select(nodeIndex => (NodeIndex: nodeIndex, Path: path)))
+            .GroupBy(item => item.NodeIndex)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.Path).ToArray());
         if (!byNode.TryGetValue(startingTrackNodeIndex, out var first))
             throw new ArgumentException(
                 $"TrackNode {startingTrackNodeIndex} is not a vector path in this network.",
@@ -81,10 +87,12 @@ public sealed class TrackNetworkRouteBuilder
 
         while (segments.Count < maximumSegments)
         {
-            var candidates = network.VectorPaths
-                .Where(path => !visited.Contains(path.TrackNodeIndex) &&
-                    path.ConnectedNodeIndices.Count == 2 &&
-                    path.ConnectedNodeIndices.Contains(currentNode))
+            IEnumerable<TrackVectorPath> connectedPaths =
+                pathsByConnectedNode.TryGetValue(currentNode, out var adjacentPaths)
+                    ? adjacentPaths
+                    : Array.Empty<TrackVectorPath>();
+            var candidates = connectedPaths
+                .Where(path => !visited.Contains(path.TrackNodeIndex))
                 .Select(path =>
                 {
                     var reversed = path.ConnectedNodeIndices[1] == currentNode;
