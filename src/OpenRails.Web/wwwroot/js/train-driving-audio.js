@@ -290,17 +290,27 @@ export function parseSoundScript(source) {
     }
 
     const samples = [];
-    const visit = (node, trigger, streamPath, loopMode = false) => {
+    const appendSample = (value, trigger, streamPath, loopMode) => {
+        const path = String(value ?? "").replaceAll("\\", "/").replace(/^\.\//, "");
+        const segments = path.split("/");
+        if (!/\.wav$/i.test(path) || path.startsWith("/") || /^[a-z]:/i.test(path) ||
+            segments.some(segment => segment === ".." || segment === "")) return;
+        samples.push({
+            path,
+            trigger: trigger || "unassigned",
+            stream: streamPath.join("/"),
+            loop: Boolean(loopMode)
+        });
+    };
+    const visit = (node, trigger, streamPath, loopMode = false, playCommand = null) => {
         const nodeName = node.name || "";
         const nestedEvent = node.children.find(child =>
             /(?:^|_)trigger$/i.test(child.name || "") &&
             !/^(?:discrete|variable|random|sequential|streaming)_trigger$/i.test(child.name || ""));
         const isTriggerContainer = /^(?:discrete|variable|random|sequential|streaming)_trigger$/i.test(nodeName);
-        const discreteId = isTriggerContainer
-            ? Number(node.values[0])
-            : Number.NaN;
+        const discreteId = isTriggerContainer ? Number(node.values[0]) : Number.NaN;
         const nativeDiscreteEvent = Number.isInteger(discreteId)
-            ? discreteTriggerEvents.get(discreteId) || `MSTS_Event_${discreteId}`
+            ? discreteTriggerEvents.get(discreteId) || \`MSTS_Event_\${discreteId}\`
             : null;
         const nextTrigger = nestedEvent?.name ||
             (isTriggerContainer ? nativeDiscreteEvent || trigger : /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger);
@@ -308,21 +318,17 @@ export function parseSoundScript(source) {
         const nextLoopMode = /^(?:startloop|startlooprelease)$/i.test(nodeName)
             ? true
             : /^playoneshot$/i.test(nodeName) ? false : loopMode;
+        const nextPlayCommand = /^(?:playoneshot|startloop|startlooprelease)$/i.test(nodeName)
+            ? nodeName.toLowerCase() : playCommand;
         if (/^filename$/i.test(nodeName)) {
-            for (const value of node.values) {
-                const path = value.replaceAll("\\", "/").replace(/^\.\//, "");
-                const segments = path.split("/");
-                if (!/\.wav$/i.test(path) || path.startsWith("/") || /^[a-z]:/i.test(path) ||
-                    segments.some(segment => segment === ".." || segment === "")) continue;
-                samples.push({
-                    path,
-                    trigger: nextTrigger || "unassigned",
-                    stream: nextStreamPath.join("/"),
-                    loop: nextLoopMode
-                });
-            }
+            for (const value of node.values)
+                appendSample(value, nextTrigger, nextStreamPath, nextLoopMode);
+        } else if (/^file$/i.test(nodeName) && nextPlayCommand) {
+            // Native SoundManagementFile syntax: File ( "sample.wav" weight ).
+            appendSample(node.values[0], nextTrigger, nextStreamPath, nextLoopMode);
         }
-        for (const child of node.children) visit(child, nextTrigger, nextStreamPath, nextLoopMode);
+        for (const child of node.children)
+            visit(child, nextTrigger, nextStreamPath, nextLoopMode, nextPlayCommand);
     };
     for (const root of roots) visit(root, null, []);
     const unique = new Map();
