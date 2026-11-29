@@ -2928,20 +2928,22 @@
         await SaveBrowserPreferencesAsync();
     }
 
-    private void ChangeActivitySeasonOverride(ChangeEventArgs args)
+    private async Task ChangeActivitySeasonOverride(ChangeEventArgs args)
     {
         var value = args.Value?.ToString();
         activitySeasonOverride = int.TryParse(value, out var season) && season is >= 0 and <= 3
             ? season : null;
         InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
     }
 
-    private void ChangeActivityWeatherOverride(ChangeEventArgs args)
+    private async Task ChangeActivityWeatherOverride(ChangeEventArgs args)
     {
         var value = args.Value?.ToString();
         activityWeatherOverride = int.TryParse(value, out var weather) && weather is >= 0 and <= 2
             ? weather : null;
         InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
     }
 
     private async Task RestoreActivityPathStartAsync()
