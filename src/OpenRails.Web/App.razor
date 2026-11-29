@@ -1149,6 +1149,10 @@
         }
         else
         {
+            selectedServicePath = null;
+            selectedTimetableRoutePath = null;
+            timetableStartTrackNodeIndex = null;
+            timetableLaunchError = null;
             selectedActivityPath = null;
             selectedActivityStartTrackNodeIndex = null;
             selectedActivityStartReversed = false;
@@ -1287,6 +1291,15 @@
     {
         if (!CanStartSelectedMode || drivingControls is null)
             return;
+        if (isActivityMode && !isExploreMode && selectedActivityEvents is not null)
+        {
+            activityExecution = new ActivityExecutionSession(selectedActivityEvents);
+            var path = loadedRoutePaths.FirstOrDefault(candidate =>
+                string.Equals(candidate.PathId, selectedActivityMetadata?.PathId, StringComparison.OrdinalIgnoreCase));
+            activityStationStopTracker = path is null ? null : new ActivityStationStopTracker(path);
+            activityStationStopProgress = null;
+            lastActivitySimulationTime = 0;
+        }
         await drivingControls.ReplayFromMainMenuAsync();
     }
 
@@ -1337,6 +1350,7 @@
 
     private async Task SaveBrowserPreferencesAsync()
     {
+        loggingEnabled = browserDataLoggerEnabled;
         var preferences = new BrowserUiPreferences(loggingEnabled, browserAutosaveEnabled,
             browserAutosaveMinutes, browserAudioVolume, isActivityMode, browserGraphicsQuality,
             new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase),
@@ -1359,12 +1373,14 @@
         try
         {
             var json = await JS.InvokeAsync<string?>("localStorage.getItem", BrowserPreferencesKey);
+            if (string.IsNullOrWhiteSpace(json) && activeProfileId == "default")
+                json = await JS.InvokeAsync<string?>("localStorage.getItem", "portedopenrails.mainform.preferences.v1");
             if (string.IsNullOrWhiteSpace(json))
                 return;
             var preferences = System.Text.Json.JsonSerializer.Deserialize<BrowserUiPreferences>(json);
             if (preferences is null)
                 return;
-            loggingEnabled = preferences.LoggingEnabled;
+            loggingEnabled = preferences.DataLoggerEnabled;
             browserAutosaveEnabled = preferences.AutosaveEnabled;
             browserAutosaveMinutes = preferences.AutosaveMinutes is 15 or 30 or 60 ? preferences.AutosaveMinutes : 30;
             browserAudioVolume = Math.Clamp(preferences.AudioVolume, 0, 100);
@@ -1631,6 +1647,7 @@
         selectedTimetableTrain = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
         selectedTimetableTrainDefinition = selectedTimetable?.Trains.FirstOrDefault(train =>
             string.Equals(train.Train, selectedTimetableTrain, StringComparison.Ordinal));
+        selectedServicePath = null;
         selectedTimetableRoutePath = null;
         timetableStartTrackNodeIndex = null;
         timetableLaunchError = null;
@@ -1762,8 +1779,11 @@
     private string SimulationSnapshotKey => string.Join("|",
         selectedRoute?.Metadata.RouteId ?? "no-route",
         SelectedConsist?.Name ?? "no-consist",
-        selectedTrackNodeIndex,
-        reverseRouteStart,
+        isActivityMode
+            ? (isExploreMode ? $"explore:{selectedExplorePathId}" : $"activity:{selectedActivityPath}")
+            : $"timetable:{selectedTimetablePath}:{selectedTimetableTrain}",
+        activitySeasonOverride, activityWeatherOverride, browserWeatherAdhesionEnabled,
+        selectedTrackNodeIndex, reverseRouteStart,
         string.Join(",", selectedBranchTrackNodeIndices.OrderBy(pair => pair.Key)
             .Select(pair => $"{pair.Key}:{pair.Value}")));
 
@@ -1910,6 +1930,14 @@
         selectedActivityPath = null;
         selectedActivityStartTrackNodeIndex = null;
         selectedActivityStartReversed = false;
+        selectedTimetablePath = null;
+        selectedTimetableSetPath = null;
+        selectedTimetableTrain = null;
+        selectedTimetable = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        timetableStartTrackNodeIndex = null;
+        timetableLaunchError = null;
         selectedActivityMetadata = null;
         selectedActivityEvents = null;
         selectedActivityPassengerService = null;
