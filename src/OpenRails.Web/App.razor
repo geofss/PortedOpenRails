@@ -257,7 +257,7 @@
                             <div class="or-dropdown-content">
                                 <a href="#content-packages">Content packages</a>
                                 <a href="#route-heading">Route diagnostics</a>
-                                <button type="button" disabled title="The upstream TestingForm is not yet ported">Testing</button>
+                                <a class="or-menu-command" href="#route-heading">Route testing / validation</a>
                             </div>
                         </details>
                         <details class="or-menu-dropdown">
@@ -269,8 +269,8 @@
                             </div>
                         </details>
                     </div>
-                    <label class="or-logging-toggle"><input type="checkbox" @bind="loggingEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Logging</label>
-                    <p class="hint">Logging preference is currently a UI preference; native log-file routing is not yet ported to the browser.</p>
+                    <label class="or-logging-toggle"><input type="checkbox" @bind="browserDataLoggerEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Logging</label>
+                    <p class="hint">Controls the browser telemetry logger. Export the captured run as CSV from the driving panel.</p>
                 </div>
                 <div class="or-mainform-group or-notifications">
                     <h2>Notifications</h2>
@@ -590,6 +590,8 @@
                             {
                                 @if (selectedActivityMetadata is not null)
                                 {
+                                    @if (browserEvaluationDetailsEnabled)
+                                    {
                                     <div class="activity-summary">
                                         <h4>@selectedActivityMetadata.Name</h4>
                                         <p>@selectedActivityMetadata.Description</p>
@@ -672,6 +674,7 @@
                                             </div>
                                         }
                                     </div>
+                                    }
                                 }
                                 @if (!string.IsNullOrWhiteSpace(activityParseError))
                                 {
@@ -1046,6 +1049,11 @@
     private string optionsSnapshotSpeedUnit = "kmh";
     private int optionsSnapshotViewDistanceKm = 12;
     private int optionsSnapshotAdhesionScalePercent = 100;
+    private int optionsSnapshotGamepadSensitivity = 100;
+    private bool optionsSnapshotDataLoggerEnabled;
+    private int optionsSnapshotDataLoggerIntervalSeconds = 1;
+    private bool optionsSnapshotEvaluationDetailsEnabled = true;
+    private bool optionsSnapshotWeatherAdhesionEnabled = true;
     private string selectedOptionsTab = "General";
     private string? capturingKeyboardAction;
     private string? keyboardBindingMessage;
@@ -1446,6 +1454,11 @@
         optionsSnapshotSpeedUnit = browserSpeedUnit;
         optionsSnapshotViewDistanceKm = browserViewDistanceKm;
         optionsSnapshotAdhesionScalePercent = browserAdhesionScalePercent;
+        optionsSnapshotGamepadSensitivity = browserGamepadSensitivity;
+        optionsSnapshotDataLoggerEnabled = browserDataLoggerEnabled;
+        optionsSnapshotDataLoggerIntervalSeconds = browserDataLoggerIntervalSeconds;
+        optionsSnapshotEvaluationDetailsEnabled = browserEvaluationDetailsEnabled;
+        optionsSnapshotWeatherAdhesionEnabled = browserWeatherAdhesionEnabled;
         optionsSnapshotKeyboardBindings = new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase);
         showOptionsDialog = true;
     }
@@ -1466,6 +1479,12 @@
         browserSpeedUnit = optionsSnapshotSpeedUnit;
         browserViewDistanceKm = optionsSnapshotViewDistanceKm;
         browserAdhesionScalePercent = optionsSnapshotAdhesionScalePercent;
+        browserGamepadSensitivity = optionsSnapshotGamepadSensitivity;
+        browserDataLoggerEnabled = optionsSnapshotDataLoggerEnabled;
+        browserDataLoggerIntervalSeconds = optionsSnapshotDataLoggerIntervalSeconds;
+        browserEvaluationDetailsEnabled = optionsSnapshotEvaluationDetailsEnabled;
+        browserWeatherAdhesionEnabled = optionsSnapshotWeatherAdhesionEnabled;
+        InitializeSimulationSetup();
         browserKeyboardBindings = new Dictionary<string, string>(optionsSnapshotKeyboardBindings, StringComparer.OrdinalIgnoreCase);
         capturingKeyboardAction = null;
         await SaveBrowserPreferencesAsync();
