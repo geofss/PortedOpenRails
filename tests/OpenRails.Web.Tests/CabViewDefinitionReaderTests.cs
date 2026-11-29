@@ -24,7 +24,15 @@ public sealed class CabViewDefinitionReaderTests
                             Position ( 10 20 100 100 )
                             ScaleRange ( 0 160 )
                             Graphic ( cabview/Speed.ace )
-                            OrTSLabel ( Speed )\n                            MouseControl ( MouseControlReverser )\n                            ORTSUnitsExponent ( 2 )\n                            ORTSUnitsScaleFactor ( 0.5 )\n                            ORTSUnitsOffset ( 1.25 )\n                            ORTSCycleTime ( 0.2 )\n                            DisabledIfCabPowerSupplyOff ( 1 )\n                            HideIfDisabled ( 1 )\n                            ValueIfDisabled ( -1 )
+                            OrTSLabel ( Speed )
+                            MouseControl ( MouseControlReverser )
+                            ORTSUnitsExponent ( 2 )
+                            ORTSUnitsScaleFactor ( 0.5 )
+                            ORTSUnitsOffset ( 1.25 )
+                            ORTSCycleTime ( 0.2 )
+                            DisabledIfCabPowerSupplyOff ( 1 )
+                            HideIfDisabled ( 1 )
+                            ValueIfDisabled ( -1 )
                         )
                     )
                     ORTSCabViewControls ( )
@@ -48,7 +56,15 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal(10, speedometer.X);
         Assert.Equal(20, speedometer.Y);
         Assert.Equal(160, speedometer.Maximum);
-        Assert.Equal("TRAINS/TRAINSET/DEMO/cabview/Speed.ace", speedometer.GraphicPath);\n        Assert.Equal("MouseControlReverser", speedometer.MouseControl);\n        Assert.Equal(2, speedometer.UnitsExponent);\n        Assert.Equal(0.5, speedometer.UnitsScale);\n        Assert.Equal(1.25, speedometer.UnitsOffset);\n        Assert.Equal(0.2, speedometer.CycleTime);\n        Assert.True(speedometer.DisabledIfCabPowerSupplyOff);\n        Assert.True(speedometer.HideIfDisabled);\n        Assert.Equal(-1, speedometer.ValueIfDisabled);
+        Assert.Equal("TRAINS/TRAINSET/DEMO/cabview/Speed.ace", speedometer.GraphicPath);
+        Assert.Equal("MouseControlReverser", speedometer.MouseControl);
+        Assert.Equal(2, speedometer.UnitsExponent);
+        Assert.Equal(0.5, speedometer.UnitsScale);
+        Assert.Equal(1.25, speedometer.UnitsOffset);
+        Assert.Equal(0.2, speedometer.CycleTime);
+        Assert.True(speedometer.DisabledIfCabPowerSupplyOff);
+        Assert.True(speedometer.HideIfDisabled);
+        Assert.Equal(-1, speedometer.ValueIfDisabled);
     }
 
     [Fact]
