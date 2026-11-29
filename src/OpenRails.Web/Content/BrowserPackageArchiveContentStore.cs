@@ -13,7 +13,7 @@ public static class BrowserPackageArchiveContentStore
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentException.ThrowIfNullOrWhiteSpace(archiveId);
-        var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-indexer.js");
+        var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-indexer.js?v=7f75b249");
         try
         {
             return await module.InvokeAsync<string[]>("listEntries", archiveId, profileId);
@@ -39,7 +39,7 @@ public static class BrowserPackageArchiveContentStore
             throw new ArgumentOutOfRangeException(nameof(maximumEntryBytes));
 
         var module = await js.InvokeAsync<IJSObjectReference>(
-            "import", cancellationToken, "./js/route-package-indexer.js");
+            "import", cancellationToken, "./js/route-package-indexer.js?v=7f75b249");
         try
         {
             var reference = await module.InvokeAsync<IJSStreamReference>(
