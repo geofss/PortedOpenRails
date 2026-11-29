@@ -339,6 +339,9 @@
         var value = binding switch
         {
             CabViewControlBinding.Speedometer => speed,
+            CabViewControlBinding.ClockHours => (Controller.SimulationTimeSeconds / 3600d) % 12d,
+            CabViewControlBinding.ClockMinutes => (Controller.SimulationTimeSeconds / 60d) % 60d,
+            CabViewControlBinding.ClockSeconds => Controller.SimulationTimeSeconds % 60d,
             CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => Controller.ThrottlePercent,
             CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => Controller.BrakePercent,
             CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => Controller.HandbrakePercent,
@@ -356,6 +359,9 @@
         var raw = binding switch
         {
             CabViewControlBinding.Speedometer => lead is null ? "—" : $"{lead.SpeedMetersPerSecond * 3.6:N1} km/h",
+            CabViewControlBinding.ClockHours => $"{(int)(Controller.SimulationTimeSeconds / 3600d % 12d):00}",
+            CabViewControlBinding.ClockMinutes => $"{(int)(Controller.SimulationTimeSeconds / 60d % 60d):00}",
+            CabViewControlBinding.ClockSeconds => $"{(int)(Controller.SimulationTimeSeconds % 60d):00}",
             CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => $"{Controller.ThrottlePercent:N0}%",
             CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => $"{Controller.BrakePercent:N0}%",
             CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => $"{Controller.HandbrakePercent:N0}%",
