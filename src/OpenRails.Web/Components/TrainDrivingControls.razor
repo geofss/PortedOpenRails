@@ -350,10 +350,14 @@
     protected override async Task OnParametersSetAsync()
     {
         var nextVolume = Math.Clamp(AudioVolume, 0, 100);
-        if (audioVolume == nextVolume) return;
-        audioVolume = nextVolume;
-        if (audioModule is not null)
-            await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
+        if (audioVolume != nextVolume)
+        {
+            audioVolume = nextVolume;
+            if (audioModule is not null)
+                await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
+        }
+        if (audioEnabled)
+            await LoadNativeSoundScriptsAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -570,18 +574,31 @@
 
         if (!ReferenceEquals(soundAssetStore, ContentStore))
         {
+            foreach (var oldScriptPath in loadedNativeSoundScripts)
+                await audioModule.InvokeVoidAsync("unloadSoundScript", oldScriptPath);
+            loadedNativeSoundScripts.Clear();
             soundAssetReaderReference?.Dispose();
             soundAssetStore = ContentStore;
             soundAssetReader = new BrowserSoundAssetReader(ContentStore);
             soundAssetReaderReference = DotNetObjectReference.Create(soundAssetReader);
-            loadedNativeSoundScripts.Clear();
         }
 
-        foreach (var script in CarAssets
-                     .Where(asset => asset.IsEngine && asset.Found)
-                     .SelectMany(asset => asset.SoundScripts ?? Array.Empty<LocomotiveSoundScriptAssetReference>())
-                     .Where(script => script.Found)
-                     .DistinctBy(script => script.AssetPath, StringComparer.OrdinalIgnoreCase))
+        var desiredScripts = CarAssets
+            .Where(asset => asset.IsEngine && asset.Found &&
+                (Consist is null || asset.ConsistName.Equals(Consist.Name, StringComparison.OrdinalIgnoreCase)))
+            .SelectMany(asset => asset.SoundScripts ?? Array.Empty<LocomotiveSoundScriptAssetReference>())
+            .Where(script => script.Found)
+            .DistinctBy(script => script.AssetPath, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var desiredPaths = desiredScripts.Select(script => script.AssetPath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var staleScriptPath in loadedNativeSoundScripts.Where(path => !desiredPaths.Contains(path)).ToArray())
+        {
+            await audioModule.InvokeVoidAsync("unloadSoundScript", staleScriptPath);
+            loadedNativeSoundScripts.Remove(staleScriptPath);
+        }
+
+        foreach (var script in desiredScripts)
         {
             if (loadedNativeSoundScripts.Contains(script.AssetPath))
                 continue;
