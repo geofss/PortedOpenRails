@@ -180,6 +180,7 @@
     [Parameter] public string? SessionWeather { get; set; }
     [Parameter] public int ViewDistanceKm { get; set; } = 12;
     private string? lastSessionTerrainSeasonFolder;
+    private int lastViewDistanceKm = 12;
     private string? TerrainSeasonFolder;
     [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
     private TrainConsistMotionState? lastMotionState;
@@ -221,6 +222,15 @@
         {
             lastSessionTerrainSeasonFolder = SessionTerrainSeasonFolder;
             TerrainSeasonFolder = SessionTerrainSeasonFolder;
+        }
+        if (lastViewDistanceKm != Math.Clamp(ViewDistanceKm, 3, 30))
+        {
+            lastViewDistanceKm = Math.Clamp(ViewDistanceKm, 3, 30);
+            if (Store is not null && cameraPosition is { } camera)
+            {
+                await Task.WhenAll(UpdateTerrainViewportAsync(camera), UpdateWorldViewportAsync(camera));
+                sceneGeometryUpdatePending = true;
+            }
         }
         var requestedQuality = GraphicsQuality is "low" or "medium" ? GraphicsQuality : "high";
         if (!string.Equals(qualityPreset, requestedQuality, StringComparison.Ordinal))
