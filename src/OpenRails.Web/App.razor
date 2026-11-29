@@ -89,7 +89,23 @@
                                     <option value="@path.PathId">@path.End · @path.Name</option>
                                 }
                             </select>
-                            <p class="hint">Explore path selection is read from native .pat files. Start remains unavailable until the selected path is bound to the TDB driving traversal.</p>
+                            @if (selectedExploreStartTrackNodeIndex is { } exploreStartNode)
+                            {
+                                <p class="hint">Native Explore path start: TDB vector @exploreStartNode · @(selectedExploreStartReversed ? "reverse" : "forward")</p>
+                                @if (selectedTrackNodeIndex != exploreStartNode || reverseRouteStart != selectedExploreStartReversed)
+                                {
+                                    <p class="error">The selected route start no longer matches this Explore path. Restore the Explore path start before starting.</p>
+                                    <button type="button" @onclick="RestoreExplorePathStartAsync" disabled="@isBuildingRoute">Restore Explore path start</button>
+                                }
+                            }
+                            @if (!string.IsNullOrWhiteSpace(explorePathWarning))
+                            {
+                                <p class="error" role="alert">@explorePathWarning</p>
+                            }
+                            else if (selectedExploreStartTrackNodeIndex is null)
+                            {
+                                <p class="hint">Choose a native .pat path. Start remains unavailable until its start point resolves to the route track database.</p>
+                            }
                         }
                         @if (selectedActivityMetadata is { } activity)
                         {
@@ -989,6 +1005,9 @@
     };
     private string? selectedExploreStart;
     private string? selectedExplorePathId;
+    private uint? selectedExploreStartTrackNodeIndex;
+    private bool selectedExploreStartReversed;
+    private string? explorePathWarning;
     private string? selectedTimetableSetPath;
     private string? selectedTimetablePath;
     private string? selectedTimetableTrain;
@@ -1057,17 +1076,83 @@
         await SaveBrowserPreferencesAsync();
     }
 
-    private void SelectExploreStart(ChangeEventArgs args)
+    private async Task SelectExploreStart(ChangeEventArgs args)
     {
-        selectedExploreStart = args.Value?.ToString();
+        var start = args.Value?.ToString();
+        selectedExploreStart = ExploreStartChoices.FirstOrDefault(value =>
+            string.Equals(value, start, StringComparison.OrdinalIgnoreCase));
         selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
+        await ApplyExplorePathStartAsync();
     }
 
-    private void SelectExplorePath(ChangeEventArgs args)
+    private async Task SelectExplorePath(ChangeEventArgs args)
     {
         var pathId = args.Value?.ToString();
-        selectedExplorePathId = ExploreDestinationChoices.Any(path =>
-            string.Equals(path.PathId, pathId, StringComparison.OrdinalIgnoreCase)) ? pathId : null;
+        selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault(path =>
+            string.Equals(path.PathId, pathId, StringComparison.OrdinalIgnoreCase))?.PathId;
+        await ApplyExplorePathStartAsync();
+    }
+
+    private async Task ApplyExplorePathStartAsync()
+    {
+        selectedExploreStartTrackNodeIndex = null;
+        selectedExploreStartReversed = false;
+        explorePathWarning = null;
+
+        var path = ExploreDestinationChoices.FirstOrDefault(candidate =>
+            string.Equals(candidate.PathId, selectedExplorePathId, StringComparison.OrdinalIgnoreCase));
+        if (path is null)
+        {
+            explorePathWarning = "Select a valid native Explore path before starting.";
+            return;
+        }
+        if (loadedRoute is null)
+        {
+            explorePathWarning = "The selected route track database is not loaded.";
+            return;
+        }
+
+        try
+        {
+            var trace = path.TraceMainRoute();
+            if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
+            {
+                explorePathWarning = $"Explore path '{path.Name}' has no valid, complete native starting point: {string.Join(" ", trace.Diagnostics)}";
+                return;
+            }
+
+            var selector = new RouteStartVectorSelector();
+            var pathStart = trace.Points[0];
+            var nearestVector = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
+            var offset = nearestVector is null ? double.PositiveInfinity : selector.DistanceToStart(nearestVector, pathStart);
+            if (nearestVector is null || !double.IsFinite(offset) || offset > 25)
+            {
+                explorePathWarning = $"Explore path '{path.Name}' begins {offset:N1} m from the nearest TDB vector endpoint; the 25 m alignment limit was exceeded, so Start is withheld.";
+                return;
+            }
+
+            selectedTrackNodeIndex = nearestVector.TrackNodeIndex;
+            reverseRouteStart = selector.IsStartReversed(nearestVector, pathStart);
+            selectedExploreStartTrackNodeIndex = selectedTrackNodeIndex;
+            selectedExploreStartReversed = reverseRouteStart;
+            selectedBranchTrackNodeIndices.Clear();
+            await RebuildConnectedRouteAsync();
+        }
+        catch (Exception exception) when (exception is IOException || exception is InvalidDataException ||
+            exception is ArgumentException)
+        {
+            explorePathWarning = $"Could not resolve Explore path '{path.Name}': {exception.Message}";
+        }
+    }
+
+    private async Task RestoreExplorePathStartAsync()
+    {
+        if (selectedExploreStartTrackNodeIndex is not { } expectedStart || !isExploreMode)
+            return;
+        selectedTrackNodeIndex = expectedStart;
+        reverseRouteStart = selectedExploreStartReversed;
+        selectedBranchTrackNodeIndices.Clear();
+        await RebuildConnectedRouteAsync();
     }
 
     private void SelectLocomotive(ChangeEventArgs args)
@@ -1367,13 +1452,18 @@
             }).Where(constraint => constraint is not null).Cast<AiServiceSignalConstraint>().ToArray();
 
     private bool CanStartSelectedMode =>
-        isActivityMode &&
-        selectedActivityMetadata is not null &&
-        activityParseError is null &&
-        activityPathWarning is null &&
-        selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex &&
-        selectedActivityStartReversed == reverseRouteStart &&
-        CanDriveLoadedRoute;
+        isActivityMode && (isExploreMode
+            ? selectedExploreStartTrackNodeIndex is not null &&
+              string.IsNullOrWhiteSpace(explorePathWarning) &&
+              selectedExploreStartTrackNodeIndex == selectedTrackNodeIndex &&
+              selectedExploreStartReversed == reverseRouteStart &&
+              CanDriveLoadedRoute
+            : selectedActivityMetadata is not null &&
+              activityParseError is null &&
+              activityPathWarning is null &&
+              selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex &&
+              selectedActivityStartReversed == reverseRouteStart &&
+              CanDriveLoadedRoute);
 
     private bool CanDriveLoadedRoute =>
         loadedRoute?.Validation.TrackNetworkUsable == true &&
@@ -2224,7 +2314,7 @@
             activityStartingSpeedMetersPerSecond = null;
             selectedExploreStart ??= ExploreStartChoices.FirstOrDefault();
             selectedExplorePathId ??= ExploreDestinationChoices.FirstOrDefault()?.PathId;
-            InitializeSimulationSetup();
+            await ApplyExplorePathStartAsync();
             return;
         }
         isExploreMode = false;
