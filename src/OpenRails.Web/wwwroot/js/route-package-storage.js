@@ -195,7 +195,7 @@ export async function deleteArchive(id, profileId = "default") {
     }
 }
 
-const DEMO_MODEL1_URL = "https://github.com/geofss/PortedOpenRails/releases/download/demorouteassets/DemoModel1.zip";
+const DEMO_MODEL1_URL = new URL("../DemoModel1.zip", import.meta.url).href;
 const DEMO_MODEL1_SHA256 = "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b";
 const DEMO_MODEL1_COOKIE = "portedopenrails_demo_model1_seen";
 
