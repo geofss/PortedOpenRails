@@ -121,3 +121,11 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 - Named browser profiles have independent preferences and save-state namespaces. Imported content packages remain shared across profiles; fully independent per-profile installation roots are not implemented.
 - MainForm Logging now enables the browser telemetry logger. The Tools menu exposes route validation instead of a disabled Testing command.
 - These are functional browser adaptations. Native Open Rails UI fidelity and unsupported native behaviors still require desktop comparison and route acceptance tests.
+
+
+## Timetable native-format coverage addendum — 2026-11-29
+
+- Timetable discovery includes `.timetable-or` and legacy timetable extensions. `.timetablelist-or` group files are read as virtual content, resolved relative to the group file with virtual-root traversal protection, and missing members are reported.
+- Native `#consist` expressions now resolve multiple imported .con components. A `+` outside angle brackets joins components; angle-bracketed names can contain literal plus signs; `$reverse` reverses only the marked component. Component car UIDs are remapped to a unique consist-wide sequence, flipped state is preserved/toggled for reversed components, and matching rolling-stock asset references are remapped to the combined consist identity.
+- Native player `#start` times are validated as 24-hour HH:mm; `$next` maps to the after-midnight scene clock. Static, activated and pool-start trains are withheld with explicit messages because their dispatch/placement lifecycles are not yet implemented.
+- Timetable season and static weather are independently selectable and profile-persisted. Seasonal terrain assets and the browser's approximate weather adhesion coefficient are applied to the selected train session. The departure clock offsets animated track/world/rolling-stock scene time; full day/night lighting is not yet ported.
