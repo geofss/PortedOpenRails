@@ -37,8 +37,9 @@ assert.throws(() => validateStoredIndex(validIndex(), "aaaaaaaa-aaaa-4aaa-8aaa-a
 // entry buffers, so it can reject an over-budget archive before large allocations.
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
 const indexedArchiveId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const indexedProfileId = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const indexedEntries = [
-  { ...validEntry, path: "route/terrain.dat", uncompressedSize: 4096 },
+  { ...validEntry, path: "route/terrain.dat", uncompressedSize: 4, compressedSize: 4, compressionMethod: 0, crc32: 0xd87f7e0c },
   { ...validEntry, path: "route/world.dat", dataOffset: 256, uncompressedSize: 8192 }
 ];
 const fakeFiles = new Map([
@@ -55,7 +56,7 @@ const fakeDirectory = {
 };
 const fakeProfilesDirectory = {
   async getDirectoryHandle(name) {
-    assert.equal(name, "default", "reads must enter the active installation-profile directory");
+    assert.equal(name, indexedProfileId, "reads must enter the active installation-profile directory");
     return fakeDirectory;
   }
 };
@@ -75,11 +76,19 @@ Object.defineProperty(globalThis, "navigator", {
   } } }
 });
 const { listEntryDescriptors } = await import("../src/OpenRails.Web/wwwroot/js/route-package-indexer.js");
-const descriptors = await listEntryDescriptors(indexedArchiveId);
+const descriptors = await listEntryDescriptors(indexedArchiveId, indexedProfileId);
 assert.deepEqual(descriptors, [
-  { path: "route/terrain.dat", uncompressedSize: 4096 },
+  { path: "route/terrain.dat", uncompressedSize: 4 },
   { path: "route/world.dat", uncompressedSize: 8192 }
 ]);
+
+const originalDotNet = globalThis.DotNet;
+globalThis.DotNet = { createJSStreamReference(blob) { return blob; } };
+const opened = await (await import("../src/OpenRails.Web/wwwroot/js/route-package-indexer.js"))
+  .then(module => module.openEntry(indexedArchiveId, "route/terrain.dat", indexedProfileId));
+assert.equal(await opened.text(), "test", "openEntry must read from the active profile's archive");
+if (originalDotNet === undefined) delete globalThis.DotNet;
+else globalThis.DotNet = originalDotNet;
 if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
 else delete globalThis.navigator;
 
