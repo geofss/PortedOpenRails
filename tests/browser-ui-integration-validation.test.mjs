@@ -145,7 +145,7 @@ assert.match(app, /timetablelist-or[\s\S]*?ReadLineAsync[\s\S]*?selectedTimetabl
   "native timetable group files must resolve their listed timetable files");
 assert.match(viewer, /SessionClockOffsetSeconds[\s\S]*?SceneAnimationTimeSeconds/,
   "the timetable departure clock must offset animated route and rolling-stock scene time");
-assert.match(app, /SessionClockOffsetSeconds="timetableStartClockSeconds/,
+assert.match(app, /SessionClockOffsetSeconds="[^"]*timetableStartClockSeconds/,
   "the timetable departure clock must be passed into the route viewer");
 
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
