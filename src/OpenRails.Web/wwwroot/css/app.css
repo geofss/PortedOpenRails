@@ -1205,111 +1205,57 @@ button:hover:not(:disabled),
 }
 
 
-/* Dedicated running-simulation layout: retain the existing WebGL canvas and
-   driving controller, but remove the surrounding launcher/diagnostics UI. */
-body:has(.shell.simulation-active) {
-    display: block;
-    min-height: 100dvh;
-    overflow: hidden;
-    background: #080d12;
-}
-.shell.simulation-active {
+/* The game is a separate DOM surface. Visibility is controlled by Razor's
+   hidden attribute; these rules only define the visible simulation layout. */
+.simulation-screen:not([hidden]) {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 2000;
     display: block;
     width: 100vw;
+    height: 100vh;
     height: 100dvh;
-    min-height: 0;
-    max-width: none;
+    overflow: hidden;
     margin: 0;
     padding: 0;
-    overflow: hidden;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
     background: #080d12;
 }
-.shell.simulation-active > .or-mainform-heading,
-.shell.simulation-active > .or-mainform-footer,
-.shell.simulation-active .or-mainform-selection {
-    display: none !important;
-}
-.shell.simulation-active .or-mainform-workspace {
-    display: block;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-}
-.shell.simulation-active .or-mainform-details {
-    display: block;
+.simulation-screen .route-world-view {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     min-height: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    overflow: hidden;
-}
-.shell.simulation-active .or-mainform-details > * {
-    display: none !important;
-}
-.shell.simulation-active .or-mainform-details > .route-details:has(> .route-world-view) {
-    position: absolute;
-    inset: 0;
-    display: block !important;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    background: transparent;
-}
-.shell.simulation-active .route-details:has(> .route-world-view) > * {
-    display: none !important;
-}
-.shell.simulation-active .route-details:has(> .route-world-view) > .route-world-view,
-.shell.simulation-active .route-details:has(> .route-world-view) > #driving-controls {
-    display: block !important;
-}
-.shell.simulation-active .route-world-view {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
     margin: 0;
     padding: 0;
     border: 0;
     border-radius: 0;
     background: #080d12;
 }
-.shell.simulation-active .route-world-view > h3,
-.shell.simulation-active .route-world-view > p.hint,
-.shell.simulation-active .route-world-advanced {
-    display: none !important;
+.simulation-screen .route-world-view > h3,
+.simulation-screen .route-world-view > p.hint,
+.simulation-screen .route-world-advanced {
+    display: none;
 }
-.shell.simulation-active .route-world-canvas {
+.simulation-screen .route-world-canvas {
     display: block;
     width: 100%;
     height: 100%;
     min-height: 0;
     border-radius: 0;
 }
-.shell.simulation-active .route-camera-presets {
+.simulation-screen .route-camera-presets {
     position: absolute;
     top: 12px;
     right: 12px;
-    z-index: 1010;
+    z-index: 2010;
     margin: 0;
 }
-.shell.simulation-active #driving-controls {
+.simulation-screen #driving-controls {
     position: fixed;
     left: 12px;
     bottom: 12px;
-    z-index: 1020;
+    z-index: 2020;
     width: min(380px, calc(100vw - 24px));
     max-height: min(42dvh, 420px);
     overflow: auto;
