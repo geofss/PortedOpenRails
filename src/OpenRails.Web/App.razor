@@ -2927,6 +2927,13 @@
         var value => $"Season {value}"
     };
 
+    private string EffectiveActivityWeatherName =>
+        (activityWeatherOverride ?? selectedActivityMetadata?.Weather ?? 0) switch
+        {
+            0 => "Clear", 1 => "Snow", 2 => "Rain",
+            var value => $"Weather {value}"
+        };
+
     private string EffectiveSessionWeatherName =>
         (selectedActivityMetadata is not null
             ? activityWeatherOverride ?? selectedActivityMetadata.Weather
