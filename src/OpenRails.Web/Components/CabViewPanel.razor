@@ -264,7 +264,7 @@
     private void SelectScreenPage(string page)
     {
         activeScreenPage = page;
-        var pageControl = Definition?.Controls.FirstOrDefault(control =>
+        var pageControl = Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex &&
             string.Equals(control.ScreenPage, page, StringComparison.OrdinalIgnoreCase));
         if (pageControl is not null)
             activeScreenDisplay = pageControl.Display;
