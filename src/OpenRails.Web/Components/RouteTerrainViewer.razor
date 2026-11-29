@@ -178,6 +178,7 @@
     [Parameter] public EventCallback<string> GraphicsQualityChanged { get; set; }
     [Parameter] public string? SessionTerrainSeasonFolder { get; set; }
     [Parameter] public string? SessionWeather { get; set; }
+    [Parameter] public int ViewDistanceKm { get; set; } = 12;
     private string? lastSessionTerrainSeasonFolder;
     private string? TerrainSeasonFolder;
     [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
@@ -323,7 +324,7 @@
             maximumEstimatedGpuBytes: gpuBytes);
         terrainViewport = await terrainStreaming.UpdateCameraAsync(
             Store, Route.Assets.RouteRoot, Route.TerrainTiles,
-            camera.X, camera.Z, radiusMeters: 12_000);
+            camera.X, camera.Z, radiusMeters: Math.Clamp(ViewDistanceKm, 3, 30) * 1000d);
     }
 
     private async Task UpdateWorldViewportAsync(Vector3 camera)
@@ -342,7 +343,7 @@
             estimatedBytesPerTile: 16L * 1024 * 1024);
         worldViewport = await worldStreaming.UpdateCameraAsync(
             Store, Route.Assets.RouteRoot, Route.WorldTiles,
-            camera.X, camera.Z, radiusMeters: 12_000);
+            camera.X, camera.Z, radiusMeters: Math.Clamp(ViewDistanceKm, 3, 30) * 1000d);
     }
 
     private async Task ResetViewportStreamingAsync()
