@@ -146,15 +146,9 @@
     {
         var columns = Math.Max(1, control.FramesX);
         var rows = Math.Max(1, control.FramesY);
-        var frameCount = Math.Min(Math.Max(1, control.Frames), columns * rows);
         var binding = CabViewControlBindingResolver.Resolve(control);
         var value = GetGaugeValue(control, binding);
-        var range = control.Maximum - control.Minimum;
-        var normalized = range > 0 ? Math.Clamp((value - control.Minimum) / range, 0, 1) : 0;
-        var frame = control.Positions.Count > 0
-            ? control.Positions[Math.Clamp((int)Math.Round(normalized * (control.Positions.Count - 1)), 0, control.Positions.Count - 1)]
-            : (int)Math.Round(normalized * (frameCount - 1));
-        frame = Math.Clamp(frame, 0, frameCount - 1);
+        var frame = CabViewSpriteFrameSelector.SelectFrame(control, value);
         var column = frame % columns;
         var row = frame / columns;
         var x = columns == 1 ? 0 : column * 100d / (columns - 1);
