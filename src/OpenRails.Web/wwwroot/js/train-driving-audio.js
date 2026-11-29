@@ -1,6 +1,8 @@
 let context, engineOscillator, engineGain, brakeNoiseSource, brakeFilter, brakeGain;
 let enabled = false;
 let volume = 0.35;
+const decodedSamples = new Map();
+const activeSampleVoices = new Set();
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || 0));
 export function calculateSoundParameters(throttlePercent, speedKmh, brakePercent) {
@@ -14,47 +16,104 @@ export function calculateSoundParameters(throttlePercent, speedKmh, brakePercent
     };
 }
 
+function requireAudioContext() {
+    const AudioContextType = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextType) throw new Error("Web Audio is unavailable in this browser.");
+    if (!context) context = new AudioContextType();
+    return context;
+}
+
 export async function start() {
-    if (context) {
-        await context.resume();
+    const audio = requireAudioContext();
+    if (engineOscillator) {
+        await audio.resume();
         setEnabled(true);
         return;
     }
-    const AudioContextType = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextType) throw new Error("Web Audio is unavailable in this browser.");
-    context = new AudioContextType();
-    engineOscillator = context.createOscillator();
+    engineOscillator = audio.createOscillator();
     engineOscillator.type = "sawtooth";
-    engineGain = context.createGain();
+    engineGain = audio.createGain();
     engineGain.gain.value = 0;
     engineOscillator.connect(engineGain);
-    engineGain.connect(context.destination);
+    engineGain.connect(audio.destination);
     engineOscillator.start();
 
-    const noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
     const samples = noiseBuffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * 0.15;
-    brakeNoiseSource = context.createBufferSource();
+    brakeNoiseSource = audio.createBufferSource();
     brakeNoiseSource.buffer = noiseBuffer;
     brakeNoiseSource.loop = true;
-    brakeFilter = context.createBiquadFilter();
+    brakeFilter = audio.createBiquadFilter();
     brakeFilter.type = "bandpass";
     brakeFilter.frequency.value = 750;
     brakeFilter.Q.value = 0.7;
-    brakeGain = context.createGain();
+    brakeGain = audio.createGain();
     brakeGain.gain.value = 0;
     brakeNoiseSource.connect(brakeFilter);
     brakeFilter.connect(brakeGain);
-    brakeGain.connect(context.destination);
+    brakeGain.connect(audio.destination);
     brakeNoiseSource.start();
-    await context.resume();
+    await audio.resume();
     setEnabled(true);
+}
+
+/** Decode an audio asset (typically a WAV file from a package) into a named sample. */
+export async function loadSample(name, bytes) {
+    if (typeof name !== "string" || !name.trim()) throw new TypeError("Sample name must be non-empty.");
+    const audio = requireAudioContext();
+    const sourceBytes = bytes instanceof ArrayBuffer ? bytes : bytes?.buffer;
+    if (!(sourceBytes instanceof ArrayBuffer)) throw new TypeError("Sample data must be an ArrayBuffer or typed-array.");
+    const offset = bytes instanceof ArrayBuffer ? 0 : bytes.byteOffset || 0;
+    const length = bytes instanceof ArrayBuffer ? bytes.byteLength : bytes.byteLength;
+    const copy = sourceBytes.slice(offset, offset + length);
+    const decoded = await audio.decodeAudioData(copy);
+    decodedSamples.set(name, decoded);
+    return { name, durationSeconds: decoded.duration, sampleRate: decoded.sampleRate, channels: decoded.numberOfChannels };
+}
+
+/** Play a loaded sample with bounded gain and pitch; returns a voice handle. */
+export function playSample(name, options = {}) {
+    if (!enabled || !context) return null;
+    const buffer = decodedSamples.get(name);
+    if (!buffer) throw new Error(`Sample '${name}' has not been loaded.`);
+    const voice = context.createBufferSource();
+    const gainNode = context.createGain();
+    voice.buffer = buffer;
+    voice.loop = Boolean(options.loop);
+    const rate = Number(options.playbackRate);
+    voice.playbackRate.value = Number.isFinite(rate) ? clamp(rate, 0.25, 4) : 1;
+    const gain = Number(options.gain);
+    gainNode.gain.value = (Number.isFinite(gain) ? clamp(gain, 0, 1) : 1) * volume;
+    voice.connect(gainNode);
+    gainNode.connect(context.destination);
+    const record = { voice, gainNode, name };
+    activeSampleVoices.add(record);
+    voice.addEventListener("ended", () => {
+        activeSampleVoices.delete(record);
+        voice.disconnect();
+        gainNode.disconnect();
+    }, { once: true });
+    voice.start();
+    return name;
+}
+
+/** Stop all voices of a named sample, or all voices when name is omitted. */
+export function stopSamples(name = null) {
+    for (const record of [...activeSampleVoices]) {
+        if (name !== null && record.name !== name) continue;
+        try { record.voice.stop(); } catch { }
+        activeSampleVoices.delete(record);
+        record.voice.disconnect();
+        record.gainNode.disconnect();
+    }
 }
 
 export function setEnabled(value) {
     enabled = Boolean(value) && Boolean(context);
     if (engineGain) engineGain.gain.setTargetAtTime(enabled ? 0.006 * volume : 0, context.currentTime, 0.05);
     if (brakeGain) brakeGain.gain.setTargetAtTime(0, context.currentTime, 0.05);
+    if (!enabled) stopSamples();
 }
 
 export function setVolume(value) {
@@ -62,6 +121,7 @@ export function setVolume(value) {
     volume = Number.isFinite(numeric) ? Math.max(0, Math.min(1, numeric)) : 0.35;
     if (enabled && engineGain) engineGain.gain.setTargetAtTime(0.006 * volume, context.currentTime, 0.05);
 }
+
 export function update(throttlePercent, speedKmh, brakePercent) {
     if (!enabled || !context) return;
     const targets = calculateSoundParameters(throttlePercent, speedKmh, brakePercent);
@@ -72,10 +132,12 @@ export function update(throttlePercent, speedKmh, brakePercent) {
 
 export function dispose() {
     enabled = false;
+    stopSamples();
     if (engineOscillator) { try { engineOscillator.stop(); } catch { } }
     if (brakeNoiseSource) { try { brakeNoiseSource.stop(); } catch { } }
     engineOscillator?.disconnect(); engineGain?.disconnect(); brakeNoiseSource?.disconnect();
     brakeFilter?.disconnect(); brakeGain?.disconnect();
     if (context) { try { context.close(); } catch { } }
+    decodedSamples.clear();
     context = engineOscillator = engineGain = brakeNoiseSource = brakeFilter = brakeGain = null;
 }
