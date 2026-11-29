@@ -185,17 +185,14 @@
     {
         if (Controller is null) return false;
         if (!string.IsNullOrWhiteSpace(control.NewScreenPage)) return true;
-        if (string.IsNullOrWhiteSpace(control.MouseControl)) return false;
-        var command = control.MouseControl.Replace("_", "", StringComparison.Ordinal)
-            .Replace("-", "", StringComparison.Ordinal).ToUpperInvariant();
-        return command.Contains("THROTTLE", StringComparison.Ordinal) ||
-               command.Contains("REGULATOR", StringComparison.Ordinal) ||
-               command.Contains("TRAINBRAKE", StringComparison.Ordinal) ||
-               command.Contains("BRAKE", StringComparison.Ordinal) ||
-               command.Contains("REVERS", StringComparison.Ordinal) ||
-               command.Contains("HANDBRAKE", StringComparison.Ordinal) ||
-               command.Contains("EMERGENCY", StringComparison.Ordinal) ||
-               command.Contains("DOOR", StringComparison.Ordinal);
+        if (!control.MouseControl) return false;
+        return CabViewControlBindingResolver.Resolve(control) is
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay or
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay or
+            CabViewControlBinding.DirectionLever or CabViewControlBinding.DirectionDisplay or
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay or
+            CabViewControlBinding.DoorControl or CabViewControlBinding.Doors or
+            CabViewControlBinding.EmergencyBrake;
     }
 
     private void ActivateMouseControl(CabViewControlDefinition control)
@@ -203,38 +200,41 @@
         if (Controller is null || !CanActivateMouseControl(control)) return;
         if (!string.IsNullOrWhiteSpace(control.NewScreenPage))
             activeScreenPage = control.NewScreenPage;
-        if (string.IsNullOrWhiteSpace(control.MouseControl)) return;
-        var command = control.MouseControl.Replace("_", "", StringComparison.Ordinal)
-            .Replace("-", "", StringComparison.Ordinal).ToUpperInvariant();
-        if (command.Contains("EMERGENCY", StringComparison.Ordinal))
+        if (!control.MouseControl) return;
+
+        switch (CabViewControlBindingResolver.Resolve(control))
         {
-            if (Controller.IsEmergencyStopApplied) Controller.ReleaseEmergencyStop();
-            else Controller.ApplyEmergencyStop();
+            case CabViewControlBinding.EmergencyBrake:
+                if (Controller.IsEmergencyStopApplied) Controller.ReleaseEmergencyStop();
+                else Controller.ApplyEmergencyStop();
+                break;
+            case CabViewControlBinding.DoorControl:
+            case CabViewControlBinding.Doors:
+                TogglePassengerDoors();
+                break;
+            case CabViewControlBinding.HandbrakeLever:
+            case CabViewControlBinding.HandbrakeDisplay:
+                Controller.SetHandbrake(Controller.HandbrakePercent >= 100 ? 0 : Controller.HandbrakePercent + 10);
+                break;
+            case CabViewControlBinding.DirectionLever:
+            case CabViewControlBinding.DirectionDisplay:
+                if (Controller.CanChangeReverser)
+                    Controller.SetReverser(Controller.ReverserPosition switch
+                    {
+                        TrainReverserPosition.Forward => TrainReverserPosition.Neutral,
+                        TrainReverserPosition.Neutral => TrainReverserPosition.Reverse,
+                        _ => TrainReverserPosition.Forward
+                    });
+                break;
+            case CabViewControlBinding.TrainBrakeLever:
+            case CabViewControlBinding.TrainBrakeDisplay:
+                Controller.SetBrake(Controller.BrakePercent >= 100 ? 0 : Controller.BrakePercent + 10);
+                break;
+            case CabViewControlBinding.ThrottleLever:
+            case CabViewControlBinding.ThrottleDisplay:
+                Controller.SetThrottle(Controller.ThrottlePercent >= 100 ? 0 : Controller.ThrottlePercent + 10);
+                break;
         }
-        else if (command.Contains("DOOR", StringComparison.Ordinal))
-        {
-            if (!Controller.CanOpenDoors && !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen)) return;
-            var left = command.Contains("LEFT", StringComparison.Ordinal) || !command.Contains("RIGHT", StringComparison.Ordinal);
-            var right = command.Contains("RIGHT", StringComparison.Ordinal) || !command.Contains("LEFT", StringComparison.Ordinal);
-            Controller.SetDoors(left ? !Controller.LeftDoorsOpen : Controller.LeftDoorsOpen,
-                right ? !Controller.RightDoorsOpen : Controller.RightDoorsOpen);
-        }
-        else if (command.Contains("HANDBRAKE", StringComparison.Ordinal))
-            Controller.SetHandbrake(Controller.HandbrakePercent >= 100 ? 0 : Controller.HandbrakePercent + 10);
-        else if (command.Contains("REVERS", StringComparison.Ordinal))
-        {
-            if (Controller.CanChangeReverser)
-                Controller.SetReverser(Controller.ReverserPosition switch
-                {
-                    TrainReverserPosition.Forward => TrainReverserPosition.Neutral,
-                    TrainReverserPosition.Neutral => TrainReverserPosition.Reverse,
-                    _ => TrainReverserPosition.Forward
-                });
-        }
-        else if (command.Contains("TRAINBRAKE", StringComparison.Ordinal) || command.Contains("BRAKE", StringComparison.Ordinal))
-            Controller.SetBrake(Controller.BrakePercent >= 100 ? 0 : Controller.BrakePercent + 10);
-        else if (command.Contains("THROTTLE", StringComparison.Ordinal) || command.Contains("REGULATOR", StringComparison.Ordinal))
-            Controller.SetThrottle(Controller.ThrottlePercent >= 100 ? 0 : Controller.ThrottlePercent + 10);
     }
 
     private bool IsControlVisible(CabViewControlDefinition control) =>
