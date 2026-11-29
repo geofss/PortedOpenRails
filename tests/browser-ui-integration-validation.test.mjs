@@ -109,8 +109,8 @@ assert.match(app, /ServiceRoutePositionResolver\.Resolve\([\s\S]*?timetablePath\
   "timetable path waypoints must be projected onto the connected route before session construction");
 assert.match(app, /RestoreTimetablePathStartAsync/,
   "timetable launch must expose a restore action if the user changes its required path start");
-assert.match(app, /ResumeFromMainMenuAsync[\s\S]*?RestoreSimulationSnapshotAsync[\s\S]*?StartAsync/,
-  "MainForm Resume must restore the saved simulation before resuming the session");
+assert.match(driving, /ResumeFromMainMenuAsync\(\)[\s\S]*?RestoreSimulationSnapshotAsync\(\)[\s\S]*?StartAsync\(\)/,
+  "the driving session Resume command must restore the saved simulation before resuming the session");
 assert.match(app, /ReplayFromMainMenuAsync[\s\S]*?ResetAsync[\s\S]*?StartAsync/,
   "MainForm Replay must reset the selected session before starting it again");
 assert.match(driving, /SavedSnapshotAvailabilityChanged/,
