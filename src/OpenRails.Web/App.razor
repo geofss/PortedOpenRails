@@ -7,13 +7,15 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<main class="shell @(simulationStarted ? "simulation-active" : string.Empty)">
-    <header class="or-mainform-heading" style="@(simulationStarted ? "display:none!important" : null)">
+@if (!simulationStarted)
+{
+<main class="shell">
+    <header class="or-mainform-heading">
         <h1>Open Rails</h1>
         <span>Desktop browser edition</span>
     </header>
     <section class="or-mainform-workspace" aria-label="Open Rails main menu">
-        <aside class="or-mainform-selection" style="@(simulationStarted ? "display:none!important" : null)">
+        <aside class="or-mainform-selection">
             <div class="or-mainform-group">
                 <h2>Installation profile</h2>
                 <label for="or-profile">Profile</label>
@@ -264,7 +266,7 @@
             </div>
         </aside>
         <section class="or-mainform-details" aria-label="Main menu commands and details">
-            <div class="or-mainform-command-groups" style="@(simulationStarted ? "display:none!important" : null)">
+            <div class="or-mainform-command-groups">
                 <div class="or-mainform-group">
                     <h2>Open Rails</h2>
                     <div class="or-action-row">
@@ -565,49 +567,6 @@
                                 }
                             </select>
                         </div>
-                    }
-                    <RouteTerrainViewer Route="loadedRoute" Store="composite"
-                        GraphicsQuality="@browserGraphicsQuality"
-                        GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
-                        Consist="SelectedConsist"
-                        CarAssets="SelectedConsistCarAssets"
-                        MotionRoute="traversedRoute"
-                        MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
-                        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
-                        SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
-                        SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
-                        SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
-                        ViewDistanceKm="@browserViewDistanceKm" />
-                    @if (CanDriveLoadedRoute)
-                    {
-                        <p class="success" role="status">Browser driving session initialized: route network, connected traversal, consist physics and driver controls are ready for desktop validation. This does not certify full upstream simulation parity.</p>
-                        <div id="driving-controls">
-                            <TrainDrivingControls @key="drivingController" @ref="drivingControls"
-                                Controller="drivingController!"
-                                Consist="SelectedConsist"
-                                ContentStore="composite"
-                                CarAssets="SelectedConsistCarAssets"
-                                AudioVolume="@browserAudioVolume"
-                                AudioVolumeChanged="SetBrowserAudioVolumeAsync"
-                                SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
-                                SpeedUnit="browserSpeedUnit"
-                                KeyboardBindings="browserKeyboardBindings"
-                                GamepadSensitivity="@browserGamepadSensitivity"
-                                GamepadSensitivityChanged="SetBrowserGamepadSensitivityAsync"
-                                DataLoggerEnabled="@browserDataLoggerEnabled"
-                                DataLoggerIntervalSeconds="@browserDataLoggerIntervalSeconds"
-                                StorageKey="@SimulationSnapshotKey"
-                                BrowserAutosaveEnabled="@browserAutosaveEnabled"
-                                BrowserAutosaveMinutes="@browserAutosaveMinutes"
-                                AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
-                                AiServiceSignalConstraints="AiServiceSignalConstraints"
-                                MotionChanged="OnTrainMotionChanged"
-                                SimulationRunningChanged="OnSimulationRunningChanged" />
-                        </div>
-                    }
-                    else if (drivingController is not null)
-                    {
-                        <p class="error" role="status">Driving controls are withheld until the route has a usable track network, a connected route, a resolved consist, and an initialized simulation session. The route preview remains available for diagnostics.</p>
                     }
                     @if (SelectedCabView is { } cabView)
                     {
@@ -1025,12 +984,58 @@
             }
         }
     </section>
-    <footer class="or-mainform-footer" style="@(simulationStarted ? "display:none!important" : null)">
+    <footer class="or-mainform-footer">
         <strong>Open Rails</strong>
         <span>© Open Rails project · GPL source distribution</span>
         <span class="or-port-credit">Ported by geofss</span>
     </footer>
 </main>
+}
+
+@if (loadedRoute is not null)
+{
+    <section class="simulation-screen" hidden="@(!simulationStarted)" aria-label="Open Rails running simulation">
+        <RouteTerrainViewer Route="loadedRoute" Store="composite"
+            IsVisible="@simulationStarted"
+            GraphicsQuality="@browserGraphicsQuality"
+            GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
+            Consist="SelectedConsist"
+            CarAssets="SelectedConsistCarAssets"
+            MotionRoute="traversedRoute"
+            MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
+            SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
+            SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
+            SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
+            SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
+            ViewDistanceKm="@browserViewDistanceKm" />
+        @if (CanDriveLoadedRoute)
+        {
+            <div id="driving-controls">
+                <TrainDrivingControls @key="drivingController" @ref="drivingControls"
+                    Controller="drivingController!"
+                    Consist="SelectedConsist"
+                    ContentStore="composite"
+                    CarAssets="SelectedConsistCarAssets"
+                    AudioVolume="@browserAudioVolume"
+                    AudioVolumeChanged="SetBrowserAudioVolumeAsync"
+                    SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
+                    SpeedUnit="browserSpeedUnit"
+                    KeyboardBindings="browserKeyboardBindings"
+                    GamepadSensitivity="@browserGamepadSensitivity"
+                    GamepadSensitivityChanged="SetBrowserGamepadSensitivityAsync"
+                    DataLoggerEnabled="@browserDataLoggerEnabled"
+                    DataLoggerIntervalSeconds="@browserDataLoggerIntervalSeconds"
+                    StorageKey="@SimulationSnapshotKey"
+                    BrowserAutosaveEnabled="@browserAutosaveEnabled"
+                    BrowserAutosaveMinutes="@browserAutosaveMinutes"
+                    AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
+                    AiServiceSignalConstraints="AiServiceSignalConstraints"
+                    MotionChanged="OnTrainMotionChanged"
+                    SimulationRunningChanged="OnSimulationRunningChanged" />
+            </div>
+        }
+    </section>
+}
 
 @code {
     private TrainDrivingControls? drivingControls;
