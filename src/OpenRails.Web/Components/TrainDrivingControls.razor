@@ -1,5 +1,6 @@
 @using OpenRails.Web.Simulation
 @using OpenRails.Web.Parsing
+@using OpenRails.Web.Content
 @using Microsoft.JSInterop
 @using System.Text.Json
 @inject IJSRuntime JS
@@ -192,6 +193,8 @@
 @code {
     [Parameter, EditorRequired] public BrowserTrainDrivingController Controller { get; set; } = default!;
     [Parameter] public ConsistMetadata? Consist { get; set; }
+    [Parameter] public IVirtualContentStore? ContentStore { get; set; }
+    [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
     [Parameter] public string StorageKey { get; set; } = "default";
     [Parameter] public int AudioVolume { get; set; } = 80;
     [Parameter] public EventCallback<int> AudioVolumeChanged { get; set; }
@@ -208,6 +211,11 @@
 
     private IJSObjectReference? gamepadModule;
     private IJSObjectReference? audioModule;
+    private DotNetObjectReference<BrowserSoundAssetReader>? soundAssetReaderReference;
+    private BrowserSoundAssetReader? soundAssetReader;
+    private IVirtualContentStore? soundAssetStore;
+    private readonly HashSet<string> loadedNativeSoundScripts = new(StringComparer.OrdinalIgnoreCase);
+    private bool previousNativeBrakeTrigger;
     private bool audioEnabled;
     private int audioVolume = 35;
     private int gamepadSensitivity = 100;
@@ -526,6 +534,7 @@
             {
                 await audioModule.InvokeVoidAsync("start");
                 audioEnabled = true;
+                await LoadNativeSoundScriptsAsync();
             }
             else
             {
@@ -540,6 +549,48 @@
             audioEnabled = false;
         }
     }
+
+    private async Task LoadNativeSoundScriptsAsync()
+    {
+        if (ContentStore is null || audioModule is null || CarAssets.Count == 0)
+            return;
+
+        if (!ReferenceEquals(soundAssetStore, ContentStore))
+        {
+            soundAssetReaderReference?.Dispose();
+            soundAssetStore = ContentStore;
+            soundAssetReader = new BrowserSoundAssetReader(ContentStore);
+            soundAssetReaderReference = DotNetObjectReference.Create(soundAssetReader);
+            loadedNativeSoundScripts.Clear();
+        }
+
+        foreach (var script in CarAssets
+                     .Where(asset => asset.IsEngine && asset.Found)
+                     .SelectMany(asset => asset.SoundScripts ?? Array.Empty<LocomotiveSoundScriptAssetReference>())
+                     .Where(script => script.Found)
+                     .DistinctBy(script => script.AssetPath, StringComparer.OrdinalIgnoreCase))
+        {
+            if (loadedNativeSoundScripts.Contains(script.AssetPath))
+                continue;
+
+            try
+            {
+                using var stream = ContentStore.OpenRead(script.AssetPath);
+                using var reader = new StreamReader(stream);
+                var source = await reader.ReadToEndAsync();
+                await audioModule.InvokeAsync<SoundScriptLoadResult>(
+                    "loadSoundScript", script.AssetPath, source, soundAssetReaderReference);
+                loadedNativeSoundScripts.Add(script.AssetPath);
+                await audioModule.InvokeVoidAsync("triggerSoundScript", script.AssetPath, "Initial_Trigger");
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or JSException)
+            {
+                simulationError = $"Native sound script '{script.FileName}' could not be loaded: {exception.Message}";
+            }
+        }
+    }
+
+    private sealed record SoundScriptLoadResult(string Name, int SampleCount, IReadOnlyList<string> Triggers);
 
     private void ToggleLeftDoors()
     {
@@ -644,7 +695,16 @@
                     await PollGamepadAsync();
                 Controller.Advance(Math.Clamp(elapsed, 0, 0.25));
                 if (audioEnabled && audioModule is not null)
+                {
                     await audioModule.InvokeVoidAsync("update", Controller.ThrottlePercent, speedKmh, Controller.BrakePercent);
+                    var nativeBrakeActive = Controller.BrakePercent > 0.5;
+                    if (nativeBrakeActive && !previousNativeBrakeTrigger)
+                    {
+                        foreach (var scriptPath in loadedNativeSoundScripts)
+                            await audioModule.InvokeVoidAsync("triggerSoundScript", scriptPath, "Brake_Trigger");
+                    }
+                    previousNativeBrakeTrigger = nativeBrakeActive;
+                }
                 frameCount++;
                 if (frameCount % 2 == 0)
                 {
@@ -705,6 +765,10 @@
             try { await audioModule.InvokeVoidAsync("dispose"); } catch (JSException) { }
             try { await audioModule.DisposeAsync(); } catch (JSException) { }
         }
+        soundAssetReaderReference?.Dispose();
+        soundAssetReaderReference = null;
+        soundAssetReader = null;
+        loadedNativeSoundScripts.Clear();
         if (settingsModule is not null)
         {
             try { await settingsModule.DisposeAsync(); } catch (JSException) { }
