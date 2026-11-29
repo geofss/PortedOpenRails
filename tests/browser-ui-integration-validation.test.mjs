@@ -143,7 +143,7 @@ assert.match(app, /TimeOnly\.TryParseExact[\s\S]*?timetableStartClockSeconds/,
   "Timetable player trains must validate and apply their native 24-hour #start clock");
 assert.match(app, /timetablelist-or[\s\S]*?ReadLineAsync[\s\S]*?selectedTimetableGroupMembers/,
   "native timetable group files must resolve their listed timetable files");
-assert.match(viewer, /SessionClockOffsetSeconds[\s\S]*?SceneAnimationTimeSeconds/,
+assert.match(routeViewer, /SessionClockOffsetSeconds[\s\S]*?SceneAnimationTimeSeconds/,
   "the timetable departure clock must offset animated route and rolling-stock scene time");
 assert.match(app, /SessionClockOffsetSeconds="[^"]*timetableStartClockSeconds/,
   "the timetable departure clock must be passed into the route viewer");
