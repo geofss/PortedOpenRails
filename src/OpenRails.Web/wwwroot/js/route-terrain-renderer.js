@@ -758,18 +758,18 @@ function drawTrackShapeBatches(batches,pixels,project){
   if(!batches.length) return;
   if(!shapeProgram){
     shapeProgram=createLinkedProgram(`#version 300 es
-      in vec3 position; in vec2 uv0; in vec2 uv1; in vec2 uv2; in vec2 uv3;
-      out vec2 vUv0; out vec2 vUv1; out vec2 vUv2; out vec2 vUv3;
+      in vec3 position; in vec2 uv0; in vec2 uv1; in vec2 uv2; in vec2 uv3; in vec3 worldPosition;
+      out vec2 vUv0; out vec2 vUv1; out vec2 vUv2; out vec2 vUv3; out vec3 vWorldPosition;
       void main(){
         gl_Position=vec4(position,1.0);
-        vUv0=uv0; vUv1=uv1; vUv2=uv2; vUv3=uv3;
+        vUv0=uv0; vUv1=uv1; vUv2=uv2; vUv3=uv3; vWorldPosition=worldPosition;
       }`,`#version 300 es
       precision highp float;
-      in vec2 vUv0; in vec2 vUv1; in vec2 vUv2; in vec2 vUv3;
+      in vec2 vUv0; in vec2 vUv1; in vec2 vUv2; in vec2 vUv3; in vec3 vWorldPosition;
       uniform sampler2D shapeTexture0; uniform sampler2D shapeTexture1;
       uniform sampler2D shapeTexture2; uniform sampler2D shapeTexture3;
       uniform bool hasTexture0; uniform bool hasTexture1; uniform bool hasTexture2; uniform bool hasTexture3;
-      uniform bool alphaTest;
+      uniform bool alphaTest; uniform bool diffuseLighting;
       uniform int uvSource0; uniform int uvSource1; uniform int uvSource2; uniform int uvSource3;
       uniform vec2 uvScale0; uniform vec2 uvScale1; uniform vec2 uvScale2; uniform vec2 uvScale3;
       out vec4 outColor;
@@ -786,6 +786,12 @@ function drawTrackShapeBatches(batches,pixels,project){
         if(hasTexture2) color*=texture(shapeTexture2,sourceUv(uvSource2)*uvScale2);
         if(hasTexture3) color*=texture(shapeTexture3,sourceUv(uvSource3)*uvScale3);
         if(alphaTest && color.a<0.5) discard;
+        if(diffuseLighting){
+          vec3 normal=normalize(cross(dFdx(vWorldPosition),dFdy(vWorldPosition)));
+          if(!gl_FrontFacing) normal=-normal;
+          float diffuse=0.35+0.65*max(dot(normal,normalize(vec3(-0.4,0.85,0.3))),0.0);
+          color.rgb*=diffuse;
+        }
         outColor=color;
       }`);
   }
@@ -809,6 +815,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   const uvSources=[0,1,2,3].map(index=>gl.getUniformLocation(shapeProgram,`uvSource${index}`));
   const uvScales=[0,1,2,3].map(index=>gl.getUniformLocation(shapeProgram,`uvScale${index}`));
   const alphaTest=gl.getUniformLocation(shapeProgram,"alphaTest");
+  const diffuseLighting=gl.getUniformLocation(shapeProgram,"diffuseLighting");
   const textureParameter=(texture,slot,operation,binding,batch)=>{
     gl.activeTexture(gl.TEXTURE0+slot);
     gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -841,21 +848,23 @@ function drawTrackShapeBatches(batches,pixels,project){
       if(entry===undefined||entry===null) return 0;
       return Number(Array.isArray(entry)?entry[axis]:(axis===0?entry.x:entry.y))||0;
     };
-    const packed=new Float32Array(vertexCount*11);
+    const packed=new Float32Array(vertexCount*14);
     for(let vertex=0;vertex<vertexCount;vertex++){
-      const sourceOffset=vertex*5,targetOffset=vertex*11;
-      const q=project(batch.vertices[sourceOffset],batch.vertices[sourceOffset+2],batch.vertices[sourceOffset+1]);
+      const sourceOffset=vertex*5,targetOffset=vertex*14;
+      const worldX=batch.vertices[sourceOffset],worldY=batch.vertices[sourceOffset+1],worldZ=batch.vertices[sourceOffset+2];
+      const q=project(worldX,worldZ,worldY);
       packed[targetOffset]=q[0];packed[targetOffset+1]=q[1];packed[targetOffset+2]=q[2]-(Number(batch.zBias)||0.0002)*0.0001;
       packed[targetOffset+3]=batch.vertices[sourceOffset+3];packed[targetOffset+4]=batch.vertices[sourceOffset+4];
       for(let channel=1;channel<4;channel++){
         packed[targetOffset+3+channel*2]=channelValue(channel,vertex,0);
         packed[targetOffset+4+channel*2]=channelValue(channel,vertex,1);
       }
+      packed[targetOffset+11]=worldX;packed[targetOffset+12]=worldY;packed[targetOffset+13]=worldZ;
     }
     gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
-    const stride=44;
-    for(let index=0;index<5;index++)
-      gl.vertexAttribPointer(attributeLocations[index],index===0?3:2,gl.FLOAT,false,stride,index===0?0:12+(index-1)*8);
+    const stride=56;
+    for(let index=0;index<attributeLocations.length;index++)
+      gl.vertexAttribPointer(attributeLocations[index],index===0||index===5?3:2,gl.FLOAT,false,stride,index===0?0:index===5?44:12+(index-1)*8);
     const ib=gl.createBuffer();
     if(!ib) continue;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
@@ -885,7 +894,8 @@ function drawTrackShapeBatches(batches,pixels,project){
         gl.uniform1i(samplers[slot],slot);
       }
     }
-    gl.uniform1i(alphaTest,batch.alphaTest?1:0);
+    gl.uniform1i(alphaTest,renderState.alphaTest?1:0);
+    gl.uniform1i(diffuseLighting,renderState.diffuse?1:0);
     gl.depthMask(renderState.zWrite);
     gl.drawElements(gl.TRIANGLES,batch.indices.length,gl.UNSIGNED_INT,0);
     gl.depthMask(true);
