@@ -19,9 +19,21 @@
         {
             <button type="button" aria-pressed="@showNight" @onclick="ToggleLighting">@(showNight ? "Show day cab" : "Show night cab")</button>
         }
+        @if (HasCabLightImage)
+        {
+            <button type="button" aria-pressed="@showCabLight" @onclick="ToggleCabLight">
+                @(showCabLight ? "Hide cab lighting" : "Show cab lighting")
+            </button>
+        }
         @if (!string.IsNullOrWhiteSpace(imageDataUri))
         {
-            <img src="@imageDataUri" alt="Original locomotive cab view" decoding="async" />
+            <div class="or-cab-image-stack">
+                <img src="@imageDataUri" alt="Original locomotive cab view" decoding="async" />
+                @if (showCabLight && !string.IsNullOrWhiteSpace(cabLightDataUri))
+                {
+                    <img class="or-cab-light-overlay" src="@cabLightDataUri" alt="Cab lighting overlay" decoding="async" />
+                }
+            </div>
         }
         @if (!string.IsNullOrWhiteSpace(loadError))
         {
@@ -90,13 +102,17 @@
     [Parameter] public BrowserTrainDrivingController? Controller { get; set; }
 
     private string? imageDataUri;
+    private string? cabLightDataUri;
     private bool showNight;
+    private bool showCabLight;
     private int viewIndex;
     private CabViewImage? SelectedView => Definition is not null && viewIndex >= 0 && viewIndex < Definition.Views.Count
         ? Definition.Views[viewIndex]
         : null;
     private bool HasNightImage => Store is not null && SelectedView is { } view &&
         !string.IsNullOrWhiteSpace(view.NightImagePath) && Store.Contains(view.NightImagePath);
+    private bool HasCabLightImage => Store is not null && SelectedView is { } view &&
+        !string.IsNullOrWhiteSpace(view.CabLightImagePath) && Store.Contains(view.CabLightImagePath);
     private string? loadError;
     private readonly Dictionary<string, string> graphicImages = new(StringComparer.OrdinalIgnoreCase);
     private string? loadedPath;
@@ -188,6 +204,8 @@
         };
     }
 
+    private void ToggleCabLight() => showCabLight = !showCabLight;
+
     private void ToggleLighting()
     {
         showNight = !showNight;
@@ -202,6 +220,7 @@
         {
             viewIndex = selected;
             showNight = false;
+            showCabLight = false;
             loadedPath = null;
             OnParametersSet();
         }
@@ -236,6 +255,19 @@
                 {
                     // A single unsupported control texture must not hide the rest of the cab.
                 }
+            }
+        }
+        cabLightDataUri = null;
+        if (Store is not null && SelectedView is { } selected && HasCabLightImage)
+        {
+            try
+            {
+                var lightTexture = new AceTextureReader().Read(Store, selected.CabLightImagePath);
+                cabLightDataUri = AceTexturePngEncoder.EncodeDataUri(lightTexture);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
+            {
+                showCabLight = false;
             }
         }
         var view = SelectedView;
