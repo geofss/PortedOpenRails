@@ -92,6 +92,22 @@ await assert.rejects(
   indexerModule.readEntryBytes(indexedArchiveId, "route/terrain.dat", indexedProfileId, 3),
   /exceeds the 3-byte read limit/,
   "metadata reads must enforce their maximum entry size before returning bytes");
+
+const originalDotNet = globalThis.DotNet;
+let streamReferenceValue;
+globalThis.DotNet = {
+  createJSStreamReference(value) {
+    streamReferenceValue = value;
+    return { value };
+  }
+};
+const streamReference = await indexerModule.openEntry(indexedArchiveId, "route/terrain.dat", indexedProfileId);
+assert.ok(streamReferenceValue instanceof Uint8Array,
+  "openEntry must pass a native Uint8Array to Blazor's stream-reference bridge");
+assert.equal(new TextDecoder().decode(streamReferenceValue), "test");
+assert.equal(streamReference.value, streamReferenceValue);
+if (originalDotNet === undefined) delete globalThis.DotNet;
+else globalThis.DotNet = originalDotNet;
 if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
 else delete globalThis.navigator;
 
