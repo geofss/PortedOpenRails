@@ -70,6 +70,27 @@ public sealed class TrackNetworkRouteBuilderTests
     }
 
     [Fact]
+    public void AutomaticallyChoosesTheLongestGeometricContinuationWhenEnabled()
+    {
+        var first = CreatePath(10, new[] { 1, 2 }, 0, 100);
+        var shortTurnout = CreatePath(20, new[] { 2, 3 }, 100, 200);
+        var mainline = CreatePath(30, new[] { 2, 4 }, 100, 250);
+        var network = new TrackNetwork(
+            new TrackDatabase(new TrackNode?[] { null }, Array.Empty<string>()),
+            new[] { first, shortTurnout, mainline },
+            Array.Empty<string>());
+
+        var route = new TrackNetworkRouteBuilder().Build(
+            network, 10, autoResolveGeometricJunctionTies: true);
+
+        Assert.Equal(new uint[] { 10, 30 },
+            route.Segments.Select(segment => segment.Path.TrackNodeIndex));
+        Assert.Null(route.PendingJunctionNodeIndex);
+        Assert.Empty(route.Diagnostics);
+        Assert.True(route.IsDriveReady);
+    }
+
+    [Fact]
     public void FollowsExplicitlySelectedBranchAtAmbiguousJunction()
     {
         var first = CreatePath(10, new[] { 1, 2 }, 0, 100);
