@@ -1022,3 +1022,15 @@ button:hover:not(:disabled),
     outline: 2px solid #1769aa;
     outline-offset: 2px;
 }
+
+.or-cab-screen-pages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 5px 0;
+}
+.or-cab-screen-pages button[aria-pressed="true"] {
+    border-color: #555;
+    background: #d8d8d8;
+    font-weight: 700;
+}
