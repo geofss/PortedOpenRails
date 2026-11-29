@@ -1646,6 +1646,7 @@
         timetableStartTrackNodeIndex = null;
         timetableLaunchError = null;
         selectedTimetableGroupMembers = null;
+        string? timetableGroupWarning = null;
         if (selectedTimetableSetPath?.EndsWith(".timetablelist-or", StringComparison.OrdinalIgnoreCase) == true &&
             composite is not null)
         {
@@ -1672,18 +1673,20 @@
                 }
                 selectedTimetableGroupMembers = members;
                 if (missing.Count > 0)
-                    timetableLaunchError = $"Timetable group references missing files: {string.Join(", ", missing.Take(8))}";
-                if (members.Count == 0 && string.IsNullOrWhiteSpace(timetableLaunchError))
-                    timetableLaunchError = "The selected timetable group contains no available timetable files.";
+                    timetableGroupWarning = $"Timetable group references missing files: {string.Join(", ", missing.Take(8))}";
+                if (members.Count == 0 && string.IsNullOrWhiteSpace(timetableGroupWarning))
+                    timetableGroupWarning = "The selected timetable group contains no available timetable files.";
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
             {
-                timetableLaunchError = $"Could not read timetable group '{selectedTimetableSetPath}': {exception.Message}";
+                timetableGroupWarning = $"Could not read timetable group '{selectedTimetableSetPath}': {exception.Message}";
             }
         }
         var firstTimetable = TimetablesInSelectedSet.FirstOrDefault();
         if (firstTimetable is not null)
             await LoadTimetableAsync(firstTimetable);
+        if (!string.IsNullOrWhiteSpace(timetableGroupWarning))
+            timetableLaunchError = timetableGroupWarning;
     }
 
     private async Task SelectTimetable(ChangeEventArgs args)
