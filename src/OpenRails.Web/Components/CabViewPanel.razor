@@ -236,10 +236,14 @@
             _ => 0
         };
 
-    private bool IsCabControlDisabled(CabViewControlDefinition control) =>
-        Controller is null || Controller.IsEmergencyStopApplied ||
-        (CabViewControlBindingResolver.Resolve(control) == CabViewControlBinding.ThrottleLever &&
-         (Controller.LeftDoorsOpen || Controller.RightDoorsOpen));
+    private bool IsCabControlDisabled(CabViewControlDefinition control)
+    {
+        if (Controller is null) return true;
+        var binding = CabViewControlBindingResolver.Resolve(control);
+        return (Controller.IsEmergencyStopApplied && binding != CabViewControlBinding.HandbrakeLever) ||
+            (binding == CabViewControlBinding.ThrottleLever &&
+             (Controller.LeftDoorsOpen || Controller.RightDoorsOpen));
+    }
 
     private void ChangeNativeCabLever(CabViewControlDefinition control, ChangeEventArgs args)
     {
