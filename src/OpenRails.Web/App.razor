@@ -2497,7 +2497,7 @@
             {
                 try
                 {
-                    var metadata = await BrowserPackageRouteMetadataReader.ReadAsync(JS, package.Id, routePath);
+                    var metadata = await BrowserPackageRouteMetadataReader.ReadAsync(JS, package.Id, routePath, profileId: activeProfileId);
                     parsedRoutes.Add(new StagedRouteMetadata(routePath, metadata));
                 }
                 catch (Exception exception) when (exception is JSException || exception is IOException ||
