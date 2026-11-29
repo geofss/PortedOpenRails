@@ -29,7 +29,7 @@
                     <button type="button" @onclick="CreateInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || string.IsNullOrWhiteSpace(newInstallationProfileName))">Create</button>
                     <button type="button" @onclick="DeleteInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || activeProfileId == "default")">Delete</button>
                 </div>
-                <p class="hint">Profiles keep separate browser preferences and session settings. Imported content packages remain available across profiles in this browser.</p>
+                <p class="hint">Profiles keep separate browser preferences and save-state namespaces. Switching profiles resets the selected session; imported content packages remain shared across profiles.</p>
             </div>
             <div class="or-mainform-group">
                 <h2>Route</h2>
