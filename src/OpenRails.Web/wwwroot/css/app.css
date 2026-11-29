@@ -1051,3 +1051,26 @@ button:hover:not(:disabled),
     white-space: nowrap;
     pointer-events: none;
 }
+
+.or-cab-lever-overlay {
+    overflow: visible;
+}
+.or-cab-lever-overlay input[type="range"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0.92;
+    background: transparent;
+    cursor: grab;
+    writing-mode: horizontal-tb;
+    accent-color: #d7d7d7;
+}
+.or-cab-lever-overlay input[type="range"]:active {
+    cursor: grabbing;
+}
+.or-cab-lever-overlay input[type="range"]:focus-visible {
+    outline: 2px solid #1769aa;
+    outline-offset: 1px;
+}
