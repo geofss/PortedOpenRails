@@ -199,7 +199,7 @@
             <div class="or-mainform-group">
                 <h2>Singleplayer</h2>
                 <div class="or-action-row">
-                    <button type="button" class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Start the selected activity in the active driving session">Start</button>
+                    <button type="button" class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Start the selected Activity or Explore session in the active driving session">Start</button>
                     <button type="button" disabled title="Resume and replay save-state selection is not yet ported">Resume / Replay…</button>
                 </div>
                 <p class="hint">Start is enabled only when the selected route, connected track, consist and simulation session are ready.</p>
