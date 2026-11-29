@@ -675,7 +675,7 @@
                 terrainTilesSent = terrainSelection.Tiles;
                 terrainPatchesSent = terrainSelection.PatchCount;
                 terrainVerticesSent = terrainSelection.Vertices;
-                await module.InvokeVoidAsync("setCameraFocus", rollingPlacement?.Placements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
+                await module.InvokeVoidAsync("setCameraFocus", rollingStockPlacements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
         await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
                     null, shapeBatches, shapeTextures, rollingStockBatches);
                 var camera = await module.InvokeAsync<double[]?>("getCameraWorldPosition");
