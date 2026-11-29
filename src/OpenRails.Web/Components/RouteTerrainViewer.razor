@@ -675,7 +675,8 @@
                 terrainTilesSent = terrainSelection.Tiles;
                 terrainPatchesSent = terrainSelection.PatchCount;
                 terrainVerticesSent = terrainSelection.Vertices;
-                await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
+                await module.InvokeVoidAsync("setCameraFocus", rollingPlacement?.Placements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
+        await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
                     null, shapeBatches, shapeTextures, rollingStockBatches);
                 var camera = await module.InvokeAsync<double[]?>("getCameraWorldPosition");
                 if (camera is { Length: 3 } && camera.All(double.IsFinite))
@@ -933,6 +934,7 @@
             pixels = asset.Texture.MipLevels[0]
         }).ToArray();
 
+        await module.InvokeVoidAsync("setCameraFocus", rollingPlacement?.Placements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
         await module.InvokeVoidAsync("updateSceneGeometry", terrainSelection.Patches,
             terrainTexturePayloads, routeTrackLines, null, shapeBatches, shapePixels, rollingBatches);
         terrainTilesSent = terrainSelection.Tiles;
@@ -1017,6 +1019,7 @@
             pixels = asset.Texture.MipLevels[0]
         }).ToArray();
 
+        await module.InvokeVoidAsync("setCameraFocus", rollingPlacement?.Placements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingPlacement?.Placements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
         await module.InvokeVoidAsync("updateAnimatedSceneGeometry", shapeBatches, shapePixels, rollingBatches);
         rollingStockGeometryBatchCount = rollingBatches.Length;
         trackShapeBatchCount = shapeBatches.Length + rollingBatches.Length;
