@@ -109,6 +109,10 @@
                                 <p class="error">The selected route start no longer matches this activity path. Restore the activity path start before starting.</p>
                             }
                         }
+                        @if (!string.IsNullOrWhiteSpace(activityParseError))
+                        {
+                            <p class="error" role="alert">@activityParseError</p>
+                        }
                         @if (!string.IsNullOrWhiteSpace(activityPathWarning))
                         {
                             <p class="error" role="alert">@activityPathWarning</p>
@@ -2190,6 +2194,8 @@
     private async Task SelectActivity(ChangeEventArgs args)
     {
         selectedServicePath = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
         var selectedValue = args.Value?.ToString();
         if (string.Equals(selectedValue, "__explore__", StringComparison.Ordinal))
         {
