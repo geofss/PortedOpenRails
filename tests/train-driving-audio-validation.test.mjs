@@ -175,5 +175,16 @@ assert.deepEqual(nativePlaybackModes.samples.map(sample => sample.loop), [false,
 assert.deepEqual(nativePlaybackModes.samples.map(sample => sample.trigger), [
     "ThrottleChange", "TrainBrakeChange", "Initial_Trigger"
 ]);
+const nativeLoopRelease = parseSoundScript(`
+Tr_SMS (
+    Stream (
+        Discrete_Trigger ( 16 StartLoopRelease ( 1 File ( "motor-loop.wav" 1 ) ) )
+        Discrete_Trigger ( 17 ReleaseLoopRelease ( ) )
+    )
+)`);
+assert.deepEqual(nativeLoopRelease.releaseCommands, [
+    { trigger: "TrainBrakeChange", stream: "Stream" }
+]);
+assert.equal(nativeLoopRelease.samples[0].loop, true);
 
 console.log("Native sound-script loading, WAV decoding, fallback lookup and cleanup tests passed.");
