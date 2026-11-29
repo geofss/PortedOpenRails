@@ -132,6 +132,14 @@ public sealed class CabViewDefinitionReader
         var style = "";
         var units = "";
         var screenPage = "";
+        var newScreenPage = "";
+        var mouseControl = "";
+        var unitsExponent = 1d; var unitsScale = 1d; var unitsOffset = 0d;
+        var cycleTime = 0d;
+        var disabledIfLowVoltagePowerOff = false;
+        var disabledIfCabPowerOff = false;
+        var hideIfDisabled = false;
+        var valueIfDisabled = 0d;
         var x = 0d; var y = 0d; var width = 0d; var height = 0d;
         var minimum = 0d; var maximum = 1d;
         var direction = 0; var orientation = 0; var display = 0; var controlId = 0;
@@ -169,6 +177,16 @@ public sealed class CabViewDefinitionReader
             new STFReader.TokenProcessor("units", () => units = ReadSingleStringBlock(reader).Replace('/', '_')),
             new STFReader.TokenProcessor("ortslabel", () => label = ReadSingleStringBlock(reader)),
             new STFReader.TokenProcessor("ortsscreenpage", () => screenPage = ReadSingleStringBlock(reader)),
+            new STFReader.TokenProcessor("ortsnewscreenpage", () => newScreenPage = ReadSingleStringBlock(reader)),
+            new STFReader.TokenProcessor("mousecontrol", () => mouseControl = ReadSingleStringBlock(reader)),
+            new STFReader.TokenProcessor("ortsunitsexponent", () => unitsExponent = ReadDoubleBlock(reader, 1d)),
+            new STFReader.TokenProcessor("ortsunitsscalefactor", () => unitsScale = ReadDoubleBlock(reader, 1d)),
+            new STFReader.TokenProcessor("ortsunitsoffset", () => unitsOffset = ReadDoubleBlock(reader, 0d)),
+            new STFReader.TokenProcessor("ortscycletime", () => cycleTime = ReadDoubleBlock(reader, 0d)),
+            new STFReader.TokenProcessor("disablediflowvoltagepowersupplyoff", () => disabledIfLowVoltagePowerOff = ReadBooleanBlock(reader)),
+            new STFReader.TokenProcessor("disabledifcabpowersupplyoff", () => disabledIfCabPowerOff = ReadBooleanBlock(reader)),
+            new STFReader.TokenProcessor("hideifdisabled", () => hideIfDisabled = ReadBooleanBlock(reader)),
+            new STFReader.TokenProcessor("valueifdisabled", () => valueIfDisabled = ReadDoubleBlock(reader, 0d)),
             new STFReader.TokenProcessor("dirincrease", () => direction = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("orientation", () => orientation = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("ortsdisplay", () => display = reader.ReadIntBlock(0)),
@@ -197,7 +215,7 @@ public sealed class CabViewDefinitionReader
             display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()));
     }
 
-    private static string ReadSingleStringBlock(STFReader reader)
+    private static double ReadDoubleBlock(STFReader reader, double fallback)\n    {\n        reader.MustMatch("(");\n        var value = reader.ReadDouble(fallback);\n        reader.SkipRestOfBlock();\n        return value;\n    }\n\n    private static bool ReadBooleanBlock(STFReader reader)\n    {\n        reader.MustMatch("(");\n        var value = reader.ReadInt(0) != 0;\n        reader.SkipRestOfBlock();\n        return value;\n    }\n\n    private static string ReadSingleStringBlock(STFReader reader)
     {
         reader.MustMatch("(");
         var value = reader.ReadString();
@@ -222,7 +240,7 @@ public sealed record CabViewControlDefinition(string Kind, string ControlType, s
     string GraphicPath, string Style, string Units, string ScreenPage,
     double X, double Y, double Width, double Height, double Minimum, double Maximum,
     int Direction, int Orientation, int Display, int ControlId,
-    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions);
+    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions,\n    string NewScreenPage, string MouseControl, double UnitsExponent, double UnitsScale,\n    double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,\n    bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double ValueIfDisabled);
 public sealed record CabViewDefinition(string SourcePath, IReadOnlyList<CabViewVector> Locations,
     IReadOnlyList<CabViewVector> Directions, IReadOnlyList<CabViewImage> Views,
     int ControlBlockCount, IReadOnlyList<CabViewControlDefinition> Controls);
