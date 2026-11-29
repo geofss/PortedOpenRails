@@ -122,6 +122,14 @@
     {
         <p class="@(snapshotError ? "error" : "hint")" role="status">@snapshotMessage</p>
     }
+    @if (DataLoggerEnabled)
+    {
+        <div class="package-actions" aria-label="Telemetry data logger">
+            <span class="hint">Telemetry samples captured: @Math.Max(0, dataLogRows.Count - 1)</span>
+            <button type="button" @onclick="ExportDataLogAsync" disabled="@(dataLogRows.Count <= 1)">Export telemetry CSV</button>
+            <button type="button" @onclick="ClearDataLog" disabled="@(dataLogRows.Count <= 1)">Clear log</button>
+        </div>
+    }
     <div class="package-actions">
         <button type="button" @onclick="ToggleLeftDoors" disabled="@(!Controller.CanOpenDoors && !Controller.LeftDoorsOpen)">@(Controller.LeftDoorsOpen ? "Close left doors" : "Open left doors")</button>
         <button type="button" @onclick="ToggleRightDoors" disabled="@(!Controller.CanOpenDoors && !Controller.RightDoorsOpen)">@(Controller.RightDoorsOpen ? "Close right doors" : "Open right doors")</button>
@@ -247,6 +255,9 @@
     private int gamepadSensitivity = 100;
     private IJSObjectReference? settingsModule;
     private IJSObjectReference? snapshotStorageModule;
+    private IJSObjectReference? dataLoggerModule;
+    private readonly List<string> dataLogRows = [];
+    private double dataLogElapsedSeconds;
     private bool hasSavedSnapshot;
     private string? snapshotMessage;
     private bool snapshotError;
@@ -363,6 +374,8 @@
                 await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
         }
         gamepadSensitivity = Math.Clamp(GamepadSensitivity, 50, 150);
+        if (DataLoggerEnabled && dataLogRows.Count == 0)
+            dataLogRows.Add("simulation_time_s,speed_mps,throttle_percent,brake_percent,handbrake_percent,reverser,car_positions_m");
         if (audioEnabled)
             await LoadNativeSoundScriptsAsync();
     }
@@ -377,6 +390,7 @@
                 audioModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/train-driving-audio.js");
                 settingsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/train-driving-settings.js");
                 snapshotStorageModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/train-simulation-storage.js");
+                dataLoggerModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/train-data-logger.js");
                 var storedSnapshot = await snapshotStorageModule.InvokeAsync<string?>("loadSnapshot", SnapshotKey);
                 hasSavedSnapshot = !string.IsNullOrWhiteSpace(storedSnapshot);
                 await SavedSnapshotAvailabilityChanged.InvokeAsync(hasSavedSnapshot);
@@ -768,6 +782,19 @@
                         lastAutosaveTimestamp = currentTimestamp;
                     }
                 }
+                if (DataLoggerEnabled)
+                {
+                    dataLogElapsedSeconds += elapsed;
+                    if (dataLogElapsedSeconds >= Math.Clamp(DataLoggerIntervalSeconds, 1, 10))
+                    {
+                        CaptureDataLogSample();
+                        dataLogElapsedSeconds = 0;
+                    }
+                }
+                else
+                {
+                    dataLogElapsedSeconds = 0;
+                }
                 if (aiServiceEnabled && AiServiceRoutePlan is { } servicePlan)
                     lastAiServiceDecision = aiServiceDriver.Apply(
                         Controller, servicePlan, aiTargetSpeedKmh / 3.6, AiServiceSignalConstraints);
@@ -809,6 +836,46 @@
             simulationError = $"Simulation paused: {exception.Message}";
             await InvokeAsync(StateHasChanged);
         }
+    }
+
+    private void CaptureDataLogSample()
+    {
+        var state = Controller.State;
+        var speed = state.Cars.Count == 0 ? 0 : state.Cars[0].SpeedMetersPerSecond;
+        var positions = string.Join(";", state.Cars.Select(car =>
+            car.DistanceMeters.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+        dataLogRows.Add(string.Join(",",
+            Controller.SimulationTimeSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            speed.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            Controller.ThrottlePercent.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            Controller.BrakePercent.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            Controller.HandbrakePercent.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            Controller.ReverserPosition.ToString(),
+            $"\"{positions}\""));
+        if (dataLogRows.Count > 100_001)
+            dataLogRows.RemoveAt(1);
+    }
+
+    private async Task ExportDataLogAsync()
+    {
+        if (dataLoggerModule is null || dataLogRows.Count <= 1)
+            return;
+        try
+        {
+            await dataLoggerModule.InvokeVoidAsync("downloadCsv",
+                "ported-open-rails-telemetry.csv", string.Join("\n", dataLogRows));
+        }
+        catch (JSException exception)
+        {
+            simulationError = $"Telemetry export failed: {exception.Message}";
+        }
+    }
+
+    private void ClearDataLog()
+    {
+        dataLogRows.Clear();
+        if (DataLoggerEnabled)
+            dataLogRows.Add("simulation_time_s,speed_mps,throttle_percent,brake_percent,handbrake_percent,reverser,car_positions_m");
     }
 
     private async Task StopAsync()
@@ -861,6 +928,10 @@
         if (snapshotStorageModule is not null)
         {
             try { await snapshotStorageModule.DisposeAsync(); } catch (JSException) { }
+        }
+        if (dataLoggerModule is not null)
+        {
+            try { await dataLoggerModule.DisposeAsync(); } catch (JSException) { }
         }
     }
 }
