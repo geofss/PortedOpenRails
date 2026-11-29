@@ -22,6 +22,8 @@ public static class CabViewControlBindingResolver
             "BRAKE_CYL" => CabViewControlBinding.BrakeCylinder,
             "DOORS_DISPLAY" => CabViewControlBinding.Doors,
             "EMERGENCY_BRAKE" => CabViewControlBinding.EmergencyBrake,
+            "HANDBRAKE" or "HAND_BRAKE" => lever ? CabViewControlBinding.HandbrakeLever : CabViewControlBinding.HandbrakeDisplay,
+            "DOORS" or "DOOR_CONTROL" => lever ? CabViewControlBinding.DoorControl : CabViewControlBinding.Doors,
             _ => CabViewControlBinding.NotConnected
         };
     }
@@ -30,5 +32,6 @@ public static class CabViewControlBindingResolver
 public enum CabViewControlBinding
 {
     NotConnected, Speedometer, ThrottleLever, ThrottleDisplay, TrainBrakeLever,
-    DirectionLever, DirectionDisplay, TrainBrakeDisplay, BrakePipe, BrakeCylinder, Doors, EmergencyBrake
+    DirectionLever, DirectionDisplay, TrainBrakeDisplay, BrakePipe, BrakeCylinder, Doors, EmergencyBrake,
+    HandbrakeLever, HandbrakeDisplay, DoorControl
 }

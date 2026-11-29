@@ -17,6 +17,10 @@ public sealed class CabViewControlBindingResolverTests
     [InlineData("BRAKE_CYL", "digital", CabViewControlBinding.BrakeCylinder)]
     [InlineData("DOORS_DISPLAY", "multistate", CabViewControlBinding.Doors)]
     [InlineData("EMERGENCY_BRAKE", "twostate", CabViewControlBinding.EmergencyBrake)]
+    [InlineData("HANDBRAKE", "lever", CabViewControlBinding.HandbrakeLever)]
+    [InlineData("HAND_BRAKE", "dial", CabViewControlBinding.HandbrakeDisplay)]
+    [InlineData("DOOR_CONTROL", "lever", CabViewControlBinding.DoorControl)]
+    [InlineData("DOORS", "multistate", CabViewControlBinding.Doors)]
     public void ResolvesSupportedNativeCabControlTypes(string controlType, string kind, CabViewControlBinding expected)
     {
         var control = new CabViewControlDefinition(kind, controlType, "", "", "", "", "",
