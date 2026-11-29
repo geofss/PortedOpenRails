@@ -8,7 +8,7 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector] = await Promise
   read("../src/OpenRails.Web/Components/RouteTerrainViewer.razor"),
   read("../src/OpenRails.Web/Components/CabViewPanel.razor"),
   read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js"),
-  read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs")
+assert.match(cab, /CabViewSpriteFrameSelector\.SelectFrame/,
 ]);
 
 assert.match(app, /AudioVolumeChanged="SetBrowserAudioVolumeAsync"/,
@@ -36,9 +36,9 @@ assert.match(cab, /graphicImages.*TryGetValue.*GraphicPath/,
   "cab controls must load their original CVF graphic assets");
 assert.match(cab, /control.FramesX[\s\S]*control.FramesY/,
   "cab graphic rendering must use the native sprite-sheet grid");
-assert.match(cab, /CabViewSpriteFrameSelector\\.SelectFrame/,
+assert.match(cab, /CabViewSpriteFrameSelector\.SelectFrame/,
   "the live cab component must use the tested CVF sprite-frame selector");
-assert.match(cab, /control.Positions.Count > 0[\s\S]*frameCount - 1/,
+assert.match(spriteSelector, /control.Positions.Count > 0[\s\S]*frameCount - 1/,
   "cab animation frame selection must honor native position tables and control scale");
 assert.match(cab, /background-position:/,
   "cab sprite animation must select the correct source frame from the graphic sheet");
