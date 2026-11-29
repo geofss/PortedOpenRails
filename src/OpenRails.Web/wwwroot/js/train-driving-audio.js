@@ -149,3 +149,145 @@ export function dispose() {
     decodedSamples.clear();
     context = engineOscillator = engineGain = brakeNoiseSource = brakeFilter = brakeGain = null;
 }
+
+
+const soundScripts = new Map();
+
+/** Tokenize the nested STF syntax used by MSTS/Open Rails sound scripts. */
+export function tokenizeSoundScript(source) {
+    if (typeof source !== "string") throw new TypeError("Sound script source must be text.");
+    const tokens = [];
+    for (let i = 0; i < source.length;) {
+        const ch = source[i];
+        if (/\s/.test(ch)) { i++; continue; }
+        if (ch === "/" && source[i + 1] === "/") {
+            i += 2;
+            while (i < source.length && source[i] !== "\n") i++;
+            continue;
+        }
+        if (ch === "/" && source[i + 1] === "*") {
+            const end = source.indexOf("*/", i + 2);
+            if (end < 0) throw new SyntaxError("Unterminated sound-script comment.");
+            i = end + 2;
+            continue;
+        }
+        if (ch === "(" || ch === ")") { tokens.push(ch); i++; continue; }
+        if (ch === '"') {
+            i++;
+            let value = "";
+            let closed = false;
+            while (i < source.length) {
+                const current = source[i++];
+                if (current === '"') { closed = true; break; }
+                if (current === "\\") {
+                    if (i >= source.length) break;
+                    const escaped = source[i++];
+                    value += escaped === "n" ? "\n" : escaped === "t" ? "\t" : escaped;
+                } else value += current;
+            }
+            if (!closed) throw new SyntaxError("Unterminated quoted string in sound script.");
+            tokens.push(value);
+            continue;
+        }
+        const start = i;
+        while (i < source.length && !/[\s()]/.test(source[i])) {
+            if (source[i] === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) break;
+            i++;
+        }
+        if (i === start) throw new SyntaxError("Invalid sound-script token.");
+        tokens.push(source.slice(start, i));
+    }
+    return tokens;
+}
+
+/** Parse sound-script STF groups without discarding unknown native nodes. */
+export function parseSoundScript(source) {
+    const tokens = tokenizeSoundScript(source);
+    let cursor = 0;
+    const parseGroup = () => {
+        const node = { values: [], children: [] };
+        while (cursor < tokens.length && tokens[cursor] !== ")") {
+            const name = tokens[cursor++];
+            if (name === "(") throw new SyntaxError("Unexpected opening group in sound script.");
+            if (cursor < tokens.length && tokens[cursor] === "(") {
+                cursor++;
+                node.children.push({ name, ...parseGroup() });
+            } else {
+                node.values.push(name);
+            }
+        }
+        if (tokens[cursor] !== ")") throw new SyntaxError("Unclosed group in sound script.");
+        cursor++;
+        return node;
+    };
+    const roots = [];
+    while (cursor < tokens.length) {
+        const name = tokens[cursor++];
+        if (name === ")") throw new SyntaxError("Unexpected closing group in sound script.");
+        if (tokens[cursor] !== "(") continue;
+        cursor++;
+        roots.push({ name, ...parseGroup() });
+    }
+
+    const samples = [];
+    const visit = (node, trigger, streamPath) => {
+        const nodeName = node.name || "";
+        const nextTrigger = /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger;
+        const nextStreamPath = /stream/i.test(nodeName) ? [...streamPath, nodeName] : streamPath;
+        if (/^filename$/i.test(nodeName)) {
+            for (const value of node.values) {
+                const path = value.replaceAll("\\", "/").replace(/^\.\//, "");
+                const segments = path.split("/");
+                if (!/\.wav$/i.test(path) || path.startsWith("/") || /^[a-z]:/i.test(path) ||
+                    segments.some(segment => segment === ".." || segment === "")) continue;
+                samples.push({ path, trigger: nextTrigger || "unassigned", stream: nextStreamPath.join("/") });
+            }
+        }
+        for (const child of node.children) visit(child, nextTrigger, nextStreamPath);
+    };
+    for (const root of roots) visit(root, null, []);
+    const unique = new Map();
+    for (const sample of samples) {
+        const key = sample.path.toLowerCase() + "|" + sample.trigger.toLowerCase() + "|" + sample.stream.toLowerCase();
+        if (!unique.has(key)) unique.set(key, sample);
+    }
+    return { roots, samples: [...unique.values()] };
+}
+
+/** Resolve and decode every WAV referenced by a parsed .sms file. */
+export async function loadSoundScript(name, source, readAsset) {
+    if (typeof name !== "string" || !name.trim()) throw new TypeError("Sound-script name must be non-empty.");
+    if (typeof readAsset !== "function") throw new TypeError("A sound asset reader is required.");
+    const parsed = parseSoundScript(source);
+    const loaded = [];
+    for (const sample of parsed.samples) {
+        const bytes = await readAsset(sample.path);
+        if (!(bytes instanceof ArrayBuffer) && !ArrayBuffer.isView(bytes))
+            throw new TypeError(`Sound asset '${sample.path}' did not return binary data.`);
+        const sampleName = `${name}:${sample.path}`;
+        await loadSample(sampleName, bytes);
+        loaded.push({ ...sample, sampleName });
+    }
+    const record = { ...parsed, samples: loaded };
+    soundScripts.set(name, record);
+    return { name, sampleCount: loaded.length, triggers: [...new Set(loaded.map(sample => sample.trigger))] };
+}
+
+/** Fire all WAV samples associated with a native trigger name. */
+export function triggerSoundScript(name, trigger, options = {}) {
+    const script = soundScripts.get(name);
+    if (!script) throw new Error(`Sound script '${name}' has not been loaded.`);
+    const matches = script.samples.filter(sample => sample.trigger.toLowerCase() === String(trigger).toLowerCase());
+    return matches.map(sample => playSample(sample.sampleName, options)).filter(Boolean);
+}
+
+export function stopSoundScript(name) {
+    const script = soundScripts.get(name);
+    if (!script) return;
+    for (const sample of script.samples) stopSamples(sample.sampleName);
+}
+
+export function unloadSoundScript(name) {
+    stopSoundScript(name);
+    soundScripts.delete(name);
+}
