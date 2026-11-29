@@ -199,4 +199,20 @@ public sealed class ActivityStationStopTrackerTests
             tracker.CaptureState().PathIdentity, new[] { 2 });
         Assert.Throws<ArgumentException>(() => tracker.RestoreState(invalid));
     }
-\n}\n
+\n
+    [Fact]
+    public void StationProgressSnapshotRejectsChangedPathTopology()
+    {
+        var path = new RoutePathDefinition("route/path.pat", "Main", "Main", "A", "B", 0,
+            new[] { new RoutePathPoint(1, 2, 100, 0, 200, 1, 1) },
+            new[] { new RoutePathNode(0, 1, uint.MaxValue, 0), new RoutePathNode(0, uint.MaxValue, uint.MaxValue, 1) },
+            Array.Empty<string>());
+        var snapshot = new ActivityStationStopTracker(path).CaptureState();
+        var changed = new RoutePathDefinition("route/path.pat", "Main", "Main", "A", "B", 0,
+            path.TrackPoints,
+            new[] { new RoutePathNode(0, uint.MaxValue, uint.MaxValue, 0), new RoutePathNode(0, uint.MaxValue, uint.MaxValue, 1) },
+            Array.Empty<string>());
+        Assert.Throws<ArgumentException>(() => new ActivityStationStopTracker(changed).RestoreState(snapshot));
+    }
+
+}
