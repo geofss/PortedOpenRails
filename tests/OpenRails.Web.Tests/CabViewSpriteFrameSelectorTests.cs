@@ -56,7 +56,7 @@ public sealed class CabViewSpriteFrameSelectorTests
 
     private static CabViewControlDefinition CreateControl(int frames, int framesX, int framesY,
         IReadOnlyList<int>? positions = null, IReadOnlyList<double>? values = null) =>
-        new("dial", "SPEEDOMETER", "Speed", "speed.ace", "", "km/h", "",
+        new("dial", "SPEEDOMETER", "Speed", "speed.ace", "", "km/h", "", Array.Empty<string>(),
             0, 0, 100, 100, 0, 100, 1, 0, 0, 0,
             frames, framesX, framesY, positions ?? Array.Empty<int>(),
             values ?? Array.Empty<double>(), Array.Empty<int>(), "", false, 1, 1, 0, 0,
