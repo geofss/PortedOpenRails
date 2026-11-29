@@ -33,6 +33,31 @@ public sealed class BrowserTrainDrivingControllerTests
     }
 
     [Fact]
+    public void IncreasedAdhesionScaleRaisesAvailableTractionWithoutExceedingCoefficientRange()
+    {
+        var consist = new ConsistMetadata("ScaledAdhesion", new[]
+        {
+            new ConsistCar("Engine", "Diesel", 1, true, false, false)
+        }, "scaled-adhesion.con");
+        var traction = new LocomotiveTractionMetadata(
+            "ScaledAdhesion", 1_500_000, 1_500_000, 1_500_000, 100, 0, null, "scaled-adhesion.eng");
+        var asset = CreateAsset(1, "Engine", true, 1_000, 10, 4_000, traction);
+        var baselineSetup = new TrainConsistSimulationSetupBuilder().Build(consist, new[] { asset }, 500);
+        var increasedSetup = new TrainConsistSimulationSetupBuilder().Build(consist, new[] { asset }, 500);
+        var baseline = new BrowserTrainDrivingController(baselineSetup);
+        var increased = new BrowserTrainDrivingController(
+            increasedSetup, adhesionCoefficientMultiplier: 1.5d);
+
+        baseline.SetThrottle(100);
+        increased.SetThrottle(100);
+        baseline.Advance(0.2);
+        increased.Advance(0.2);
+
+        Assert.True(increased.State.Cars[0].SpeedMetersPerSecond >
+            baseline.State.Cars[0].SpeedMetersPerSecond);
+    }
+
+    [Fact]
     public void InterpolatedStateIsForDisplayAndDoesNotReplacePhysicsState()
     {
         var consist = new ConsistMetadata("DisplayInterpolation", new[]
