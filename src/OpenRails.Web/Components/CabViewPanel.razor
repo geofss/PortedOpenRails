@@ -332,7 +332,7 @@
                $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
                $"background-image:url('{dataUri}');background-size:{columns * 100}% {rows * 100}%;" +
                $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
-               (isDial ? $"transform:rotate({GetDialAngle(control, value).ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);transform-origin:center center;" : "");
+               (isDial ? $"transform:rotate({GetDialAngle(control, value).ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);transform-origin:50% {(control.Height > 0 ? control.Pivot / control.Height * 100d : 50d).ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" : "");
     }
 
     private int GetSpriteFrame(CabViewControlDefinition control, double value)
@@ -353,8 +353,11 @@
         var range = control.Maximum - control.Minimum;
         if (range <= 0) return control.Orientation;
         var ratio = Math.Clamp((value - control.Minimum) / range, 0, 1);
-        var direction = control.Direction == 0 ? 1 : Math.Sign(control.Direction);
-        return control.Orientation + ratio * 360d * direction;
+        var direction = control.Direction == 0 ? 1 : -1;
+        var rangeDegrees = direction * (control.ScaleToDegrees - control.ScaleFromDegrees);
+        while (rangeDegrees <= 0)
+            rangeDegrees += 360;
+        return control.ScaleFromDegrees + direction * rangeDegrees * ratio;
     }
 
     private double GetGaugeValue(CabViewControlDefinition control, CabViewControlBinding binding)
