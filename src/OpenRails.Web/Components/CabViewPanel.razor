@@ -184,9 +184,8 @@
 
     private bool CanActivateMouseControl(CabViewControlDefinition control)
     {
-        if (Controller is null) return false;
+        if (Controller is null || !control.MouseControl) return false;
         if (!string.IsNullOrWhiteSpace(control.NewScreenPage)) return true;
-        if (!control.MouseControl) return false;
         return CabViewControlBindingResolver.Resolve(control) is
             CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay or
             CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay or
