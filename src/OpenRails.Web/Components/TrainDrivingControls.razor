@@ -198,6 +198,7 @@
     [Parameter] public string StorageKey { get; set; } = "default";
     [Parameter] public int AudioVolume { get; set; } = 80;
     [Parameter] public EventCallback<int> AudioVolumeChanged { get; set; }
+    [Parameter] public EventCallback<bool> SavedSnapshotAvailabilityChanged { get; set; }
     [Parameter] public bool BrowserAutosaveEnabled { get; set; }
     [Parameter] public int BrowserAutosaveMinutes { get; set; } = 30;
     [Parameter] public IReadOnlyDictionary<string, string> KeyboardBindings { get; set; } =
@@ -369,6 +370,7 @@
                 snapshotStorageModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/train-simulation-storage.js");
                 var storedSnapshot = await snapshotStorageModule.InvokeAsync<string?>("loadSnapshot", SnapshotKey);
                 hasSavedSnapshot = !string.IsNullOrWhiteSpace(storedSnapshot);
+                await SavedSnapshotAvailabilityChanged.InvokeAsync(hasSavedSnapshot);
                 var savedSettings = await settingsModule.InvokeAsync<DrivingSettings>("loadSettings");
                 audioVolume = Math.Clamp(AudioVolume, 0, 100);
                 gamepadSensitivity = savedSettings.GamepadSensitivity;
@@ -490,6 +492,7 @@
         {
             var json = JsonSerializer.Serialize(Controller.CaptureState());
             hasSavedSnapshot = await snapshotStorageModule.InvokeAsync<bool>("saveSnapshot", SnapshotKey, json);
+            await SavedSnapshotAvailabilityChanged.InvokeAsync(hasSavedSnapshot);
             snapshotError = !hasSavedSnapshot;
             snapshotMessage = hasSavedSnapshot ? "Simulation saved on this device. Import the same route and select the same consist to restore it." : "Browser storage is unavailable or full; the simulation was not saved.";
         }
@@ -519,6 +522,7 @@
     {
         if (snapshotStorageModule is null) return;
         hasSavedSnapshot = !await snapshotStorageModule.InvokeAsync<bool>("clearSnapshot", SnapshotKey);
+        await SavedSnapshotAvailabilityChanged.InvokeAsync(hasSavedSnapshot);
         snapshotError = hasSavedSnapshot;
         snapshotMessage = hasSavedSnapshot ? "The saved simulation could not be deleted from browser storage." : "Saved simulation deleted.";
     }
@@ -657,6 +661,23 @@
     }
 
     public Task StartFromMainMenuAsync() => StartAsync();
+
+    public async Task<bool> ResumeFromMainMenuAsync()
+    {
+        if (!hasSavedSnapshot || snapshotStorageModule is null)
+            return false;
+        await RestoreSimulationSnapshotAsync();
+        if (snapshotError)
+            return false;
+        await StartAsync();
+        return true;
+    }
+
+    public async Task ReplayFromMainMenuAsync()
+    {
+        await ResetAsync();
+        await StartAsync();
+    }
 
     private Task StartAsync()
     {
