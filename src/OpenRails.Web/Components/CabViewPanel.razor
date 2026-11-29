@@ -68,11 +68,25 @@
                         {
                             @if (CanActivateMouseControl(control))
                             {
-                                <button type="button" class="or-cab-positioned-control or-cab-mouse-control"
-                                        aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
-                                        title="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
-                                        style="@GetGraphicStyle(control, overlayGraphic)"
-                                        @onclick="() => ActivateMouseControl(control)"></button>
+                                @if (IsAnalogCabControl(control))
+                                {
+                                    <div class="or-cab-positioned-control or-cab-lever-overlay"
+                                         style="@GetGraphicStyle(control, overlayGraphic)">
+                                        <input type="range" min="0" max="100" step="1"
+                                               value="@GetControlPercent(control)"
+                                               aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                               disabled="@IsCabControlDisabled(control)"
+                                               @oninput="args => ChangeNativeCabLever(control, args)" />
+                                    </div>
+                                }
+                                else
+                                {
+                                    <button type="button" class="or-cab-positioned-control or-cab-mouse-control"
+                                            aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                            title="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                            style="@GetGraphicStyle(control, overlayGraphic)"
+                                            @onclick="() => ActivateMouseControl(control)"></button>
+                                }
                             }
                             else
                             {
@@ -206,6 +220,44 @@
             CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay or
             CabViewControlBinding.DoorControl or CabViewControlBinding.Doors or
             CabViewControlBinding.EmergencyBrake;
+    }
+
+    private static bool IsAnalogCabControl(CabViewControlDefinition control) =>
+        CabViewControlBindingResolver.Resolve(control) is
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.TrainBrakeLever or
+            CabViewControlBinding.HandbrakeLever;
+
+    private double GetControlPercent(CabViewControlDefinition control) =>
+        Controller is null ? 0 : CabViewControlBindingResolver.Resolve(control) switch
+        {
+            CabViewControlBinding.ThrottleLever => Controller.ThrottlePercent,
+            CabViewControlBinding.TrainBrakeLever => Controller.BrakePercent,
+            CabViewControlBinding.HandbrakeLever => Controller.HandbrakePercent,
+            _ => 0
+        };
+
+    private bool IsCabControlDisabled(CabViewControlDefinition control) =>
+        Controller is null || Controller.IsEmergencyStopApplied ||
+        (CabViewControlBindingResolver.Resolve(control) == CabViewControlBinding.ThrottleLever &&
+         (Controller.LeftDoorsOpen || Controller.RightDoorsOpen));
+
+    private void ChangeNativeCabLever(CabViewControlDefinition control, ChangeEventArgs args)
+    {
+        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var percent) || Controller is null)
+            return;
+        switch (CabViewControlBindingResolver.Resolve(control))
+        {
+            case CabViewControlBinding.ThrottleLever:
+                Controller.SetThrottle((float)percent);
+                break;
+            case CabViewControlBinding.TrainBrakeLever:
+                Controller.SetBrake(percent);
+                break;
+            case CabViewControlBinding.HandbrakeLever:
+                Controller.SetHandbrake(percent);
+                break;
+        }
     }
 
     private void ActivateMouseControl(CabViewControlDefinition control)
