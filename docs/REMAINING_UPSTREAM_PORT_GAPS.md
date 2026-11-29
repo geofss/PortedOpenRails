@@ -104,3 +104,17 @@ This checkpoint is not a claim of full upstream parity. The browser renderer sti
 - [Real-route validation checklist](REAL_ROUTE_VALIDATION.md)
 - [Original UI parity audit](ORIGINAL_UI_PORT_AUDIT.md)
 - [Multiplayer compatibility investigation](MULTIPLAYER_COMPATIBILITY_INVESTIGATION.md)
+
+
+## MainForm integration checkpoint — 2026-11-29
+
+The following browser workflows are now connected on `port/axle-drive-state-hardening`:
+
+- **Timetable player launch:** native timetable train columns resolve their .pat path and .con consist references; the first TrackPDP is checked against a TDB vector endpoint (25 m maximum); the route start/direction is applied; path waypoints are mapped to the connected route; the selected consist simulation setup is built; Start is enabled only after all references resolve. Remaining: native direction token semantics, departure clock/runtime, dwell/station dispatch and full timetable/AI service lifecycle.
+- **Activity environment:** season/weather overrides are exposed. Season selects seasonal terrain assets; rain/snow apply an approximate adhesion reduction to the browser traction model. Remaining: native precipitation visuals, weather randomness, time-of-day lighting and full MSTS environment simulation.
+- **Resume / Replay:** MainForm Resume restores a saved browser physics/driver snapshot and starts the session; Replay resets the controller, resets the Activity event/station-stop evaluator and clears the prior save. Snapshot identity is scoped to profile, route, consist, mode/session, start, and relevant environment/adhesion settings. Remaining: Activity event/evaluation state is not serialized in the physics snapshot; native save formats and dispatcher/AI state migration remain open.
+- **Options:** browser speed units, viewing radius, adhesion scale, gamepad sensitivity, telemetry CSV logger, Activity evaluation detail visibility and weather-adhesion experiment control are functional. Audio volume, graphics quality, autosave and keyboard bindings remain connected. Remaining: native FOV/LOD/shadow/AA/VSync controls, RailDriver hardware support, full native logging/evaluation formats, TCS/alerter/braking controls, localization/update controls and the rest of the upstream options model.
+- **Browser profiles:** named profiles have independent preferences and save-state namespaces. Content packages are still shared in the browser rather than isolated into independent per-profile installation roots.
+- **Main menu:** Logging toggles the browser telemetry logger; Tools includes route validation. Multiplayer and notification feed remain unavailable because their browser transport/feed backends are not implemented.
+
+No merge, branch deletion, main-branch cleanup or production deployment is part of this checkpoint. The latest branch head must still pass CI and desktop-browser acceptance against the authorized Demo Model 1 route before deployment.
