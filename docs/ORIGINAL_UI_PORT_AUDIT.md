@@ -28,23 +28,23 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 | Upstream control / behavior | Current browser status | Remaining work |
 |---|---|---|
 | Installation profiles | One browser content profile | Multiple named browser profiles, independent package namespaces, import/export and profile persistence |
-| Activity / Explore workflow | Activity selection, Explore option, route-path start/destination selectors, locomotive/consist selectors | Bind Explore path points to TDB traversal; exact locomotive-to-consist dependency and upstream enable rules |
-| Activity environment | Native metadata displayed | Editable time, duration, season, weather and difficulty defaults/overrides; apply them to the simulation/activity runtime |
-| Timetable set and timetable | Sets grouped by directory; native timetable file and train columns parsed | Native day model, weather/season/weather-file selection, selection persistence and full timetable runtime integration |
-| Timetable train | Train columns are selectable and briefing is displayed | Resolve train path/consist/direction/start into a runnable player service and enable Start only when all references validate |
-| Singleplayer Start | Enabled only for selected native activity with a valid connected route and initialized simulation; action navigates to driving panel | Match upstream action lifecycle and start semantics; add validated Explore and timetable start paths |
-| Resume / Replay | Disabled intentionally | Port native save enumeration, compatibility checks, restore, replay selection and state migration |
+| Activity / Explore workflow | Activity selection, Explore option, native .pat start/destination selection, TDB vector/direction binding with 25 m guard, locomotive/consist selectors | Full native selection dependency rules and exact upstream behavior for every Activity mode |
+| Activity environment | Native time/duration/difficulty metadata; season/weather overrides; seasonal terrain asset selection; rain/snow adhesion reduction in browser consist physics | Native time/duration/difficulty overrides, precipitation visuals, complete weather/lighting and native environment simulation |
+| Timetable set and timetable | Sets grouped by directory; native timetable file and train columns parsed; train metadata exposes path, consist, direction, departure and stops | Native day/environment model is not present in the currently parsed header; timetable set persistence and full multi-service dispatcher/runtime parity remain open |
+| Timetable train | Selected train resolves native .pat path and .con consist, maps first TrackPDP to TDB start/direction, projects waypoints onto connected route, builds consist setup and enables validated Start | Native timetable direction token interpretation, departure clock semantics, stop dwell/dispatch and full timetable AI traffic lifecycle |
+| Singleplayer Start | MainForm command starts the active driving component for validated Activity, Explore or Timetable train sessions | Exact native lifecycle parity, intro/tutorial modes and activity event state migration |
+| Resume / Replay | MainForm Resume restores the profile/session-scoped browser physics and driver snapshot before starting; Replay resets the selected controller and clears the previous save | Native save formats/enumeration, Activity event/evaluation state restoration, dispatcher/AI state migration and upstream save compatibility |
 | Multiplayer | Client/server panel shown disabled | Browser-compatible transport, protocol/session lifecycle, username/host validation, resume and start actions |
-| Options — General | Basic browser preferences persist | Port native settings model, all General controls, validation, telemetry/update integration and migration |
-| Options — Audio | Browser output preference only | Connect audio mixer and port sound volume/detail/external balance |
-| Options — Video | Route viewer has separate camera/quality controls | Map upstream viewing distance, FOV, LOD, object density, antialiasing, shadows, wire, signal glow, VSync and environment controls to renderer |
-| Options — Simulation | Page inventory and descriptions shown | Port and apply native locomotive/activity/physics/adhesion/braking/TCS/alerter options |
+| Options — General | Browser autosave interval, speed units and named preference profiles persist; content package storage is shared across profiles | Native language/update/telemetry and independent per-profile content roots |
+| Options — Audio | Volume controls active browser sound engine | Native Open Rails WAV mixer, external/internal balance and sound detail parity |
+| Options — Video | Low/Medium/High quality and configurable camera-centred terrain/WORLD streaming radius | FOV, LOD bias, object density, antialiasing, shadows, wire, signal glow and VSync parity |
+| Options — Simulation | Adhesion coefficient scale changes browser traction limits | Native locomotive/activity/physics/braking/TCS/alerter options and complete model parity |
 | Options — Keyboard | Browser command bindings can be captured, conflict-checked, reset and persisted; active driving controls consume the configured map | Full upstream command inventory, export/import and browser shortcut limitations remain |
-| Options — RailDriver | Unavailable | Browser device support and native calibration/mapping |
-| Options — Data logger / Evaluation | Inventory shown | Native log/event collection, configuration and downloadable output |
-| Options — System | Browser limitations described | Port applicable language/update/window/performance preferences; replace OS-only settings with browser equivalents |
-| Options — Experimental | Inventory shown | Port supported experimental settings and apply them to matching simulation systems |
-| Tools | Content and route diagnostics navigation | Port TestingForm and remaining upstream tool menu entries with real behavior |
+| Options — RailDriver | Browser gamepad trigger sensitivity is adjustable and shared with live controls | Dedicated RailDriver USB device mapping, calibration and native lever modes |
+| Options — Data logger / Evaluation | Live browser telemetry sampling with CSV export; Activity evaluation detail panel can be shown/hidden | Native logger schemas/event categories, evaluation file formats and upstream interval semantics |
+| Options — System | Browser profile option reset and named preference profile management | Independent profile content roots, language/update and native system settings |
+| Options — Experimental | Toggle for Activity rain/snow adhesion reductions in browser physics | Native activity/weather randomization and remaining experimental simulation flags |
+| Tools | Content manager and route validation/testing navigation | Remaining upstream TestingForm tools and diagnostic pages |
 | Documents | Documentation and source links | Match exact upstream menu inventory and localized destinations |
 | Notifications | Explicit unavailable state | Port update/notification feed, unread count, page/detail navigation and dismissal |
 | Details panel | Route/activity/consist diagnostics are present | Match upstream detail selection, ordering, description and briefing behavior |
@@ -109,3 +109,15 @@ This is a source-based parity audit, not a redesign brief. The browser UI must p
 - The same 25 m path-to-TDB alignment limit used for Activities is enforced; incomplete paths, missing TDB data and mismatched starts withhold Start with a visible explanation.
 - Changing the Explore start or destination re-resolves the path; changing the route start manually exposes a restore action.
 - MainForm Start is now eligible for a validated Explore session as well as a validated Activity. Timetable launch remains withheld until train-service path/consist/start resolution is complete.
+
+
+## Integrated MainForm workflow update — 2026-11-29
+
+- Timetable train launch now resolves the train column's native path reference to a route .pat definition and its consist reference to the imported rolling-stock catalog. It traces the path, validates its first TrackPDP against the TDB within 25 m, sets the connected route start/direction, maps the path waypoints to the connected route profile and builds the selected consist simulation setup. Start remains withheld if any required reference or setup is unavailable.
+- The timetable train detail panel shows the resolved path reference, consist, direction token, departure string and stop count. The timetable direction token is displayed but not yet interpreted as an independent native direction command; the .pat node order defines the current browser traversal direction.
+- Activity season/weather overrides now select the matching seasonal terrain asset folder. Clear/rain/snow selection also changes the browser prototype's wheel-rail adhesion coefficient. Precipitation visuals and full native environment/weather parity remain incomplete.
+- MainForm Resume and Replay commands are active. Resume restores the saved physics/driver snapshot for the current browser profile, route, consist and session identity before starting. Replay resets the controller and Activity event/station-stop evaluator and clears the previous saved snapshot.
+- General Options now includes speed units; Video Options controls terrain/WORLD viewing radius; Simulation Options controls the browser adhesion scale; RailDriver Options controls browser gamepad sensitivity; Data Logger captures live telemetry and exports CSV; Evaluation toggles the Activity event/station-stop detail panel; Experimental controls weather adhesion reduction.
+- Named browser profiles have independent preferences and save-state namespaces. Imported content packages remain shared across profiles; fully independent per-profile installation roots are not implemented.
+- MainForm Logging now enables the browser telemetry logger. The Tools menu exposes route validation instead of a disabled Testing command.
+- These are functional browser adaptations. Native Open Rails UI fidelity and unsupported native behaviors still require desktop comparison and route acceptance tests.
