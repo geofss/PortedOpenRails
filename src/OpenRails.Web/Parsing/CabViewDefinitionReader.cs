@@ -143,6 +143,7 @@ public sealed class CabViewDefinitionReader
         var direction = 0; var orientation = 0; var display = 0; var controlId = 0;
         var frames = 0; var framesX = 0; var framesY = 0;
         var positions = new List<int>();
+        var values = new List<double>();
         reader.MustMatch("(");
         reader.ParseBlock(new[]
         {
@@ -198,22 +199,48 @@ public sealed class CabViewDefinitionReader
             new STFReader.TokenProcessor("numpositions", () =>
             {
                 reader.MustMatch("(");
-                var count = reader.ReadInt(0);
-                for (var i = 0; i < count && !reader.EndOfBlock(); i++)
+                _ = reader.ReadInt(0);
+                while (!reader.EndOfBlock() && positions.Count < 100_000)
                     positions.Add(reader.ReadInt(0));
+                reader.SkipRestOfBlock();
+            }),
+            new STFReader.TokenProcessor("numvalues", () =>
+            {
+                reader.MustMatch("(");
+                _ = reader.ReadDouble(0);
+                while (!reader.EndOfBlock() && values.Count < 100_000)
+                    values.Add(reader.ReadDouble(0));
                 reader.SkipRestOfBlock();
             })
         });
+        if (positions.Count == 0 && values.Count > 0)
+            for (var i = 0; i < values.Count; i++) positions.Add(i);
+        if (positions.Count > 0)
+        {
+            var minimumPosition = positions.Min();
+            if (minimumPosition < 0)
+                for (var i = 0; i < positions.Count; i++) positions[i] -= minimumPosition;
+            if (positions.Any(position => position > 0xFFFF))
+                for (var i = 0; i < positions.Count; i++) positions[i] = i;
+            if (positions.Count > 1 && positions[0] > positions[^1])
+            {
+                var maximumPosition = positions.Max();
+                for (var i = 0; i < positions.Count; i++)
+                    positions[i] = maximumPosition - positions[i];
+            }
+        }
+        if (values.Any(value => !double.IsFinite(value)))
+            throw new InvalidDataException($"Cab-view '{sourcePath}' has a non-finite discrete value in {kind} control '{type}'.");
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(width) ||
             !double.IsFinite(height) || !double.IsFinite(minimum) || !double.IsFinite(maximum) ||
             !double.IsFinite(unitsExponent) || !double.IsFinite(unitsScale) || !double.IsFinite(unitsOffset) ||
             !double.IsFinite(cycleTime) || !double.IsFinite(valueIfDisabled) ||
             width < 0 || height < 0 || maximum < minimum || cycleTime < 0 ||
-            frames < 0 || framesX < 0 || framesY < 0 || positions.Any(position => position < 0))
+            frames < 0 || framesX < 0 || framesY < 0)
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
         return new CabViewControlDefinition(kind, type, label, graphic, style, units,
             screenPage, x, y, width, height, minimum, maximum, direction, orientation,
-            display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()),
+            display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()), Array.AsReadOnly(values.ToArray()),
             newScreenPage, mouseControl, unitsExponent, unitsScale, unitsOffset, cycleTime,
             disabledIfLowVoltagePowerOff, disabledIfCabPowerOff, hideIfDisabled, valueIfDisabled);
     }
@@ -259,7 +286,7 @@ public sealed record CabViewControlDefinition(string Kind, string ControlType, s
     string GraphicPath, string Style, string Units, string ScreenPage,
     double X, double Y, double Width, double Height, double Minimum, double Maximum,
     int Direction, int Orientation, int Display, int ControlId,
-    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions,
+    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions, IReadOnlyList<double> Values,
     string NewScreenPage, bool MouseControl, double UnitsExponent, double UnitsScale,
     double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,
     bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double ValueIfDisabled);
