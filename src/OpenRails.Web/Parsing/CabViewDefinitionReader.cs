@@ -118,16 +118,16 @@ public sealed class CabViewDefinitionReader
         reader.MustMatch("(");
         reader.ParseBlock(new[]
         {
-            new STFReader.TokenProcessor("hours", () => controls.Add(ReadControl(reader, sourcePath, "dialclock-hours"))),
-            new STFReader.TokenProcessor("minutes", () => controls.Add(ReadControl(reader, sourcePath, "dialclock-minutes"))),
-            new STFReader.TokenProcessor("seconds", () => controls.Add(ReadControl(reader, sourcePath, "dialclock-seconds")))
+            new STFReader.TokenProcessor("hours", () => controls.Add(ReadControl(reader, sourcePath, "dialclock-hours", "ORTS_HOURDIAL", 12))),
+            new STFReader.TokenProcessor("minutes", () => controls.Add(ReadControl(reader, sourcePath, "dialclock-minutes", "ORTS_MINUTEDIAL", 60))),
+            new STFReader.TokenProcessor("seconds", () => controls.Add(ReadControl(reader, sourcePath, "dialclock-seconds", "ORTS_SECONDDIAL", 60)))
         });
         return controls;
     }
 
-    private static CabViewControlDefinition ReadControl(STFReader reader, string sourcePath, string kind)
+    private static CabViewControlDefinition ReadControl(STFReader reader, string sourcePath, string kind, string? forcedType = null, double? forcedMaximum = null)
     {
-        var type = "";
+        var type = forcedType ?? "";
         var label = "";
         var graphic = "";
         var style = "";
@@ -142,7 +142,7 @@ public sealed class CabViewDefinitionReader
         var hideIfDisabled = false;
         var valueIfDisabled = 0d;
         var x = 0d; var y = 0d; var width = 0d; var height = 0d;
-        var minimum = 0d; var maximum = 1d;
+        var minimum = 0d; var maximum = forcedMaximum ?? 1d;
         var direction = 0; var orientation = 0; var display = 0; var controlId = 0;
         var frames = 0; var framesX = 0; var framesY = 0;
         var positions = new List<int>();
