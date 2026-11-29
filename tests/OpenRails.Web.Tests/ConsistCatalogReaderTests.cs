@@ -64,6 +64,7 @@ public sealed class ConsistCatalogReaderTests
                 Train ( TrainCfg ( "Duplicate" Wagon ( UiD ( 4 ) WagonData ( "CarA" "FolderA" ) ) Wagon ( UiD ( 4 ) WagonData ( "CarB" "FolderB" ) ) ) )
                 """),
             ("TRAINS/TRAINSET/FolderA/EngineA.eng", EngineFixture),
+            ("TRAINS/TRAINSET/FolderA/SOUND/engine.sms", "Tr_SMS ( )"),
             ("TRAINS/TRAINSET/FolderB/CarB.wag", WagonFixture),
             ("TRAINS/TRAINSET/FolderA/CarA.wag", WagonFixture),
             ("TRAINS/TRAINSET/FolderA/fixture.s", "shape bytes"),
@@ -94,6 +95,9 @@ public sealed class ConsistCatalogReaderTests
         Assert.Equal("TripleValve", metadata.BrakeEquipmentType);
         Assert.Equal(100, metadata.MaxBrakeForceN);
         Assert.Contains(result.CarAssets, asset => asset.IsEngine && asset.AssetPath == "TRAINS/TRAINSET/FolderA/EngineA.eng" && asset.TractionMetadata is not null);
+        var engineSounds = Assert.Single(result.CarAssets.Single(asset => asset.IsEngine).SoundScripts!);
+        Assert.True(engineSounds.Found);
+        Assert.Equal("TRAINS/TRAINSET/FolderA/SOUND/engine.sms", engineSounds.AssetPath);
         Assert.Contains(result.CarAssets, asset => !asset.IsEngine && asset.AssetPath == "TRAINS/TRAINSET/FolderB/CarB.wag");
     }
 
@@ -246,6 +250,7 @@ public sealed class ConsistCatalogReaderTests
 
     private const string EngineFixture = WagonFixture + """
         Engine (
+            Sound ( "engine.sms" )
             MaxForce ( 200000 )
             MaxContinuousForce ( 150000 )
             MaxPower ( 2000000 )
