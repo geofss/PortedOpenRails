@@ -7,7 +7,7 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<main class="shell">
+<main class="shell @(simulationStarted ? "simulation-active" : string.Empty)">
     <header class="or-mainform-heading">
         <h1>Open Rails</h1>
         <span>Desktop browser edition</span>
@@ -1033,6 +1033,7 @@
 
 @code {
     private TrainDrivingControls? drivingControls;
+    private bool simulationStarted;
     private bool isActivityMode = true;
     private bool isExploreMode;
     private bool showOptionsDialog;
@@ -1294,6 +1295,8 @@
         if (!CanStartSelectedMode || drivingControls is null)
             return;
         await drivingControls.StartFromMainMenuAsync();
+        simulationStarted = drivingControls.IsRunning;
+        await InvokeAsync(StateHasChanged);
     }
 
     private Task SetSavedSnapshotAvailabilityAsync(bool available)
@@ -1307,6 +1310,8 @@
         if (!CanResumeSelectedSession || drivingControls is null)
             return;
         hasSavedSimulationSnapshot = await drivingControls.ResumeFromMainMenuAsync();
+        simulationStarted = drivingControls.IsRunning;
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task ReplaySelectedSessionAsync()
@@ -1323,6 +1328,8 @@
             lastActivitySimulationTime = 0;
         }
         await drivingControls.ReplayFromMainMenuAsync();
+        simulationStarted = drivingControls.IsRunning;
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task SetBrowserAudioVolumeAsync(int value)
