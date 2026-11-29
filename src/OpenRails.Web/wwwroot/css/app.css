@@ -1179,10 +1179,14 @@ button:hover:not(:disabled),
 .shell.simulation-active .route-world-view > .route-camera-presets,
 .shell.simulation-active .route-world-advanced { display:none; }
 .shell.simulation-active .route-world-canvas { width:100vw; height:100vh; min-height:0; max-height:none; border-radius:0; }
-.shell.simulation-active #driving-controls { position:fixed; left:12px; bottom:12px; z-index:1002; width:min(440px,calc(100vw - 24px)); max-height:34vh; overflow:auto; padding:8px; border:1px solid #71808b; border-radius:8px; background:#101820eF; box-shadow:0 8px 30px #0008; }
+.shell.simulation-active #driving-controls { position:fixed; left:12px; bottom:12px; z-index:1002; width:min(360px,calc(100vw - 24px)); max-height:25vh; overflow:auto; padding:6px; border:1px solid #71808b; border-radius:8px; background:#101820eF; box-shadow:0 8px 30px #0008; }
 .shell.simulation-active #driving-controls .or-window-titlebar { cursor:default; }
 .shell.simulation-active #driving-controls .or-train-driving-window { margin:0; }
-.shell.simulation-active #driving-controls .or-driving-window-body { padding:6px; }
+.shell.simulation-active #driving-controls .or-driving-window-body { padding:4px; }
+.shell.simulation-active #driving-controls .hint { display:none; }
+.shell.simulation-active #driving-controls .package-actions { gap:4px; }
+.shell.simulation-active #driving-controls .package-actions button { min-height:28px; }
+.shell.simulation-active #driving-controls .or-window-titlebar { padding:2px 4px; }
 .shell.simulation-active #driving-controls .driving-settings,
 .shell.simulation-active #driving-controls .or-train-driving-status,
 .shell.simulation-active #driving-controls #driving-settings,
