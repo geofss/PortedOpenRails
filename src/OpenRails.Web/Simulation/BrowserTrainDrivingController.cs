@@ -85,7 +85,7 @@ public sealed class BrowserTrainDrivingController
         this.setup = setup ?? throw new ArgumentNullException(nameof(setup));
         this.axleWheelSpeedProvider = axleWheelSpeedProvider;
         this.sandingStateProvider = sandingStateProvider;
-        if (!double.IsFinite(adhesionCoefficientMultiplier) || adhesionCoefficientMultiplier is < 0 or > 1)
+        if (!double.IsFinite(adhesionCoefficientMultiplier) || adhesionCoefficientMultiplier is < 0 or > 4)
             throw new ArgumentOutOfRangeException(nameof(adhesionCoefficientMultiplier));
         adhesionCoefficientByCar = Array.AsReadOnly(Enumerable.Repeat(
             TrainCarAdhesionModel.DefaultAdhesionCoefficient * adhesionCoefficientMultiplier,
