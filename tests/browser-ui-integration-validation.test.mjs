@@ -35,6 +35,8 @@ assert.match(cab, /graphicImages.*TryGetValue.*GraphicPath/,
   "cab controls must load their original CVF graphic assets");
 assert.match(cab, /control.FramesX[\s\S]*control.FramesY/,
   "cab graphic rendering must use the native sprite-sheet grid");
+assert.match(cab, /CabViewSpriteFrameSelector\\.SelectFrame/,
+  "the live cab component must use the tested CVF sprite-frame selector");
 assert.match(cab, /control.Positions.Count > 0[\s\S]*frameCount - 1/,
   "cab animation frame selection must honor native position tables and control scale");
 assert.match(cab, /background-position:/,
