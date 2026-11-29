@@ -271,7 +271,6 @@ export function resolveSoundAssetCandidates(scriptPath, samplePath) {
     const directory = script.includes("/") ? script.slice(0, script.lastIndexOf("/") + 1) : "";
     const candidates = [
         directory + sample,
-        directory + "SOUND/" + sample,
         "SOUND/" + sample
     ];
     return [...new Set(candidates)];
