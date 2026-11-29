@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [app, driving, routeViewer, cab, renderer, spriteSelector] = await Promise.all([
+const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger] = await Promise.all([
   read("../src/OpenRails.Web/App.razor"),
   read("../src/OpenRails.Web/Components/TrainDrivingControls.razor"),
   read("../src/OpenRails.Web/Components/RouteTerrainViewer.razor"),
   read("../src/OpenRails.Web/Components/CabViewPanel.razor"),
   read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js"),
-  read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs")
+  read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs"),
+  read("../src/OpenRails.Web/wwwroot/js/train-data-logger.js")
 ]);
 
 assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
@@ -98,5 +99,39 @@ assert.match(app, /RestoreExplorePathStartAsync/,
 
 assert.match(app, /selectedExploreStartTrackNodeIndex = null;[\\s\\S]*?explorePathWarning = null;[\\s\\S]*?isExploreMode = false;/,
   "changing routes must invalidate the previous Explore path-to-TDB binding");
+
+
+assert.match(app, /selectedTimetableTrainDefinition is not null[\\s\\S]*?selectedTimetableRoutePath is not null[\\s\\S]*?CanDriveLoadedRoute/,
+  "Timetable Start must require a resolved train, native path, matching start and runnable consist");
+assert.match(app, /train\\.Path[\\s\\S]*?path\\.PathId[\\s\\S]*?train\\.Consist/,
+  "timetable train metadata must resolve both the native path and consist");
+assert.match(app, /ServiceRoutePositionResolver\\.Resolve\\([\\s\\S]*?timetablePath\\.TraceMainRoute\\(\\)/,
+  "timetable path waypoints must be projected onto the connected route before session construction");
+assert.match(app, /RestoreTimetablePathStartAsync/,
+  "timetable launch must expose a restore action if the user changes its required path start");
+assert.match(app, /ResumeFromMainMenuAsync[\\s\\S]*?RestoreSimulationSnapshotAsync[\\s\\S]*?StartAsync/,
+  "MainForm Resume must restore the saved simulation before resuming the session");
+assert.match(app, /ReplayFromMainMenuAsync[\\s\\S]*?ResetAsync[\\s\\S]*?StartAsync/,
+  "MainForm Replay must reset the selected session before starting it again");
+assert.match(driving, /SavedSnapshotAvailabilityChanged/,
+  "driving controls must report saved-session availability to the MainForm");
+assert.match(app, /BrowserInstallationProfile[\\s\\S]*?SwitchInstallationProfileAsync[\\s\\S]*?CreateInstallationProfileAsync/,
+  "the browser must support multiple named preference profiles");
+assert.match(app, /browserSpeedUnit[\\s\\S]*?browserViewDistanceKm[\\s\\S]*?browserAdhesionScalePercent/,
+  "General, Video and Simulation options must persist functional browser settings");
+assert.match(app, /ChangeActivitySeasonOverride[\\s\\S]*?ChangeActivityWeatherOverride[\\s\\S]*?ActivityTerrainSeasonFolder/,
+  "Activity environment overrides must update the route's seasonal terrain selection");
+assert.match(app, /ActivityWeatherAdhesionMultiplier[\\s\\S]*?adhesionCoefficientMultiplier:/,
+  "Activity weather must feed the consist's wheel-rail adhesion coefficient");
+assert.match(routeViewer, /SessionTerrainSeasonFolder[\\s\\S]*?ViewDistanceKm[\\s\\S]*?radiusMeters: Math\\.Clamp/,
+  "Activity season and Video viewing radius must reach the terrain/scenery viewport");
+assert.match(driving, /CaptureDataLogSample[\\s\\S]*?ExportDataLogAsync[\\s\\S]*?downloadCsv/,
+  "the Data logger must capture live telemetry and export CSV");
+assert.match(dataLogger, /URL\\.createObjectURL[\\s\\S]*?link\\.download/,
+  "browser telemetry CSV export must use a downloadable Blob URL");
+assert.match(app, /browserGamepadSensitivity[\\s\\S]*?GamepadSensitivityChanged/,
+  "RailDriver Options must expose the working browser gamepad sensitivity control");
+assert.match(app, /browserEvaluationDetailsEnabled/,
+  "Evaluation Options must control the Activity evaluation detail panel");
 
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
