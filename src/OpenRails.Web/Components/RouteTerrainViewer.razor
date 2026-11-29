@@ -10,6 +10,7 @@
     <h3>Open Rails · 3D Simulation</h3>
     <p class="hint">Original route terrain, track geometry, scenery and rolling stock are rendered in this 3D simulation view. Drag to orbit and tilt, scroll to zoom.</p>
     <div class="route-camera-presets" role="group" aria-label="Route preview camera presets">
+        <button type="button" class="secondary" @onclick="ToggleFullscreenAsync">@(isFullscreen ? "Exit fullscreen" : "Fullscreen")</button>
         <button type="button" class="secondary" aria-pressed="@(cameraPreset == "overview")" @onclick='() => SetCameraPreset("overview")'>Overview</button>
         <button type="button" class="secondary" aria-pressed="@(cameraPreset == "trackside")" @onclick='() => SetCameraPreset("trackside")'>Trackside</button>
         <button type="button" class="secondary" aria-pressed="@(cameraPreset == "topdown")" @onclick='() => SetCameraPreset("topdown")'>Top-down</button>
@@ -390,6 +391,7 @@
     private bool trackGeometryTruncated;
     private string qualityPreset = "high";
     private string cameraPreset = "overview";
+    private bool isFullscreen;
     private string? qualityStorageWarning;
     private int TerrainVertexLimit => qualityPreset switch { "low" => 80_000, "medium" => 200_000, _ => 500_000 };
     private int GeometryVertexLimit => qualityPreset switch { "low" => 100_000, "medium" => 250_000, _ => 500_000 };
@@ -405,6 +407,19 @@
     private readonly List<string> rollingStockIssues = [];
 
     private Task ResetQuality() => ChangeQuality(new ChangeEventArgs { Value = "high" });
+
+    private async Task ToggleFullscreenAsync()
+    {
+        try
+        {
+            isFullscreen = await JS.InvokeAsync<bool>("openRailsFullscreen.toggle", "main.shell");
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (JSException ex)
+        {
+            renderError = $"Fullscreen is unavailable: {ex.Message}";
+        }
+    }
 
     private async Task SetCameraPreset(string preset)
     {
