@@ -163,13 +163,17 @@ assert.deepEqual(nativeDiscreteEvents.samples.map(sample => sample.trigger), [
 const nativePlaybackModes = parseSoundScript(`
 Tr_SMS (
     Stream (
-        Discrete_Trigger (
-            16
-            PlayOneShot ( FileName ( "single.wav" ) )
-            StartLoop ( FileName ( "loop.wav" ) )
-        )
+        Discrete_Trigger ( 16 PlayOneShot ( 1 File ( "single.wav" 1 ) ) )
+        Discrete_Trigger ( 17 StartLoop ( 1 File ( "loop.wav" 1 ) ) )
+        Initial_Trigger ( PlayOneShot ( 1 File ( "startup.wav" 1 ) ) )
     )
 )`);
-assert.deepEqual(nativePlaybackModes.samples.map(sample => sample.loop), [false, true]);
+assert.deepEqual(nativePlaybackModes.samples.map(sample => sample.path), [
+    "single.wav", "loop.wav", "startup.wav"
+]);
+assert.deepEqual(nativePlaybackModes.samples.map(sample => sample.loop), [false, true, false]);
+assert.deepEqual(nativePlaybackModes.samples.map(sample => sample.trigger), [
+    "ThrottleChange", "TrainBrakeChange", "Initial_Trigger"
+]);
 
 console.log("Native sound-script loading, WAV decoding, fallback lookup and cleanup tests passed.");
