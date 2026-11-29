@@ -126,6 +126,14 @@
                                 <button type="button" disabled="@(!Controller.CanOpenDoors && !Controller.RightDoorsOpen)" @onclick="ToggleRightDoors">@(Controller.RightDoorsOpen ? "Close right" : "Open right")</button>
                             </div>
                         }
+                        else if (binding == CabViewControlBinding.Doors && control.Kind.Equals("twostate", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="or-cab-command-pair">
+                                <button type="button" disabled="@(!Controller.CanOpenDoors && !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen))" @onclick="TogglePassengerDoors">
+                                    @((Controller.LeftDoorsOpen || Controller.RightDoorsOpen) ? "Close doors" : "Open doors")
+                                </button>
+                            </div>
+                        }
                         else if (binding == CabViewControlBinding.EmergencyBrake && control.Kind.Equals("twostate", StringComparison.OrdinalIgnoreCase))
                         {
                             <button type="button" class="danger" disabled="@Controller.IsEmergencyStopApplied" @onclick="Controller.ApplyEmergencyStop">Apply emergency brake</button>
@@ -187,7 +195,8 @@
                command.Contains("BRAKE", StringComparison.Ordinal) ||
                command.Contains("REVERS", StringComparison.Ordinal) ||
                command.Contains("HANDBRAKE", StringComparison.Ordinal) ||
-               command.Contains("EMERGENCY", StringComparison.Ordinal);
+               command.Contains("EMERGENCY", StringComparison.Ordinal) ||
+               command.Contains("DOOR", StringComparison.Ordinal);
     }
 
     private void ActivateMouseControl(CabViewControlDefinition control)
@@ -202,6 +211,14 @@
         {
             if (Controller.IsEmergencyStopApplied) Controller.ReleaseEmergencyStop();
             else Controller.ApplyEmergencyStop();
+        }
+        else if (command.Contains("DOOR", StringComparison.Ordinal))
+        {
+            if (!Controller.CanOpenDoors && !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen)) return;
+            var left = command.Contains("LEFT", StringComparison.Ordinal) || !command.Contains("RIGHT", StringComparison.Ordinal);
+            var right = command.Contains("RIGHT", StringComparison.Ordinal) || !command.Contains("LEFT", StringComparison.Ordinal);
+            Controller.SetDoors(left ? !Controller.LeftDoorsOpen : Controller.LeftDoorsOpen,
+                right ? !Controller.RightDoorsOpen : Controller.RightDoorsOpen);
         }
         else if (command.Contains("HANDBRAKE", StringComparison.Ordinal))
             Controller.SetHandbrake(Controller.HandbrakePercent >= 100 ? 0 : Controller.HandbrakePercent + 10);
@@ -248,7 +265,7 @@
             Controller.SetHandbrake(value);
     }
 
-    private void ToggleLeftDoors()
+    private void TogglePassengerDoors()\n    {\n        if (Controller is not null)\n        {\n            var open = !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen);\n            Controller.SetDoors(open, open);\n        }\n    }\n\n    private void ToggleLeftDoors()
     {
         if (Controller is not null)
             Controller.SetDoors(!Controller.LeftDoorsOpen, Controller.RightDoorsOpen);
