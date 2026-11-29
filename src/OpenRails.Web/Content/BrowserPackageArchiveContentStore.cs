@@ -9,14 +9,14 @@ namespace OpenRails.Web.Content;
 /// </summary>
 public static class BrowserPackageArchiveContentStore
 {
-    public static async Task<IReadOnlyList<string>> ListPathsAsync(IJSRuntime js, string archiveId)
+    public static async Task<IReadOnlyList<string>> ListPathsAsync(IJSRuntime js, string archiveId, string profileId = "default")
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentException.ThrowIfNullOrWhiteSpace(archiveId);
         var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-indexer.js");
         try
         {
-            return await module.InvokeAsync<string[]>("listEntries", archiveId);
+            return await module.InvokeAsync<string[]>("listEntries", archiveId, profileId);
         }
         finally
         {
@@ -29,7 +29,8 @@ public static class BrowserPackageArchiveContentStore
         string archiveId,
         string virtualPath,
         long maximumEntryBytes = BrowserPackageArchiveLimits.MaxArchiveBytes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string profileId = "default")
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentException.ThrowIfNullOrWhiteSpace(archiveId);
@@ -42,7 +43,7 @@ public static class BrowserPackageArchiveContentStore
         try
         {
             var reference = await module.InvokeAsync<IJSStreamReference>(
-                "openEntry", cancellationToken, archiveId, virtualPath);
+                "openEntry", cancellationToken, archiveId, virtualPath, profileId);
             try
             {
                 var stream = await reference.OpenReadStreamAsync(maximumEntryBytes, cancellationToken);
