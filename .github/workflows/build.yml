@@ -43,6 +43,11 @@ jobs:
       - name: Publish WebAssembly app
         run: dotnet publish src/OpenRails.Web/OpenRails.Web.csproj --configuration Release --no-restore --output artifacts/publish
 
+      - name: Stage same-origin Demo Model 1 route asset
+        run: |
+          curl --fail --location --retry 3 --output artifacts/publish/wwwroot/DemoModel1.zip https://static.openrails.org/files/DemoModel1.zip
+          echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  artifacts/publish/wwwroot/DemoModel1.zip" | sha256sum --check
+
       - name: Set GitHub Pages base path
         run: sed -i 's|<base href="/" />|<base href="/PortedOpenRails/" />|' artifacts/publish/wwwroot/index.html
       - name: Set relative base path for downloadable preview
@@ -82,10 +87,8 @@ jobs:
       - name: Assemble Demo Model 1 ready-to-import bundle
         if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: |
-          mkdir -p artifacts/demo-model-1-preview/app artifacts/demo-model-1-preview/content
+          mkdir -p artifacts/demo-model-1-preview/app
           cp -a artifacts/publish/wwwroot/. artifacts/demo-model-1-preview/app/
-          curl --fail --location --retry 3 --output artifacts/demo-model-1-preview/content/DemoModel1.zip https://static.openrails.org/files/DemoModel1.zip
-          echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  artifacts/demo-model-1-preview/content/DemoModel1.zip" | sha256sum --check
           cat > artifacts/demo-model-1-preview/README.txt <<'EOF'
           PortedOpenRails + authorized Demo Model 1 preview
 
@@ -93,9 +96,9 @@ jobs:
           2. Open a terminal in the app folder and run:
                  python -m http.server 8000
           3. Browse to http://localhost:8000/
-          4. In Content packages, choose the route ZIP at ../content/DemoModel1.zip.
-          5. The 272 MB route is handled by the disk-backed OPFS importer. Index ZIP contents,
-             then choose the Scottish Capital Express route and Load route into simulator.
+          4. The app includes the authorized Demo Model 1 archive and installs it into OPFS
+             automatically on first launch. If needed, use the route recovery prompt.
+          5. The 272 MB route is handled by the disk-backed OPFS installer and importer.
 
           Do not open app/index.html directly using file://.
           Target: desktop-class browsers. Browser storage quota and the 2 GiB expanded-content
