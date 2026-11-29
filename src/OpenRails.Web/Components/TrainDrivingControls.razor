@@ -656,6 +656,8 @@
         simulationError = null;
     }
 
+    public Task StartFromMainMenuAsync() => StartAsync();
+
     private Task StartAsync()
     {
         if (isRunning)
