@@ -22,7 +22,7 @@
                     .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     <button type="button" aria-pressed="@(string.Equals(activeScreenPage, page, StringComparison.OrdinalIgnoreCase))"
-                            @onclick="() => SelectScreenPage(page)">@page</button>
+                            @onclick="() => SelectScreenPage(page)">@@page</button>
                 }
             </nav>
         }
