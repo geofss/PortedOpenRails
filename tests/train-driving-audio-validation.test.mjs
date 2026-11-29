@@ -143,4 +143,22 @@ await assert.rejects(
 dispose();
 delete globalThis.window;
 
+const nativeDiscreteEvents = parseSoundScript(`
+Tr_SMS (
+    Streams (
+        Stream (
+            Triggers (
+                Discrete_Trigger ( 16 FileName ( "throttle.wav" ) )
+                Discrete_Trigger ( 17 FileName ( "brake.wav" ) )
+                Discrete_Trigger ( 105 FileName ( "door-open.wav" ) )
+                Discrete_Trigger ( 106 FileName ( "door-close.wav" ) )
+                Discrete_Trigger ( 999 FileName ( "unknown.wav" ) )
+            )
+        )
+    )
+)`);
+assert.deepEqual(nativeDiscreteEvents.samples.map(sample => sample.trigger), [
+    "ThrottleChange", "TrainBrakeChange", "DoorOpen", "DoorClose", "MSTS_Event_999"
+]);
+
 console.log("Native sound-script loading, WAV decoding, fallback lookup and cleanup tests passed.");
