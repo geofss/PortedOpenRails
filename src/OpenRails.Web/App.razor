@@ -1146,6 +1146,9 @@
             selectedTimetable = null;
             selectedTimetableTrain = null;
             selectedTimetableTrainDefinition = null;
+            selectedTimetableRoutePath = null;
+            timetableStartTrackNodeIndex = null;
+            timetableLaunchError = null;
         }
         else
         {
@@ -1784,6 +1787,7 @@
             ? (isExploreMode ? $"explore:{selectedExplorePathId}" : $"activity:{selectedActivityPath}")
             : $"timetable:{selectedTimetablePath}:{selectedTimetableTrain}",
         activitySeasonOverride, activityWeatherOverride, browserWeatherAdhesionEnabled,
+        browserAdhesionScalePercent,
         selectedTrackNodeIndex, reverseRouteStart,
         string.Join(",", selectedBranchTrackNodeIndices.OrderBy(pair => pair.Key)
             .Select(pair => $"{pair.Key}:{pair.Value}")));
@@ -1949,6 +1953,8 @@
         timetableStartTrackNodeIndex = null;
         timetableLaunchError = null;
         selectedActivityMetadata = null;
+        activitySeasonOverride = null;
+        activityWeatherOverride = null;
         selectedActivityEvents = null;
         selectedActivityPassengerService = null;
         selectedActivityPassengerPlatformBinding = null;
