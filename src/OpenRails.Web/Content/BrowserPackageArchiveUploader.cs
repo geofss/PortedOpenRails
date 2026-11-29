@@ -9,13 +9,13 @@ namespace OpenRails.Web.Content;
 /// </summary>
 public static class BrowserPackageArchiveUploader
 {
-    public static async Task<IReadOnlyList<StoredBrowserPackage>> ListAsync(IJSRuntime js)
+    public static async Task<IReadOnlyList<StoredBrowserPackage>> ListAsync(IJSRuntime js, string profileId)
     {
         ArgumentNullException.ThrowIfNull(js);
         var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
         try
         {
-            return await module.InvokeAsync<StoredBrowserPackage[]>("listArchives");
+            return await module.InvokeAsync<StoredBrowserPackage[]>("listArchives", profileId);
         }
         finally
         {
@@ -23,14 +23,14 @@ public static class BrowserPackageArchiveUploader
         }
     }
 
-    public static async Task DeleteAsync(IJSRuntime js, string id)
+    public static async Task DeleteAsync(IJSRuntime js, string id, string profileId)
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
         try
         {
-            await module.InvokeVoidAsync("deleteArchive", id);
+            await module.InvokeVoidAsync("deleteArchive", id, profileId);
         }
         finally
         {
@@ -42,7 +42,7 @@ public static class BrowserPackageArchiveUploader
         IJSRuntime js,
         IBrowserFile file,
         DotNetObjectReference<BrowserPackageUploadProgress> progress,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string profileId = "default")
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentNullException.ThrowIfNull(file);
@@ -67,7 +67,8 @@ public static class BrowserPackageArchiveUploader
                 file.Size,
                 BrowserPackageArchiveLimits.MaxArchiveBytes,
                 BrowserPackageArchiveLimits.MaximumQuotaSafetyMarginBytes,
-                progress);
+                progress,
+                profileId);
         }
         finally
         {
