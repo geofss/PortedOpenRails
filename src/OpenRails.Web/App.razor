@@ -1454,6 +1454,8 @@
 
     private async Task SwitchInstallationProfileAsync(ChangeEventArgs args)
     {
+        if (drivingControls?.IsRunning == true)
+            return;
         var nextId = args.Value?.ToString();
         if (string.IsNullOrWhiteSpace(nextId) || installationProfiles.All(profile => profile.Id != nextId) ||
             nextId == activeProfileId)
@@ -1499,8 +1501,11 @@
         selectedExploreStart = ExploreStartChoices.FirstOrDefault();
         selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
         selectedExploreStartTrackNodeIndex = null;
+        selectedExploreStartReversed = false;
         explorePathWarning = null;
+        activityParseError = null;
         selectedBranchTrackNodeIndices.Clear();
+        selectedConsistName = consistCatalog?.Consists.FirstOrDefault()?.Name;
         var routeStart = RouteStartOptions.FirstOrDefault();
         selectedTrackNodeIndex = routeStart?.TrackNodeIndex ?? 0;
         reverseRouteStart = routeStart is not null && loadedRoute is not null &&
@@ -1510,6 +1515,8 @@
 
     private async Task CreateInstallationProfileAsync()
     {
+        if (drivingControls?.IsRunning == true)
+            return;
         var name = newInstallationProfileName.Trim();
         if (name.Length is < 1 or > 40 || installationProfiles.Count >= 20 ||
             installationProfiles.Any(profile => profile.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -1522,11 +1529,12 @@
         await PersistInstallationProfilesAsync();
         await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
         await SaveBrowserPreferencesAsync();
+        await ResetSelectedSessionForProfileSwitchAsync();
     }
 
     private async Task DeleteInstallationProfileAsync()
     {
-        if (activeProfileId == "default")
+        if (drivingControls?.IsRunning == true || activeProfileId == "default")
             return;
         var deletedId = activeProfileId;
         installationProfiles.RemoveAll(profile => profile.Id == deletedId);
@@ -1535,6 +1543,7 @@
         await PersistInstallationProfilesAsync();
         await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
         await LoadBrowserPreferencesAsync();
+        await ResetSelectedSessionForProfileSwitchAsync();
     }
 
     private void OpenOptionsDialog()
