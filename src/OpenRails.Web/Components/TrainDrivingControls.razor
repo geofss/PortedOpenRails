@@ -215,7 +215,9 @@
     private BrowserSoundAssetReader? soundAssetReader;
     private IVirtualContentStore? soundAssetStore;
     private readonly HashSet<string> loadedNativeSoundScripts = new(StringComparer.OrdinalIgnoreCase);
-    private bool previousNativeBrakeTrigger;
+    private float lastNativeThrottlePercent = float.NaN;
+    private double lastNativeBrakePercent = double.NaN;
+    private TrainReverserPosition lastNativeReverserPosition = TrainReverserPosition.Forward;
     private bool audioEnabled;
     private int audioVolume = 35;
     private int gamepadSensitivity = 100;
@@ -550,6 +552,17 @@
         }
     }
 
+    private async Task TriggerNativeSoundEventAsync(string eventName)
+    {
+        if (audioModule is null || loadedNativeSoundScripts.Count == 0)
+            return;
+        foreach (var scriptPath in loadedNativeSoundScripts)
+        {
+            try { await audioModule.InvokeVoidAsync("triggerSoundScript", scriptPath, eventName); }
+            catch (JSException) { }
+        }
+    }
+
     private async Task LoadNativeSoundScriptsAsync()
     {
         if (ContentStore is null || audioModule is null || CarAssets.Count == 0)
@@ -588,17 +601,32 @@
                 simulationError = $"Native sound script '{script.FileName}' could not be loaded: {exception.Message}";
             }
         }
+        lastNativeThrottlePercent = Controller.ThrottlePercent;
+        lastNativeBrakePercent = Controller.BrakePercent;
+        lastNativeReverserPosition = Controller.ReverserPosition;
     }
 
     private void ToggleLeftDoors()
     {
-        try { Controller.SetDoors(!Controller.LeftDoorsOpen, Controller.RightDoorsOpen); simulationError = null; }
+        try
+        {
+            var opening = !Controller.LeftDoorsOpen;
+            Controller.SetDoors(opening, Controller.RightDoorsOpen);
+            simulationError = null;
+            _ = TriggerNativeSoundEventAsync(opening ? "DoorOpen" : "DoorClose");
+        }
         catch (InvalidOperationException exception) { simulationError = exception.Message; }
     }
 
     private void ToggleRightDoors()
     {
-        try { Controller.SetDoors(Controller.LeftDoorsOpen, !Controller.RightDoorsOpen); simulationError = null; }
+        try
+        {
+            var opening = !Controller.RightDoorsOpen;
+            Controller.SetDoors(Controller.LeftDoorsOpen, opening);
+            simulationError = null;
+            _ = TriggerNativeSoundEventAsync(opening ? "DoorOpen" : "DoorClose");
+        }
         catch (InvalidOperationException exception) { simulationError = exception.Message; }
     }
 
@@ -622,7 +650,10 @@
         runCancellation = new CancellationTokenSource();
         Controller.Resume();
         if (audioEnabled && audioModule is not null)
+        {
             _ = audioModule.InvokeVoidAsync("setEnabled", true);
+            _ = TriggerNativeSoundEventAsync("EnginePowerOn");
+        }
         isRunning = true;
         runTask = RunLoopAsync(runCancellation.Token);
         return Task.CompletedTask;
@@ -695,13 +726,18 @@
                 if (audioEnabled && audioModule is not null)
                 {
                     await audioModule.InvokeVoidAsync("update", Controller.ThrottlePercent, speedKmh, Controller.BrakePercent);
-                    var nativeBrakeActive = Controller.BrakePercent > 0.5;
-                    if (nativeBrakeActive && !previousNativeBrakeTrigger)
-                    {
-                        foreach (var scriptPath in loadedNativeSoundScripts)
-                            await audioModule.InvokeVoidAsync("triggerSoundScript", scriptPath, "Brake_Trigger");
-                    }
-                    previousNativeBrakeTrigger = nativeBrakeActive;
+                    if (float.IsFinite(lastNativeThrottlePercent) &&
+                        Math.Abs(Controller.ThrottlePercent - lastNativeThrottlePercent) > 0.01f)
+                        await TriggerNativeSoundEventAsync("ThrottleChange");
+                    if (double.IsFinite(lastNativeBrakePercent) &&
+                        Math.Abs(Controller.BrakePercent - lastNativeBrakePercent) > 0.01)
+                        await TriggerNativeSoundEventAsync("TrainBrakeChange");
+                    if (Controller.ReverserPosition != lastNativeReverserPosition)
+                        await TriggerNativeSoundEventAsync(Controller.ReverserPosition == TrainReverserPosition.Neutral
+                            ? "ReverserToNeutral" : "ReverserToForwardBackward");
+                    lastNativeThrottlePercent = Controller.ThrottlePercent;
+                    lastNativeBrakePercent = Controller.BrakePercent;
+                    lastNativeReverserPosition = Controller.ReverserPosition;
                 }
                 frameCount++;
                 if (frameCount % 2 == 0)
@@ -728,6 +764,8 @@
     {
         Controller.Pause();
         isRunning = false;
+        if (audioEnabled && audioModule is not null)
+            await TriggerNativeSoundEventAsync("EnginePowerOff");
         if (audioModule is not null)
         {
             try { await audioModule.InvokeVoidAsync("setEnabled", false); } catch (JSException) { }
