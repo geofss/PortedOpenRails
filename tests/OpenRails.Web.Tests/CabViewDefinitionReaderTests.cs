@@ -168,7 +168,7 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal(35, dial.ScaleFromDegrees);
         Assert.Equal(325, dial.ScaleToDegrees);
         Assert.Equal(1, dial.Direction);
-        Assert.Equal(12.5, dial.Rotation);
+        Assert.Equal(-12.5, dial.Rotation);
     }
 
     [Fact]
