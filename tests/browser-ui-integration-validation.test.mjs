@@ -134,4 +134,18 @@ assert.match(app, /browserGamepadSensitivity[\s\S]*?GamepadSensitivityChanged/,
 assert.match(app, /browserEvaluationDetailsEnabled/,
   "Evaluation Options must control the Activity evaluation detail panel");
 
+
+assert.match(app, /TimetableConsistResolver\\(\\)\\.Resolve[\\s\\S]*?selectedTimetableCarAssets/,
+  "timetable #consist expressions must resolve combined and reverse sub-consists before launch");
+assert.match(app, /timetableSeasonSelection[\\s\\S]*?timetableWeatherSelection[\\s\\S]*?ApplyTimetableEnvironmentAsync/,
+  "Timetable mode must expose independent season and static weather selections");
+assert.match(app, /TimeOnly\\.TryParseExact[\\s\\S]*?timetableStartClockSeconds/,
+  "Timetable player trains must validate and apply their native 24-hour #start clock");
+assert.match(app, /timetablelist-or[\\s\\S]*?ReadLineAsync[\\s\\S]*?selectedTimetableGroupMembers/,
+  "native timetable group files must resolve their listed timetable files");
+assert.match(viewer, /SessionClockOffsetSeconds[\\s\\S]*?SceneAnimationTimeSeconds/,
+  "the timetable departure clock must offset animated route and rolling-stock scene time");
+assert.match(app, /SessionClockOffsetSeconds="timetableStartClockSeconds/,
+  "the timetable departure clock must be passed into the route viewer");
+
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
