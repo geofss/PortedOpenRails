@@ -1198,3 +1198,10 @@ button:hover:not(:disabled),
 .shell.simulation-active #driving-controls .table-scroll { display:none; }
 .shell.simulation-active #driving-controls .driving-control-row { display:inline-grid; width:32%; margin:4px 1%; }
 .shell.simulation-active #driving-controls button { padding:6px 8px; }
+
+/* The route selector lives outside the two-column MainForm workspace. In driving mode
+   retain only its actual world canvas and driver controls; hide all menu/import panels. */
+.shell.simulation-active .route-choice > :not(.route-details) { display:none !important; }
+.shell.simulation-active .route-choice > .route-details > :not(.route-world-view):not(#driving-controls) { display:none !important; }
+.shell.simulation-active .route-choice > .route-details { display:contents !important; }
+.shell.simulation-active .route-choice { display:contents !important; }
