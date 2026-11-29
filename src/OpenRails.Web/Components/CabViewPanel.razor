@@ -51,8 +51,7 @@
                         @if (graphicImages.TryGetValue(control.GraphicPath, out var overlayGraphic) &&
                              control.Width > 0 && control.Height > 0 &&
                              (control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase) ||
-                              !string.IsNullOrWhiteSpace(control.NewScreenPage) ||
-                              (control.Frames > 0 && control.FramesX > 0 && control.FramesY > 0)))
+                              !string.IsNullOrWhiteSpace(control.GraphicPath)))
                         {
                             @if (CanActivateMouseControl(control))
                             {
