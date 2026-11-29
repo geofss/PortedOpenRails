@@ -48,7 +48,8 @@ public sealed class TrackNetworkRouteBuilder
         int maximumSegments = 100_000,
         bool startReversed = false,
         uint? preferredNextTrackNodeIndex = null,
-        IReadOnlyDictionary<int, uint>? preferredNextTrackNodeIndices = null)
+        IReadOnlyDictionary<int, uint>? preferredNextTrackNodeIndices = null,
+        bool autoResolveGeometricJunctionTies = false)
     {
         ArgumentNullException.ThrowIfNull(network);
         if (maximumSegments <= 0)
@@ -141,6 +142,22 @@ public sealed class TrackNetworkRouteBuilder
                 double.IsFinite(candidates[0].Gap) &&
                 double.IsFinite(candidates[1].Gap) &&
                 Math.Abs(candidates[1].Gap - candidates[0].Gap) <= GeometryTieToleranceMeters;
+
+            if (!preferredSelectedAtThisJunction && autoResolveGeometricJunctionTies &&
+                !geometryCannotDisambiguate && geometryIsTied)
+            {
+                // At a geometrically coincident switch, prefer the substantial
+                // continuation over a short turnout. Strict mode remains the default.
+                var automaticChoice = candidates
+                    .OrderByDescending(candidate => candidate.Path.LengthMeters)
+                    .ThenBy(candidate => candidate.Gap)
+                    .ThenBy(candidate => candidate.Path.TrackNodeIndex)
+                    .First();
+                candidates = new[] { automaticChoice }
+                    .Concat(candidates.Where(candidate => candidate.Path.TrackNodeIndex != automaticChoice.Path.TrackNodeIndex))
+                    .ToArray();
+                preferredSelectedAtThisJunction = true;
+            }
 
             if (!preferredSelectedAtThisJunction && (geometryCannotDisambiguate || geometryIsTied))
             {
