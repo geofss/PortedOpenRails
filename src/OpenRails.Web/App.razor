@@ -2384,7 +2384,18 @@
             await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
             var state = await module.InvokeAsync<DemoModel1InstallState>("getDemoModel1InstallState", activeProfileId);
             if (state.Installed)
+            {
+                var installedPackage = storedPackages.FirstOrDefault(item =>
+                    item.FileName.Equals("DemoModel1.zip", StringComparison.OrdinalIgnoreCase));
+                if (installedPackage is not null)
+                {
+                    await IndexStoredPackageAsync(installedPackage);
+                    if (stagedRouteMetadata.TryGetValue(installedPackage.Id, out var existingRoutes) &&
+                        existingRoutes.Count > 0)
+                        await LoadStagedRouteAsync(installedPackage, existingRoutes[0].Path, existingRoutes[0].Metadata);
+                }
                 return;
+            }
             if (state.FirstLaunch)
                 await InstallDemoModel1Async(false);
             else
