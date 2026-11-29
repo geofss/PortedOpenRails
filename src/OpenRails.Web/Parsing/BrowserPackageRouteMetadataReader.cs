@@ -21,18 +21,8 @@ public static class BrowserPackageRouteMetadataReader
     {
         ArgumentNullException.ThrowIfNull(js);
         var path = VirtualPath.Normalize(routeFilePath);
-        var module = await js.InvokeAsync<IJSObjectReference>(
-            "import", cancellationToken, "./js/route-package-indexer.js?v=ad109553");
-        byte[] content;
-        try
-        {
-            content = await module.InvokeAsync<byte[]>(
-                "readEntryBytes", cancellationToken, archiveId, path, profileId, MaximumRouteMetadataBytes);
-        }
-        finally
-        {
-            await module.DisposeAsync();
-        }
+        var content = await BrowserPackageArchiveContentStore.ReadBytesAsync(
+            js, archiveId, path, MaximumRouteMetadataBytes, cancellationToken, profileId);
 
         cancellationToken.ThrowIfCancellationRequested();
         if (content.Length == 0)
