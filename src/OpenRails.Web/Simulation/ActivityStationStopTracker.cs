@@ -14,7 +14,8 @@ public sealed class ActivityStationStopTracker
     public const double StoppedSpeedMetersPerSecond = 0.1;
     private readonly (int NodeIndex, int TileX, int TileZ, double X, double Z)[] stops;
     private readonly HashSet<int> visited = [];
-    private readonly bool pathTraceComplete;\n    private readonly string pathIdentity;
+    private readonly bool pathTraceComplete;
+    private readonly string pathIdentity;
 
     public int TotalStops => stops.Length;
     public int VisitedStops => visited.Count;
