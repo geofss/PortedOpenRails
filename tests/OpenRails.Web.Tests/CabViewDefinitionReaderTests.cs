@@ -23,6 +23,8 @@ public sealed class CabViewDefinitionReaderTests
                             Type ( SPEEDOMETER )
                             Position ( 10 20 100 100 )
                             ScaleRange ( 0 160 )
+                            NumPositions ( 4 0 2 5 7 )
+                            NumValues ( 4 0 50 100 160 )
                             Graphic ( cabview/Speed.ace )
                             OrTSLabel ( Speed )
                             MouseControl ( 1 )
@@ -58,6 +60,8 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal(10, speedometer.X);
         Assert.Equal(20, speedometer.Y);
         Assert.Equal(160, speedometer.Maximum);
+        Assert.Equal(new[] { 0, 2, 5, 7 }, speedometer.Positions);
+        Assert.Equal(new[] { 0d, 50d, 100d, 160d }, speedometer.Values);
         Assert.Equal("TRAINS/TRAINSET/DEMO/cabview/Speed.ace", speedometer.GraphicPath);
         Assert.True(speedometer.MouseControl);
         Assert.Equal("Main", speedometer.ScreenPage);
