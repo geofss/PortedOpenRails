@@ -28,6 +28,7 @@ public sealed class ActivityStationStopTracker
         if (!double.IsFinite(stopRadiusMeters) || stopRadiusMeters <= 0)
             throw new ArgumentOutOfRangeException(nameof(stopRadiusMeters));
         StopRadiusMeters = stopRadiusMeters;
+        pathIdentity = CreatePathIdentity(path);
         var trace = path.TraceMainRoute();
         pathTraceComplete = trace.IsComplete;
         stops = trace.NodeIndices
