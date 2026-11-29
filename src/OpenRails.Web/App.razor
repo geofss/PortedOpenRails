@@ -8,12 +8,12 @@
 @implements IDisposable
 
 <main class="shell @(simulationStarted ? "simulation-active" : string.Empty)">
-    <header class="or-mainform-heading">
+    <header class="or-mainform-heading" style="@(simulationStarted ? "display:none!important" : null)">
         <h1>Open Rails</h1>
         <span>Desktop browser edition</span>
     </header>
     <section class="or-mainform-workspace" aria-label="Open Rails main menu">
-        <aside class="or-mainform-selection">
+        <aside class="or-mainform-selection" style="@(simulationStarted ? "display:none!important" : null)">
             <div class="or-mainform-group">
                 <h2>Installation profile</h2>
                 <label for="or-profile">Profile</label>
@@ -264,7 +264,7 @@
             </div>
         </aside>
         <section class="or-mainform-details" aria-label="Main menu commands and details">
-            <div class="or-mainform-command-groups">
+            <div class="or-mainform-command-groups" style="@(simulationStarted ? "display:none!important" : null)">
                 <div class="or-mainform-group">
                     <h2>Open Rails</h2>
                     <div class="or-action-row">
