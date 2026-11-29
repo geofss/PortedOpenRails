@@ -2800,6 +2800,38 @@
         consistCatalog = composite is null ? null : new ConsistCatalogReader().Read(composite);
         if (consistCatalog?.Consists.Any(consist => consist.Name == selectedConsistName) != true)
             selectedConsistName = consistCatalog?.Consists.FirstOrDefault()?.Name;
+
+        // Package precedence or membership changes invalidate every route-bound
+        // native selection. Require the user to resolve it again against the new stack.
+        selectedServicePath = null;
+        selectedActivityPath = null;
+        selectedActivityMetadata = null;
+        selectedActivityEvents = null;
+        selectedActivityPassengerService = null;
+        selectedActivityPassengerPlatformBinding = null;
+        activityExecution = null;
+        activityStationStopTracker = null;
+        activityStationStopProgress = null;
+        activityStartingSpeedMetersPerSecond = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        activityParseError = null;
+        activityPathWarning = null;
+        selectedExploreStartTrackNodeIndex = null;
+        selectedExploreStartReversed = false;
+        explorePathWarning = null;
+        selectedTimetableSetPath = null;
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        selectedTimetableGroupMembers = null;
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableLaunchError = null;
         InitializeSimulationSetup();
     }
 
