@@ -52,39 +52,18 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
                     throw new InvalidDataException(
                         $"Expanded route package exceeds the {MaximumExpandedPackageBytes / (1024d * 1024 * 1024):N0} GiB browser compatibility budget.");
 
-                var expectedEntryBytes = checked((int)descriptor.UncompressedSize);
-                var reference = await module.InvokeAsync<IJSStreamReference>(
-                    "openEntry", cancellationToken, archiveId, path, profileId);
-                try
-                {
-                    await using var source = await reference.OpenReadStreamAsync(MaximumEntryBytes, cancellationToken);
-                    // Use the index to validate the entry before allocation, but cap
-                    // the initial reservation so a single large asset does not eagerly
-                    // claim hundreds of MiB before its bytes have actually been read.
-                    const int initialBufferBytes = 1024 * 1024;
-                    await using var target = new MemoryStream(Math.Min(expectedEntryBytes, initialBufferBytes));
-                    var buffer = new byte[81920];
-                    while (true)
-                    {
-                        var read = await source.ReadAsync(buffer.AsMemory(), cancellationToken);
-                        if (read == 0)
-                            break;
-                        if (target.Length + read > descriptor.UncompressedSize)
-                            throw new InvalidDataException($"Route package entry expanded beyond its indexed size: {path}");
-                        await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    }
-                    if (target.Length != descriptor.UncompressedSize)
-                        throw new InvalidDataException($"Route package entry size did not match its indexed size: {path}");
-                    totalBytes = checked(totalBytes + target.Length);
-                    if (!target.TryGetBuffer(out var segment))
-                        throw new InvalidOperationException($"Could not retain the decoded route entry buffer: {path}");
-                    if (!loaded.TryAdd(path, (segment.Array!, checked((int)target.Length))))
-                        throw new InvalidDataException($"Duplicate virtual content path in staged archive: {path}");
-                }
-                finally
-                {
-                    await reference.DisposeAsync();
-                }
+                // Use Blazor's optimized byte[] interop instead of JSStreamReference.
+                // The latter fails in some WebAssembly browser runtimes when the JS
+                // stream marker crosses the module boundary ("not a typed array or blob").
+                // readEntryBytes returns a native Uint8Array, which Blazor maps directly
+                // to byte[] without DotNet.createJSStreamReference.
+                var bytes = await module.InvokeAsync<byte[]>(
+                    "readEntryBytes", cancellationToken, archiveId, path, profileId, MaximumEntryBytes);
+                if (bytes.LongLength != descriptor.UncompressedSize)
+                    throw new InvalidDataException($"Route package entry size did not match its indexed size: {path}");
+                totalBytes = checked(totalBytes + bytes.LongLength);
+                if (!loaded.TryAdd(path, (bytes, bytes.Length)))
+                    throw new InvalidDataException($"Duplicate virtual content path in staged archive: {path}");
                 progress?.Report((loaded.Count, descriptors.Length));
             }
 
