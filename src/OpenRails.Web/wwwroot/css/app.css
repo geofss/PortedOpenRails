@@ -1165,3 +1165,6 @@ button:hover:not(:disabled),
         max-width: none;
     }
 }
+/* The route viewport is the game surface, not a small diagnostic thumbnail. */
+.route-world-view { margin-top: 0.75rem; }
+.route-world-canvas { height: min(72vh, 900px); min-height: 560px; }
