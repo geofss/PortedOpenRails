@@ -290,6 +290,7 @@ export function parseSoundScript(source) {
     }
 
     const samples = [];
+    const releaseCommands = [];
     const appendSample = (value, trigger, streamPath, loopMode) => {
         const path = String(value ?? "").replaceAll("\\", "/").replace(/^\.\//, "");
         const segments = path.split("/");
@@ -318,6 +319,8 @@ export function parseSoundScript(source) {
         const nextLoopMode = /^(?:startloop|startlooprelease)$/i.test(nodeName)
             ? true
             : /^playoneshot$/i.test(nodeName) ? false : loopMode;
+        if (/^releaselooprelease(?:withjump)?$/i.test(nodeName))
+            releaseCommands.push({ trigger: nextTrigger || "unassigned", stream: nextStreamPath.join("/") });
         const nextPlayCommand = /^(?:playoneshot|startloop|startlooprelease)$/i.test(nodeName)
             ? nodeName.toLowerCase() : playCommand;
         if (/^filename$/i.test(nodeName)) {
@@ -337,7 +340,7 @@ export function parseSoundScript(source) {
             sample.stream.toLowerCase() + "|" + (sample.loop ? "loop" : "oneshot");
         if (!unique.has(key)) unique.set(key, sample);
     }
-    return { roots, samples: [...unique.values()] };
+    return { roots, samples: [...unique.values()], releaseCommands };
 }
 
 /** Build safe virtual-content lookup candidates for a WAV referenced by an .sms file. */
@@ -404,7 +407,15 @@ export async function loadSoundScript(name, source, readAsset) {
 export function triggerSoundScript(name, trigger, options = {}) {
     const script = soundScripts.get(name);
     if (!script) throw new Error(`Sound script '${name}' has not been loaded.`);
-    const matches = script.samples.filter(sample => sample.trigger.toLowerCase() === String(trigger).toLowerCase());
+    const triggerName = String(trigger).toLowerCase();
+    for (const command of script.releaseCommands) {
+        if (command.trigger.toLowerCase() !== triggerName) continue;
+        for (const sample of script.samples) {
+            if (sample.loop && sample.stream === command.stream)
+                stopSamples(sample.sampleName);
+        }
+    }
+    const matches = script.samples.filter(sample => sample.trigger.toLowerCase() === triggerName);
     return matches.map(sample => playSample(sample.sampleName, {
         ...options,
         loop: options.loop ?? sample.loop
