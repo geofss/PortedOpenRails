@@ -246,6 +246,10 @@
                     <button type="button" @onclick="ReplaySelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Restart the selected session from its native starting state">Replay</button>
                 </div>
                 <p class="hint">Start is enabled only when the selected route, connected track, consist and simulation session are ready.</p>
+                @if (!CanStartSelectedMode)
+                {
+                    <p class="error" role="status">@StartUnavailableReason</p>
+                }
             </div>
             <div class="or-mainform-group">
                 <h2>Multiplayer</h2>
@@ -2038,6 +2042,47 @@
               timetableStartReversed == reverseRouteStart &&
               string.IsNullOrWhiteSpace(timetableLaunchError) &&
               CanDriveLoadedRoute;
+    private string StartUnavailableReason
+    {
+        get
+        {
+            if (isBuildingRoute) return "Waiting for the connected route to finish building.";
+            if (loadedRoute is null) return "No route is loaded. Select a route and wait for route loading to finish.";
+            if (loadedRoute.Validation.TrackNetworkUsable != true) return "The route track database did not pass the track-network validation.";
+            if (traversedRoute is not { IsDriveReady: true }) return routeBuildMessage ?? "The selected track start does not produce a drive-ready connected route.";
+            if (!isActivityMode)
+            {
+                if (selectedTimetableTrainDefinition is null) return "Select a timetable train.";
+                if (selectedTimetableRoutePath is null) return timetableLaunchError ?? "The timetable train has no resolved native path.";
+                if (selectedTimetableConsist is null) return "The timetable train has no resolved consist.";
+                if (timetableStartClockSeconds is null) return "The timetable train has no valid departure time.";
+                if (timetableStartTrackNodeIndex != selectedTrackNodeIndex || timetableStartReversed != reverseRouteStart)
+                    return "The selected track start differs from the timetable train's native path start.";
+                if (!string.IsNullOrWhiteSpace(timetableLaunchError)) return timetableLaunchError;
+            }
+            else if (isExploreMode)
+            {
+                if (selectedExploreStartTrackNodeIndex is null) return explorePathWarning ?? "Select an Explore starting location and destination path.";
+                if (!string.IsNullOrWhiteSpace(explorePathWarning)) return explorePathWarning;
+                if (selectedExploreStartTrackNodeIndex != selectedTrackNodeIndex || selectedExploreStartReversed != reverseRouteStart)
+                    return "Restore the Explore path start; the selected track start no longer matches it.";
+            }
+            else
+            {
+                if (selectedActivityMetadata is null) return activityParseError ?? "Select a valid Activity or choose Explore.";
+                if (!string.IsNullOrWhiteSpace(activityParseError)) return activityParseError;
+                if (!string.IsNullOrWhiteSpace(activityPathWarning)) return activityPathWarning;
+                if (selectedActivityStartTrackNodeIndex is null) return "The Activity's native path start has not resolved to the track database.";
+                if (selectedActivityStartTrackNodeIndex != selectedTrackNodeIndex || selectedActivityStartReversed != reverseRouteStart)
+                    return "Restore the Activity path start; the selected track start no longer matches it.";
+            }
+            if (SelectedConsist is null) return "No locomotive consist is selected. Import or select rolling stock.";
+            if (simulationSetup is null) return "The train simulation could not be initialized. Check the route and consist selections.";
+            if (drivingController is null) return "The browser train-driving controller is not initialized.";
+            return "The selected session is not ready. Check the route, start vector and consist selections.";
+        }
+    }
+
     private bool CanResumeSelectedSession => CanStartSelectedMode && hasSavedSimulationSnapshot;
 
     private bool CanDriveLoadedRoute =>
