@@ -23,8 +23,7 @@ public sealed class CabViewControlBindingResolverTests
     [InlineData("DOORS", "multistate", CabViewControlBinding.Doors)]
     public void ResolvesSupportedNativeCabControlTypes(string controlType, string kind, CabViewControlBinding expected)
     {
-        var control = new CabViewControlDefinition(kind, controlType, "", "", "", "", "",
-            0, 0, 1, 1, 0, 100, 1, 0, 0, 0, 0, 0, 0, Array.Empty<int>());
+        var control = CreateControl(kind, controlType);
         Assert.Equal(expected, CabViewControlBindingResolver.Resolve(control));
     }
 
@@ -34,16 +33,20 @@ public sealed class CabViewControlBindingResolverTests
     public void MapsNativeReadOnlyBrakeAndDirectionDisplays(string controlType, string kind,
         CabViewControlBinding expected)
     {
-        var control = new CabViewControlDefinition(kind, controlType, "", "", "", "", "",
-            0, 0, 1, 1, 0, 100, 1, 0, 0, 0, 0, 0, 0, Array.Empty<int>());
+        var control = CreateControl(kind, controlType);
         Assert.Equal(expected, CabViewControlBindingResolver.Resolve(control));
     }
+
+    private static CabViewControlDefinition CreateControl(string kind, string controlType) =>
+        new(kind, controlType, "", "", "", "", "",
+            0, 0, 1, 1, 0, 100, 1, 0, 0, 0, 0, 0, 0,
+            Array.Empty<int>(), Array.Empty<double>(), Array.Empty<int>(), "", false,
+            1, 1, 0, 0, false, false, true, null, -1, 0, 0, 0, 0, 360);
 
     [Fact]
     public void DoesNotMapIndependentEngineBrakeToTrainBrake()
     {
-        var control = new CabViewControlDefinition("lever", "ENGINE_BRAKE", "", "", "", "", "",
-            0, 0, 1, 1, 0, 100, 1, 0, 0, 0, 0, 0, 0, Array.Empty<int>());
+        var control = CreateControl("lever", "ENGINE_BRAKE");
         Assert.Equal(CabViewControlBinding.NotConnected, CabViewControlBindingResolver.Resolve(control));
     }
 }
