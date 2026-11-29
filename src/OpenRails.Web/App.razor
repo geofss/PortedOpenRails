@@ -17,7 +17,7 @@
             <div class="or-mainform-group">
                 <h2>Installation profile</h2>
                 <label for="or-profile">Profile</label>
-                <select id="or-profile" value="@activeProfileId" @onchange="SwitchInstallationProfileAsync">
+                <select id="or-profile" value="@activeProfileId" @onchange="SwitchInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true)">
                     @foreach (var profile in installationProfiles)
                     {
                         <option value="@profile.Id">@profile.Name</option>
@@ -26,8 +26,8 @@
                 <label for="or-new-profile">New profile</label>
                 <div class="or-action-row">
                     <input id="or-new-profile" @bind="newInstallationProfileName" maxlength="40" placeholder="Profile name" />
-                    <button type="button" @onclick="CreateInstallationProfileAsync" disabled="@string.IsNullOrWhiteSpace(newInstallationProfileName)">Create</button>
-                    <button type="button" @onclick="DeleteInstallationProfileAsync" disabled="@(activeProfileId == "default")">Delete</button>
+                    <button type="button" @onclick="CreateInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || string.IsNullOrWhiteSpace(newInstallationProfileName))">Create</button>
+                    <button type="button" @onclick="DeleteInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || activeProfileId == "default")">Delete</button>
                 </div>
                 <p class="hint">Profiles keep separate browser preferences and session settings. Imported content packages remain available across profiles in this browser.</p>
             </div>
@@ -1462,7 +1462,50 @@
         activeProfileId = nextId;
         await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
         await LoadBrowserPreferencesAsync();
+        await ResetSelectedSessionForProfileSwitchAsync();
         await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ResetSelectedSessionForProfileSwitchAsync()
+    {
+        selectedActivityPath = null;
+        selectedActivityMetadata = null;
+        selectedActivityEvents = null;
+        selectedActivityPassengerService = null;
+        selectedActivityPassengerPlatformBinding = null;
+        activityExecution = null;
+        activityStationStopTracker = null;
+        activityStationStopProgress = null;
+        activityStartingSpeedMetersPerSecond = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        activitySeasonOverride = null;
+        activityWeatherOverride = null;
+        activityPathWarning = null;
+        selectedServicePath = null;
+        selectedTimetableSetPath = null;
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        selectedTimetableGroupMembers = null;
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableLaunchError = null;
+        isExploreMode = false;
+        selectedExploreStart = ExploreStartChoices.FirstOrDefault();
+        selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
+        selectedExploreStartTrackNodeIndex = null;
+        explorePathWarning = null;
+        selectedBranchTrackNodeIndices.Clear();
+        var routeStart = RouteStartOptions.FirstOrDefault();
+        selectedTrackNodeIndex = routeStart?.TrackNodeIndex ?? 0;
+        reverseRouteStart = routeStart is not null && loadedRoute is not null &&
+            new RouteStartVectorSelector().IsStartReversed(routeStart, loadedRoute.Metadata.RouteStart);
+        await RebuildConnectedRouteAsync();
     }
 
     private async Task CreateInstallationProfileAsync()
