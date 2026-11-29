@@ -35,7 +35,7 @@
         <table class="or-train-driving-status">
             <tbody>
                 <tr>
-                    <th>Speed</th><td>@speedKmh.ToString("N1") km/h</td>
+                    <th>Speed</th><td>@FormatSpeed(DisplayState.Cars.Count == 0 ? 0 : DisplayState.Cars[0].SpeedMetersPerSecond) @SpeedUnitLabel</td>
                     <th>Throttle</th><td>@Controller.ThrottlePercent.ToString("N0")%</td>
                 </tr>
                 <tr>
@@ -143,7 +143,7 @@
                         var car = DisplayState.Cars[i];
                         <tr>
                             <td>@DrivingCars[i].Name</td>
-                            <td>@((car.SpeedMetersPerSecond * 3.6).ToString("N1")) km/h</td>
+                            <td>@FormatSpeed(car.SpeedMetersPerSecond) @SpeedUnitLabel</td>
                             <td>@car.DistanceMeters.ToString("N1") m</td>
                             <td>@(Controller.RouteGradePercentByCar.Count > i ? Controller.RouteGradePercentByCar[i].ToString("N2") + "%" : "—")</td>
                             <td>@PressureAt(Controller.BrakePipeState.PressuresKPa, i)</td>
@@ -176,7 +176,7 @@
     <dl>
         <dt>Mechanical handbrake</dt><dd>@Controller.HandbrakePercent.ToString("N0")%</dd>
         <dt>Passenger doors</dt><dd>Left: @(Controller.LeftDoorsOpen ? "Open" : "Closed") · Right: @(Controller.RightDoorsOpen ? "Open" : "Closed")</dd>
-        <dt>Train speed</dt><dd>@(speedKmh.ToString("N1")) km/h</dd>
+        <dt>Train speed</dt><dd>@FormatSpeed(DisplayState.Cars.Count == 0 ? 0 : DisplayState.Cars[0].SpeedMetersPerSecond) @SpeedUnitLabel</dd>
         @if (Controller.LeadCarRouteGradePercent is double gradePercent)
         {
             <dt>Track grade · lead car</dt><dd>@gradePercent.ToString("N2")%</dd>
@@ -198,6 +198,10 @@
     [Parameter] public string StorageKey { get; set; } = "default";
     [Parameter] public int AudioVolume { get; set; } = 80;
     [Parameter] public EventCallback<int> AudioVolumeChanged { get; set; }
+    [Parameter] public string SpeedUnit { get; set; } = "kmh";
+    private string SpeedUnitLabel => SpeedUnit == "mph" ? "mph" : "km/h";
+    private string FormatSpeed(double metersPerSecond) =>
+        (metersPerSecond * (SpeedUnit == "mph" ? 2.2369362920544 : 3.6)).ToString("N1");
     [Parameter] public EventCallback<bool> SavedSnapshotAvailabilityChanged { get; set; }
     [Parameter] public bool BrowserAutosaveEnabled { get; set; }
     [Parameter] public int BrowserAutosaveMinutes { get; set; } = 30;
