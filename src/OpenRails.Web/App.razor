@@ -226,7 +226,7 @@
                                     <dt>Consist</dt><dd>@timetableTrain.Consist</dd>
                                     <dt>Direction</dt><dd>@timetableTrain.Direction</dd>
                                     <dt>Departure</dt><dd>@timetableTrain.StartTime</dd>
-                                    <dt>Clock</dt><dd>@(timetableStartClockSeconds is { } clock ? TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(clock)).ToString("HH:mm") : "Invalid")</dd>
+                                    <dt>Clock</dt><dd>@(timetableStartClockSeconds is { } clock ? TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(clock)).ToString("HH:mm") + (timetableStartIsNextDay ? " (+1 day)" : string.Empty) : "Invalid")</dd>
                                     <dt>Stops</dt><dd>@timetableTrain.Stops.Count</dd>
                                 </dl>
                             }
@@ -1111,6 +1111,7 @@
     private uint? timetableStartTrackNodeIndex;
     private bool timetableStartReversed;
     private double? timetableStartClockSeconds;
+    private bool timetableStartIsNextDay;
     private int timetableSeasonSelection = 1;
     private int timetableWeatherSelection;
     private string? timetableLaunchError;
@@ -1174,6 +1175,7 @@
             selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
             timetableStartTrackNodeIndex = null;
             timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
             timetableStartReversed = false;
             timetableLaunchError = null;
         }
@@ -1495,6 +1497,7 @@
         selectedTimetableGroupMembers = null;
         timetableStartTrackNodeIndex = null;
         timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
         timetableLaunchError = null;
         isExploreMode = false;
         selectedExploreStart = ExploreStartChoices.FirstOrDefault();
@@ -1755,6 +1758,7 @@
         selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
         timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
         timetableLaunchError = null;
         if (path is null || composite is null)
             return;
@@ -1780,6 +1784,7 @@
         selectedTimetableRoutePath = null;
         timetableStartTrackNodeIndex = null;
         timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
         timetableLaunchError = null;
         if (selectedTimetableTrainDefinition is not { } train)
             return;
@@ -1789,9 +1794,11 @@
             return;
         }
         var startValue = train.StartTime.Trim();
+        timetableStartIsNextDay = false;
         if (string.Equals(startValue, "$next", StringComparison.OrdinalIgnoreCase))
         {
             timetableStartClockSeconds = 0;
+            timetableStartIsNextDay = true;
         }
         else if (startValue.StartsWith("$static", StringComparison.OrdinalIgnoreCase))
         {
@@ -1951,7 +1958,7 @@
             ? (isExploreMode ? $"explore:{selectedExplorePathId}" : $"activity:{selectedActivityPath}")
             : $"timetable:{selectedTimetablePath}:{selectedTimetableTrain}",
         activitySeasonOverride, activityWeatherOverride,
-        timetableSeasonSelection, timetableWeatherSelection, timetableStartClockSeconds,
+        timetableSeasonSelection, timetableWeatherSelection, timetableStartClockSeconds, timetableStartIsNextDay,
         browserWeatherAdhesionEnabled, browserAdhesionScalePercent,
         selectedTrackNodeIndex, reverseRouteStart,
         string.Join(",", selectedBranchTrackNodeIndices.OrderBy(pair => pair.Key)
@@ -2086,6 +2093,7 @@
         selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
         timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
         timetableLaunchError = null;
         selectedActivityPath = null;
         selectedActivityStartTrackNodeIndex = null;
@@ -2121,6 +2129,7 @@
         selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         timetableStartTrackNodeIndex = null;
         timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
         timetableStartReversed = false;
         timetableLaunchError = null;
         selectedExploreStart = null;
@@ -2831,6 +2840,7 @@
         selectedTimetableGroupMembers = null;
         timetableStartTrackNodeIndex = null;
         timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
         timetableLaunchError = null;
         InitializeSimulationSetup();
     }
