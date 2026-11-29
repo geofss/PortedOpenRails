@@ -578,7 +578,7 @@
                 using var stream = ContentStore.OpenRead(script.AssetPath);
                 using var reader = new StreamReader(stream);
                 var source = await reader.ReadToEndAsync();
-                await audioModule.InvokeAsync<SoundScriptLoadResult>(
+                await audioModule.InvokeVoidAsync(
                     "loadSoundScript", script.AssetPath, source, soundAssetReaderReference);
                 loadedNativeSoundScripts.Add(script.AssetPath);
                 await audioModule.InvokeVoidAsync("triggerSoundScript", script.AssetPath, "Initial_Trigger");
@@ -589,8 +589,6 @@
             }
         }
     }
-
-    private sealed record SoundScriptLoadResult(string Name, int SampleCount, IReadOnlyList<string> Triggers);
 
     private void ToggleLeftDoors()
     {
