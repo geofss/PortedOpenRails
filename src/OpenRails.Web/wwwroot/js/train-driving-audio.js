@@ -279,7 +279,12 @@ export function resolveSoundAssetCandidates(scriptPath, samplePath) {
 /** Resolve and decode every WAV referenced by a parsed .sms file. */
 export async function loadSoundScript(name, source, readAsset) {
     if (typeof name !== "string" || !name.trim()) throw new TypeError("Sound-script name must be non-empty.");
-    if (typeof readAsset !== "function") throw new TypeError("A sound asset reader is required.");
+    const read = typeof readAsset === "function"
+        ? readAsset
+        : typeof readAsset?.invokeMethodAsync === "function"
+            ? path => readAsset.invokeMethodAsync("ReadAssetAsync", path)
+            : null;
+    if (!read) throw new TypeError("A sound asset reader is required.");
     const parsed = parseSoundScript(source);
     const loaded = [];
     if (soundScripts.has(name)) unloadSoundScript(name);
@@ -290,7 +295,7 @@ export async function loadSoundScript(name, source, readAsset) {
             let bytes = null;
             let resolvedPath = null;
             for (const candidate of candidates) {
-                bytes = await readAsset(candidate);
+                bytes = await read(candidate);
                 if (bytes !== null && bytes !== undefined) {
                     resolvedPath = candidate;
                     break;
