@@ -942,6 +942,7 @@
     private string? capturingKeyboardAction;
     private string? keyboardBindingMessage;
     private Dictionary<string, string> browserKeyboardBindings = DefaultKeyboardBindings();
+    private Dictionary<string, string> optionsSnapshotKeyboardBindings = DefaultKeyboardBindings();
     private static readonly (string Id, string Label)[] KeyboardActions =
     [
         ("ThrottleIncrease", "Increase throttle"),
@@ -1098,6 +1099,7 @@
         optionsSnapshotAutosaveMinutes = browserAutosaveMinutes;
         optionsSnapshotAudioVolume = browserAudioVolume;
         optionsSnapshotGraphicsQuality = browserGraphicsQuality;
+        optionsSnapshotKeyboardBindings = new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase);
         showOptionsDialog = true;
     }
 
@@ -1114,6 +1116,8 @@
         browserAutosaveMinutes = optionsSnapshotAutosaveMinutes;
         browserAudioVolume = optionsSnapshotAudioVolume;
         browserGraphicsQuality = optionsSnapshotGraphicsQuality;
+        browserKeyboardBindings = new Dictionary<string, string>(optionsSnapshotKeyboardBindings, StringComparer.OrdinalIgnoreCase);
+        capturingKeyboardAction = null;
         await SaveBrowserPreferencesAsync();
         showOptionsDialog = false;
     }
