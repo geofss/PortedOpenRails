@@ -139,8 +139,8 @@ public sealed class CabViewDefinitionReader
         var cycleTime = 0d;
         var disabledIfLowVoltagePowerOff = false;
         var disabledIfCabPowerOff = false;
-        var hideIfDisabled = false;
-        var valueIfDisabled = 0d;
+        var hideIfDisabled = true;
+        double? valueIfDisabled = null;
         var x = 0d; var y = 0d; var width = 0d; var height = 0d;
         var minimum = 0d; var maximum = forcedMaximum ?? 1d;
         var direction = 0; var orientation = 0; var display = 0; var controlId = 0;
@@ -239,7 +239,7 @@ public sealed class CabViewDefinitionReader
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(width) ||
             !double.IsFinite(height) || !double.IsFinite(minimum) || !double.IsFinite(maximum) ||
             !double.IsFinite(unitsExponent) || !double.IsFinite(unitsScale) || !double.IsFinite(unitsOffset) ||
-            !double.IsFinite(cycleTime) || !double.IsFinite(valueIfDisabled) || !double.IsFinite(parameter1) ||
+            !double.IsFinite(cycleTime) || (valueIfDisabled is double disabledValue && !double.IsFinite(disabledValue)) || !double.IsFinite(parameter1) ||
             width < 0 || height < 0 || maximum < minimum || cycleTime < 0 ||
             frames < 0 || framesX < 0 || framesY < 0)
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
@@ -294,7 +294,7 @@ public sealed record CabViewControlDefinition(string Kind, string ControlType, s
     int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions, IReadOnlyList<double> Values,
     string NewScreenPage, bool MouseControl, double UnitsExponent, double UnitsScale,
     double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,
-    bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double ValueIfDisabled, int NewScreenDisplay, int CabViewpoint, double Parameter1);
+    bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double? ValueIfDisabled, int NewScreenDisplay, int CabViewpoint, double Parameter1);
 public sealed record CabViewDefinition(string SourcePath, IReadOnlyList<CabViewVector> Locations,
     IReadOnlyList<CabViewVector> Directions, IReadOnlyList<CabViewImage> Views,
     int ControlBlockCount, IReadOnlyList<CabViewControlDefinition> Controls);
