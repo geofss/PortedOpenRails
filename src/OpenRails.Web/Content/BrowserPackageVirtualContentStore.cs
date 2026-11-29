@@ -28,7 +28,8 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
         IJSRuntime js,
         string archiveId,
         IProgress<(int Completed, int Total)>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string profileId = "default")
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentException.ThrowIfNullOrWhiteSpace(archiveId);
@@ -40,7 +41,7 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
         try
         {
             var descriptors = await module.InvokeAsync<BrowserPackageEntryDescriptor[]>(
-                "listEntryDescriptors", cancellationToken, archiveId);
+                "listEntryDescriptors", cancellationToken, archiveId, profileId);
             foreach (var descriptor in descriptors)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -53,7 +54,7 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
 
                 var expectedEntryBytes = checked((int)descriptor.UncompressedSize);
                 var reference = await module.InvokeAsync<IJSStreamReference>(
-                    "openEntry", cancellationToken, archiveId, path);
+                    "openEntry", cancellationToken, archiveId, path, profileId);
                 try
                 {
                     await using var source = await reference.OpenReadStreamAsync(MaximumEntryBytes, cancellationToken);
