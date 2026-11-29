@@ -189,7 +189,20 @@
                                 <option value="@timetablePath">@System.IO.Path.GetFileName(timetablePath)</option>
                             }
                         </select>
-                        <p class="hint">Day, season and weather are not declared in this native timetable header format; route/activity environment is retained separately.</p>
+                        <label for="or-timetable-season">Season</label>
+                        <select id="or-timetable-season" @bind="timetableSeasonSelection" @bind:after="ApplyTimetableEnvironmentAsync">
+                            <option value="0">Spring</option>
+                            <option value="1">Summer</option>
+                            <option value="2">Autumn</option>
+                            <option value="3">Winter</option>
+                        </select>
+                        <label for="or-timetable-weather">Weather</label>
+                        <select id="or-timetable-weather" @bind="timetableWeatherSelection" @bind:after="ApplyTimetableEnvironmentAsync">
+                            <option value="0">Clear</option>
+                            <option value="1">Snow</option>
+                            <option value="2">Rain</option>
+                        </select>
+                        <p class="hint">Season and static weather are selected independently of the timetable file. Scheduled weather-file changes are not yet implemented.</p>
                         <label for="or-timetable-train">Train</label>
                         <select id="or-timetable-train" value="@selectedTimetableTrain" @onchange="SelectTimetableTrain" disabled="@(selectedTimetable is null)">
                             <option value="">Select a train…</option>
@@ -213,6 +226,7 @@
                                     <dt>Consist</dt><dd>@timetableTrain.Consist</dd>
                                     <dt>Direction</dt><dd>@timetableTrain.Direction</dd>
                                     <dt>Departure</dt><dd>@timetableTrain.StartTime</dd>
+                                    <dt>Clock</dt><dd>@(timetableStartClockSeconds is { } clock ? TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(clock)).ToString("HH:mm") : "Invalid")</dd>
                                     <dt>Stops</dt><dd>@timetableTrain.Stops.Count</dd>
                                 </dl>
                             }
@@ -890,7 +904,8 @@
                         MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
                         SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
                         SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
-                        SessionWeather="@(selectedActivityMetadata is null ? null : EffectiveActivityWeatherName)"
+                        SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
+                        SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
                         ViewDistanceKm="@browserViewDistanceKm" />
                     @if (loadedRoute.TrackNetwork.Diagnostics.Count > 0 || loadedRoute.TrackShapeAssets.Missing.Count > 0 || (traversedRoute?.Diagnostics.Count ?? 0) > 0)
                     {
@@ -1095,6 +1110,9 @@
     private IReadOnlyList<ConsistCarAssetReference> selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
     private uint? timetableStartTrackNodeIndex;
     private bool timetableStartReversed;
+    private double? timetableStartClockSeconds;
+    private int timetableSeasonSelection = 1;
+    private int timetableWeatherSelection;
     private string? timetableLaunchError;
     private bool hasSavedSimulationSnapshot;
     private static readonly string[] OptionTabs =
@@ -1661,6 +1679,7 @@
         selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
         selectedTimetableRoutePath = null;
         timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
         timetableLaunchError = null;
         if (selectedTimetableTrainDefinition is not { } train)
             return;
@@ -1669,6 +1688,14 @@
             timetableLaunchError = "Load the selected route before resolving a timetable train.";
             return;
         }
+        if (!TimeOnly.TryParseExact(train.StartTime.Trim(), "HH:mm",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var timetableStartTime))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' has invalid #start time '{train.StartTime}'. Expected 24-hour HH:mm.";
+            return;
+        }
+        timetableStartClockSeconds = timetableStartTime.ToTimeSpan().TotalSeconds;
         var pathValue = train.Path.Trim();
         var pathToken = System.IO.Path.GetFileNameWithoutExtension(pathValue);
         selectedTimetableRoutePath = loadedRoutePaths.FirstOrDefault(path =>
@@ -1850,6 +1877,7 @@
             : selectedTimetableTrainDefinition is not null &&
               selectedTimetableRoutePath is not null &&
               selectedTimetableConsist is not null &&
+              timetableStartClockSeconds is not null &&
               timetableStartTrackNodeIndex == selectedTrackNodeIndex &&
               timetableStartReversed == reverseRouteStart &&
               string.IsNullOrWhiteSpace(timetableLaunchError) &&
@@ -2717,20 +2745,29 @@
         var value => $"Season {value}"
     };
 
-    private string EffectiveActivityWeatherName => (activityWeatherOverride ?? selectedActivityMetadata?.Weather ?? 0) switch
-    {
-        0 => "Clear", 1 => "Snow", 2 => "Rain",
-        var value => $"Weather {value}"
-    };
+    private string EffectiveSessionWeatherName =>
+        (selectedActivityMetadata is not null
+            ? activityWeatherOverride ?? selectedActivityMetadata.Weather
+            : timetableWeatherSelection) switch
+        {
+            0 => "Clear", 1 => "Snow", 2 => "Rain",
+            var value => $"Weather {value}"
+        };
 
     private string? ActivityTerrainSeasonFolder
     {
         get
         {
-            if (selectedActivityMetadata is null)
+            var hasActivityEnvironment = selectedActivityMetadata is not null;
+            var hasTimetableEnvironment = !isActivityMode && selectedTimetableTrainDefinition is not null;
+            if (!hasActivityEnvironment && !hasTimetableEnvironment)
                 return null;
-            var season = activitySeasonOverride ?? selectedActivityMetadata.Season;
-            var weather = activityWeatherOverride ?? selectedActivityMetadata.Weather;
+            var season = hasActivityEnvironment
+                ? activitySeasonOverride ?? selectedActivityMetadata!.Season
+                : timetableSeasonSelection;
+            var weather = hasActivityEnvironment
+                ? activityWeatherOverride ?? selectedActivityMetadata!.Weather
+                : timetableWeatherSelection;
             var seasonFolder = season switch { 0 => "Spring", 1 => null, 2 => "Autumn", 3 => "Winter", _ => null };
             if (weather != 1)
                 return seasonFolder;
@@ -2738,15 +2775,27 @@
         }
     }
 
-    private double ActivityWeatherAdhesionMultiplier =>
-        !browserWeatherAdhesionEnabled || selectedActivityMetadata is null
-            ? 1d
-            : (activityWeatherOverride ?? selectedActivityMetadata.Weather) switch
-            {
-                1 => 0.55d,
-                2 => 0.8d,
-                _ => 1d
-            };
+    private double ActivityWeatherAdhesionMultiplier
+    {
+        get
+        {
+            if (!browserWeatherAdhesionEnabled)
+                return 1d;
+            var weather = selectedActivityMetadata is not null
+                ? activityWeatherOverride ?? selectedActivityMetadata.Weather
+                : !isActivityMode && selectedTimetableTrainDefinition is not null
+                    ? timetableWeatherSelection : 0;
+            return weather switch { 1 => 0.55d, 2 => 0.8d, _ => 1d };
+        }
+    }
+
+    private async Task ApplyTimetableEnvironmentAsync()
+    {
+        timetableSeasonSelection = Math.Clamp(timetableSeasonSelection, 0, 3);
+        timetableWeatherSelection = Math.Clamp(timetableWeatherSelection, 0, 2);
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
 
     private void ChangeActivitySeasonOverride(ChangeEventArgs args)
     {
