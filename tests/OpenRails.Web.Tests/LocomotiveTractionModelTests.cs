@@ -40,6 +40,23 @@ public sealed class LocomotiveTractionModelTests
     }
 
     [Fact]
+    public void ReadsNativeEngineCabSoundScriptReferences()
+    {
+        using var store = CreateStore(("TRAINS/TRAINSET/Test/Engine.eng", """
+            SIMISA@@@@@@@@@@JINX0t1t
+            Engine (
+                Sound ( "GP38-2.sms" "GP38-2Cab.sms" )
+                MaxForce ( 200000 )
+            )
+            """));
+
+        var metadata = new LocomotiveTractionMetadataReader().Read(
+            store, "TRAINS/TRAINSET/Test/Engine.eng");
+
+        Assert.Equal(new[] { "GP38-2.sms", "GP38-2Cab.sms" }, metadata.CabSoundFileNames);
+    }
+
+    [Fact]
     public void EvaluatesOriginalThrottleSpeedCurveAndPowerReduction()
     {
         var metadata = CreateCurveMetadata(maxPower: 2_000_000);
