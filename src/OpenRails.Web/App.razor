@@ -17,10 +17,19 @@
             <div class="or-mainform-group">
                 <h2>Installation profile</h2>
                 <label for="or-profile">Profile</label>
-                <select id="or-profile" disabled>
-                    <option>Browser content profile</option>
+                <select id="or-profile" value="@activeProfileId" @onchange="SwitchInstallationProfileAsync">
+                    @foreach (var profile in installationProfiles)
+                    {
+                        <option value="@profile.Id">@profile.Name</option>
+                    }
                 </select>
-                <p class="hint">Browser storage is the active content root. Imported packages are managed below.</p>
+                <label for="or-new-profile">New profile</label>
+                <div class="or-action-row">
+                    <input id="or-new-profile" @bind="newInstallationProfileName" maxlength="40" placeholder="Profile name" />
+                    <button type="button" @onclick="CreateInstallationProfileAsync" disabled="@string.IsNullOrWhiteSpace(newInstallationProfileName)">Create</button>
+                    <button type="button" @onclick="DeleteInstallationProfileAsync" disabled="@(activeProfileId == "default")">Delete</button>
+                </div>
+                <p class="hint">Profiles keep separate browser preferences and session settings. Imported content packages remain available across profiles in this browser.</p>
             </div>
             <div class="or-mainform-group">
                 <h2>Route</h2>
@@ -1043,7 +1052,14 @@
     private bool hasSavedSimulationSnapshot;
     private static readonly string[] OptionTabs =
         ["General", "Audio", "Video", "Simulation", "Keyboard", "RailDriver", "Data logger", "Evaluation", "System", "Experimental"];
-    private const string BrowserPreferencesKey = "portedopenrails.mainform.preferences.v1";
+    private const string BrowserPreferencesKeyPrefix = "portedopenrails.mainform.preferences.v2.";
+    private const string InstallationProfilesKey = "portedopenrails.installation-profiles.v1";
+    private const string ActiveInstallationProfileKey = "portedopenrails.active-installation-profile.v1";
+    private string BrowserPreferencesKey => BrowserPreferencesKeyPrefix + activeProfileId;
+    private string activeProfileId = "default";
+    private string newInstallationProfileName = string.Empty;
+    private readonly List<BrowserInstallationProfile> installationProfiles =
+        [new BrowserInstallationProfile("default", "Default")];
     private IReadOnlyList<ConsistCarAssetReference> LocomotiveChoices => consistCatalog?.CarAssets
         .Where(asset => asset.IsEngine).ToArray() ?? Array.Empty<ConsistCarAssetReference>();
     private string? SelectedLocomotiveKey
@@ -1245,7 +1261,8 @@
     {
         var preferences = new BrowserUiPreferences(loggingEnabled, browserAutosaveEnabled,
             browserAutosaveMinutes, browserAudioVolume, isActivityMode, browserGraphicsQuality,
-            new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase));
+            new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase),
+            browserSpeedUnit, browserViewDistanceKm, browserAdhesionScalePercent);
         try
         {
             await JS.InvokeVoidAsync("localStorage.setItem", BrowserPreferencesKey,
@@ -1255,6 +1272,91 @@
         {
             // Browser storage can be disabled; current-session settings remain usable.
         }
+    }
+
+    private async Task LoadBrowserPreferencesAsync()
+    {
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", BrowserPreferencesKey);
+            if (string.IsNullOrWhiteSpace(json))
+                return;
+            var preferences = System.Text.Json.JsonSerializer.Deserialize<BrowserUiPreferences>(json);
+            if (preferences is null)
+                return;
+            loggingEnabled = preferences.LoggingEnabled;
+            browserAutosaveEnabled = preferences.AutosaveEnabled;
+            browserAutosaveMinutes = preferences.AutosaveMinutes is 15 or 30 or 60 ? preferences.AutosaveMinutes : 30;
+            browserAudioVolume = Math.Clamp(preferences.AudioVolume, 0, 100);
+            browserGraphicsQuality = preferences.GraphicsQuality is "low" or "medium" ? preferences.GraphicsQuality : "high";
+            browserSpeedUnit = preferences.SpeedUnit == "mph" ? "mph" : "kmh";
+            browserViewDistanceKm = Math.Clamp(preferences.ViewDistanceKm, 3, 30);
+            browserAdhesionScalePercent = Math.Clamp(preferences.AdhesionScalePercent, 50, 150);
+            if (preferences.KeyboardBindings is not null)
+            {
+                var defaults = DefaultKeyboardBindings();
+                var candidate = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pair in preferences.KeyboardBindings)
+                    if (defaults.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value) &&
+                        pair.Value.Length <= 32 && !candidate.Values.Contains(pair.Value, StringComparer.OrdinalIgnoreCase))
+                        candidate[pair.Key] = pair.Value;
+                foreach (var pair in defaults)
+                    if (!candidate.ContainsKey(pair.Key))
+                        candidate[pair.Key] = pair.Value;
+                browserKeyboardBindings = candidate;
+            }
+            isActivityMode = preferences.ActivityMode;
+        }
+        catch (JSException) { }
+        catch (System.Text.Json.JsonException) { }
+    }
+
+    private async Task PersistInstallationProfilesAsync()
+    {
+        await JS.InvokeVoidAsync("localStorage.setItem", InstallationProfilesKey,
+            System.Text.Json.JsonSerializer.Serialize(installationProfiles));
+    }
+
+    private async Task SwitchInstallationProfileAsync(ChangeEventArgs args)
+    {
+        var nextId = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(nextId) || installationProfiles.All(profile => profile.Id != nextId) ||
+            nextId == activeProfileId)
+            return;
+        await SaveBrowserPreferencesAsync();
+        activeProfileId = nextId;
+        await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
+        await LoadBrowserPreferencesAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CreateInstallationProfileAsync()
+    {
+        var name = newInstallationProfileName.Trim();
+        if (name.Length is < 1 or > 40 || installationProfiles.Count >= 20 ||
+            installationProfiles.Any(profile => profile.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            return;
+        await SaveBrowserPreferencesAsync();
+        var id = Guid.NewGuid().ToString("N");
+        installationProfiles.Add(new BrowserInstallationProfile(id, name));
+        activeProfileId = id;
+        newInstallationProfileName = string.Empty;
+        await PersistInstallationProfilesAsync();
+        await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task DeleteInstallationProfileAsync()
+    {
+        if (activeProfileId == "default")
+            return;
+        var deletedId = activeProfileId;
+        installationProfiles.RemoveAll(profile => profile.Id == deletedId);
+        activeProfileId = "default";
+        await JS.InvokeVoidAsync("localStorage.removeItem", BrowserPreferencesKeyPrefix + deletedId);
+        await PersistInstallationProfilesAsync();
+        await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
+        await LoadBrowserPreferencesAsync();
     }
 
     private void OpenOptionsDialog()
@@ -1873,45 +1975,37 @@
     {
         try
         {
-            var preferencesJson = await JS.InvokeAsync<string?>("localStorage.getItem", BrowserPreferencesKey);
-            if (!string.IsNullOrWhiteSpace(preferencesJson))
+            var profilesJson = await JS.InvokeAsync<string?>("localStorage.getItem", InstallationProfilesKey);
+            if (!string.IsNullOrWhiteSpace(profilesJson))
             {
-                var preferences = System.Text.Json.JsonSerializer.Deserialize<BrowserUiPreferences>(preferencesJson);
-                if (preferences is not null)
+                var savedProfiles = System.Text.Json.JsonSerializer.Deserialize<List<BrowserInstallationProfile>>(profilesJson);
+                if (savedProfiles is not null)
                 {
-                    loggingEnabled = preferences.LoggingEnabled;
-                    browserAutosaveEnabled = preferences.AutosaveEnabled;
-                    browserAutosaveMinutes = preferences.AutosaveMinutes is 15 or 30 or 60 ? preferences.AutosaveMinutes : 30;
-                    browserAudioVolume = Math.Clamp(preferences.AudioVolume, 0, 100);
-                    browserGraphicsQuality = preferences.GraphicsQuality is "low" or "medium" ? preferences.GraphicsQuality : "high";
-                    if (preferences.KeyboardBindings is not null)
+                    installationProfiles.Clear();
+                    installationProfiles.Add(new BrowserInstallationProfile("default", "Default"));
+                    foreach (var profile in savedProfiles.Where(profile =>
+                        !string.IsNullOrWhiteSpace(profile.Id) && profile.Id != "default" &&
+                        !string.IsNullOrWhiteSpace(profile.Name)).Take(19))
                     {
-                        var defaults = DefaultKeyboardBindings();
-                        var candidate = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        foreach (var pair in preferences.KeyboardBindings)
-                        {
-                            if (defaults.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value) &&
-                                pair.Value.Length <= 32 && !candidate.Values.Contains(pair.Value, StringComparer.OrdinalIgnoreCase))
-                                candidate[pair.Key] = pair.Value;
-                        }
-                        foreach (var pair in defaults)
-                            if (!candidate.ContainsKey(pair.Key))
-                                candidate[pair.Key] = pair.Value;
-                        browserKeyboardBindings = candidate;
+                        if (installationProfiles.All(existing => existing.Id != profile.Id))
+                            installationProfiles.Add(new BrowserInstallationProfile(profile.Id, profile.Name.Trim()));
                     }
-                    isActivityMode = preferences.ActivityMode;
                 }
             }
+            var savedActiveProfile = await JS.InvokeAsync<string?>("localStorage.getItem", ActiveInstallationProfileKey);
+            if (installationProfiles.Any(profile => profile.Id == savedActiveProfile))
+                activeProfileId = savedActiveProfile!;
         }
         catch (JSException)
         {
-            // Browser storage may be unavailable; use safe defaults.
+            // Browser storage may be unavailable; use the in-memory Default profile.
         }
         catch (System.Text.Json.JsonException)
         {
-            // Ignore stale or malformed browser preference data.
+            // Ignore malformed profile registry data.
         }
 
+        await LoadBrowserPreferencesAsync();
         try
         {
             storedPackages.AddRange(await BrowserPackageArchiveUploader.ListAsync(JS));
@@ -2674,7 +2768,8 @@
             DisposePackageStore(layer.Store);
     }
 
-    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null);
+    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100);
+    private sealed record BrowserInstallationProfile(string Id, string Name);
     private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
     private sealed record StagedRouteMetadata(string Path, RouteMetadata Metadata);
 }
