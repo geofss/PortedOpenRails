@@ -1212,3 +1212,11 @@ button:hover:not(:disabled),
 .shell.simulation-active > .or-mainform-workspace {
     display: none !important;
 }
+
+/* Content packages is a sibling of the route viewport, outside MainForm workspace.
+   Hide this import/overlay panel explicitly during an active driving session. */
+.shell.simulation-active > #content-packages.import-panel {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
