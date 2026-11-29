@@ -199,6 +199,10 @@
     [Parameter] public int AudioVolume { get; set; } = 80;
     [Parameter] public EventCallback<int> AudioVolumeChanged { get; set; }
     [Parameter] public string SpeedUnit { get; set; } = "kmh";
+    [Parameter] public int GamepadSensitivity { get; set; } = 100;
+    [Parameter] public EventCallback<int> GamepadSensitivityChanged { get; set; }
+    [Parameter] public bool DataLoggerEnabled { get; set; }
+    [Parameter] public int DataLoggerIntervalSeconds { get; set; } = 1;
     private string SpeedUnitLabel => SpeedUnit == "mph" ? "mph" : "km/h";
     private string FormatSpeed(double metersPerSecond) =>
         (metersPerSecond * (SpeedUnit == "mph" ? 2.2369362920544 : 3.6)).ToString("N1");
@@ -358,6 +362,7 @@
             if (audioModule is not null)
                 await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
         }
+        gamepadSensitivity = Math.Clamp(GamepadSensitivity, 50, 150);
         if (audioEnabled)
             await LoadNativeSoundScriptsAsync();
     }
@@ -377,7 +382,7 @@
                 await SavedSnapshotAvailabilityChanged.InvokeAsync(hasSavedSnapshot);
                 var savedSettings = await settingsModule.InvokeAsync<DrivingSettings>("loadSettings");
                 audioVolume = Math.Clamp(AudioVolume, 0, 100);
-                gamepadSensitivity = savedSettings.GamepadSensitivity;
+                gamepadSensitivity = Math.Clamp(GamepadSensitivity, 50, 150);
                 await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
             }
             catch (JSException)
@@ -453,7 +458,13 @@
         await AudioVolumeChanged.InvokeAsync(audioVolume);
         await SaveSettingsAsync();
     }
-    private async Task ChangeGamepadSensitivity(ChangeEventArgs args) { if (!int.TryParse(args.Value?.ToString(), out var value)) return; gamepadSensitivity = Math.Clamp(value, 50, 150); await SaveSettingsAsync(); }
+    private async Task ChangeGamepadSensitivity(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var value)) return;
+        gamepadSensitivity = Math.Clamp(value, 50, 150);
+        await GamepadSensitivityChanged.InvokeAsync(gamepadSensitivity);
+        await SaveSettingsAsync();
+    }
     private async Task ResetDrivingSettings()
     {
         audioVolume = 80;
