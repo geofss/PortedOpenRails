@@ -2675,7 +2675,12 @@
                     JS, file, progressReference, uploadCancellationSource.Token, activeProfileId);
                 storedPackages.RemoveAll(item => item.Id == stored.Id);
                 storedPackages.Insert(0, stored);
-                largePackageMessage = $"Uploaded {stored.FileName} ({(stored.SizeBytes / 1_000_000_000d):N2} GB) to browser OPFS storage. Persistent-storage protection: {(stored.PersistentStorageGranted ? "granted" : "not granted")}. Select Index ZIP contents, then Load route into simulator for supported packages.";
+                largePackageMessage = $"Downloaded {stored.FileName} ({(stored.SizeBytes / 1_000_000_000d):N2} GB) to browser storage. Automatically indexing ZIP contents now…";
+                await IndexStoredPackageAsync(stored);
+                if (indexedPackages.TryGetValue(stored.Id, out var completedIndex))
+                {
+                    largePackageMessage = $"Downloaded and indexed {stored.FileName}: {completedIndex.EntryCount:N0} files, {completedIndex.RouteFiles.Count:N0} route metadata file(s). Select a parsed route below to load it.";
+                }
                 return;
             }
 
