@@ -72,6 +72,33 @@ public sealed class CabViewDefinitionReaderTests
     }
 
     [Fact]
+    public void ExpandsNativeDialClockIntoTypedHourMinuteAndSecondDials()
+    {
+        using var store = CreateStore(("CLOCK.CVF", """
+            SIMISA@@@@@@@@@@JINX0t1t______
+            Tr_CabViewFile (
+                CabViewControls ( 1
+                    DialClock (
+                        Hours ( Position ( 0 0 10 10 ) )
+                        Minutes ( Position ( 10 0 10 10 ) )
+                        Seconds ( Position ( 20 0 10 10 ) )
+                    )
+                )
+            )
+            """));
+
+        var cab = new CabViewDefinitionReader().Read(store, "CLOCK.CVF");
+
+        Assert.Equal(3, cab.Controls.Count);
+        Assert.Equal("ORTS_HOURDIAL", cab.Controls[0].ControlType);
+        Assert.Equal(12, cab.Controls[0].Maximum);
+        Assert.Equal("ORTS_MINUTEDIAL", cab.Controls[1].ControlType);
+        Assert.Equal(60, cab.Controls[1].Maximum);
+        Assert.Equal("ORTS_SECONDDIAL", cab.Controls[2].ControlType);
+        Assert.Equal(60, cab.Controls[2].Maximum);
+    }
+
+    [Fact]
     public void RejectsCabDefinitionWithUnpairedHeadPositionsAndDirections()
     {
         using var store = CreateStore(("CAB.CVF", """
