@@ -1,0 +1,635 @@
+@using OpenRails.Web.Content
+@using OpenRails.Web.Parsing
+@using OpenRails.Web.Simulation
+
+@if (Definition is not null)
+{
+    <div class="or-cab-panel" aria-label="Original Open Rails cab view">
+        @if (Definition.Views.Count > 1)
+        {
+            <label for="or-cab-view-select">Cab view</label>
+            <select id="or-cab-view-select" value="@viewIndex" @onchange="SelectView">
+                @for (var index = 0; index < Definition.Views.Count; index++)
+                {
+                    <option value="@index">@System.IO.Path.GetFileName(Definition.Views[index].DayImagePath)</option>
+                }
+            </select>
+        }
+        @if (Definition.Controls.Any(control => control.CabViewpoint == viewIndex && GetScreenPages(control).Any()))
+        {
+            <nav class="or-cab-screen-pages" aria-label="Cab display pages">
+                @foreach (var page in Definition.Controls.Where(control => control.CabViewpoint == viewIndex).SelectMany(GetScreenPages)
+                    .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    <button type="button" aria-pressed="@(string.Equals(activeScreenPage, page, StringComparison.OrdinalIgnoreCase))"
+                            @onclick="() => SelectScreenPage(page)">@page</button>
+                }
+            </nav>
+        }
+        @if (HasNightImage)
+        {
+            <button type="button" aria-pressed="@showNight" @onclick="ToggleLighting">@(showNight ? "Show day cab" : "Show night cab")</button>
+        }
+        @if (HasCabLightImage)
+        {
+            <button type="button" aria-pressed="@showCabLight" @onclick="ToggleCabLight">
+                @(showCabLight ? "Hide cab lighting" : "Show cab lighting")
+            </button>
+        }
+        @if (!string.IsNullOrWhiteSpace(imageDataUri))
+        {
+            <div class="or-cab-image-stack">
+                <img src="@imageDataUri" alt="Original locomotive cab view" decoding="async" />
+                @if (showCabLight && !string.IsNullOrWhiteSpace(cabLightDataUri))
+                {
+                    <img class="or-cab-light-overlay" src="@cabLightDataUri" alt="Cab lighting overlay" decoding="async" />
+                }
+                @if (cabImageWidth > 0 && cabImageHeight > 0)
+                {
+                    @foreach (var control in Definition.Controls.Where(IsControlVisible))
+                    {
+                        var digitalBinding = CabViewControlBindingResolver.Resolve(control);
+                        @if (Controller is not null && control.Width > 0 && control.Height > 0 &&
+                            (control.Kind.Equals("digitalclock", StringComparison.OrdinalIgnoreCase) ||
+                             (control.Kind.Equals("digital", StringComparison.OrdinalIgnoreCase) &&
+                              digitalBinding != CabViewControlBinding.NotConnected)))
+                        {
+                            <output class="or-cab-positioned-digital" style="@GetDigitalStyle(control)">
+                                @GetLiveValue(control, digitalBinding)
+                            </output>
+                        }
+                    }
+                    @foreach (var control in Definition.Controls.Where(IsControlVisible))
+                    {
+                        @if (graphicImages.TryGetValue(control.GraphicPath, out var overlayGraphic) &&
+                             control.Width > 0 && control.Height > 0 &&
+                             (control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase) ||
+                              !string.IsNullOrWhiteSpace(control.GraphicPath)))
+                        {
+                            @if (CanActivateMouseControl(control))
+                            {
+                                @if (IsAnalogCabControl(control))
+                                {
+                                    <div class="or-cab-positioned-control or-cab-lever-overlay"
+                                         style="@GetGraphicStyle(control, overlayGraphic)">
+                                        <input type="range" min="0" max="100" step="1"
+                                               value="@GetControlPercent(control)"
+                                               aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                               disabled="@IsCabControlDisabled(control)"
+                                               @oninput="args => ChangeNativeCabLever(control, args)" />
+                                    </div>
+                                }
+                                else
+                                {
+                                    <button type="button" class="or-cab-positioned-control or-cab-mouse-control"
+                                            aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                            title="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                            style="@GetGraphicStyle(control, overlayGraphic)"
+                                            @onclick="() => ActivateMouseControl(control)"></button>
+                                }
+                            }
+                            else
+                            {
+                                <div class="or-cab-positioned-control" role="img"
+                                     aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                     style="@GetGraphicStyle(control, overlayGraphic)"></div>
+                            }
+                        }
+                    }
+                }
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(loadError))
+        {
+            <p class="error" role="alert">@loadError</p>
+        }
+        @if (Controller is not null && Definition.Controls.Count > 0)
+        {
+            <div class="or-cab-live-controls" aria-label="Cab controls and live instruments">
+                @foreach (var control in Definition.Controls.Where(IsControlVisible))
+                {
+                    var binding = CabViewControlBindingResolver.Resolve(control);
+                    <div class="or-cab-live-control">
+                        <strong>@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)</strong>
+                        @if (control.Kind.Equals("gauge", StringComparison.OrdinalIgnoreCase) &&
+                            binding != CabViewControlBinding.NotConnected && control.Maximum > control.Minimum)
+                        {
+                            <meter min="@control.Minimum" max="@control.Maximum" value="@GetGaugeValue(control, binding)"
+                                   aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"></meter>
+                            <output aria-live="polite">@GetLiveValue(control, binding)</output>
+                        }
+                        else if (binding == CabViewControlBinding.ThrottleLever && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <label>Throttle · @Controller.ThrottlePercent.ToString("N0")%</label>
+                            <input type="range" min="0" max="100" step="1" value="@Controller.ThrottlePercent" aria-label="Cab throttle"
+                                   disabled="@(Controller.LeftDoorsOpen || Controller.RightDoorsOpen)" @oninput="ChangeThrottle" />
+                        }
+                        else if (binding == CabViewControlBinding.TrainBrakeLever && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <label>Train brake · @Controller.BrakePercent.ToString("N0")%</label>
+                            <input type="range" min="0" max="100" step="1" value="@Controller.BrakePercent" aria-label="Cab train brake" @oninput="ChangeBrake" />
+                        }
+                        else if (binding == CabViewControlBinding.DirectionLever && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <label>Direction</label>
+                            <select value="@((int)Controller.ReverserPosition)" aria-label="Cab direction" disabled="@(!Controller.CanChangeReverser)" @onchange="ChangeReverser">
+                                <option value="1">Forward</option>
+                                <option value="0">Neutral</option>
+                                <option value="-1">Reverse</option>
+                            </select>
+                        }
+                        else if (binding == CabViewControlBinding.HandbrakeLever && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <label>Handbrake · @Controller.HandbrakePercent.ToString("N0")%</label>
+                            <input type="range" min="0" max="100" step="1" value="@Controller.HandbrakePercent"
+                                   aria-label="Cab mechanical handbrake" @oninput="ChangeHandbrake" />
+                        }
+                        else if (binding == CabViewControlBinding.DoorControl && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <label>Passenger doors</label>
+                            <div class="or-cab-command-pair">
+                                <button type="button" disabled="@(!Controller.CanOpenDoors && !Controller.LeftDoorsOpen)" @onclick="ToggleLeftDoors">@(Controller.LeftDoorsOpen ? "Close left" : "Open left")</button>
+                                <button type="button" disabled="@(!Controller.CanOpenDoors && !Controller.RightDoorsOpen)" @onclick="ToggleRightDoors">@(Controller.RightDoorsOpen ? "Close right" : "Open right")</button>
+                            </div>
+                        }
+                        else if (binding == CabViewControlBinding.Doors && control.Kind.Equals("twostate", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="or-cab-command-pair">
+                                <button type="button" disabled="@(!Controller.CanOpenDoors && !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen))" @onclick="TogglePassengerDoors">
+                                    @((Controller.LeftDoorsOpen || Controller.RightDoorsOpen) ? "Close doors" : "Open doors")
+                                </button>
+                            </div>
+                        }
+                        else if (binding == CabViewControlBinding.EmergencyBrake && control.Kind.Equals("twostate", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <button type="button" class="danger" disabled="@Controller.IsEmergencyStopApplied" @onclick="Controller.ApplyEmergencyStop">Apply emergency brake</button>
+                            <button type="button" disabled="@(!Controller.IsEmergencyStopApplied)" @onclick="Controller.ReleaseEmergencyStop">Release emergency brake</button>
+                        }
+                        else
+                        {
+                            <output aria-live="polite">@GetLiveValue(control, binding)</output>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="hint">No supported cab controls are available for this locomotive.</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IVirtualContentStore? Store { get; set; }
+    [Parameter, EditorRequired] public CabViewDefinition? Definition { get; set; }
+    [Parameter] public BrowserTrainDrivingController? Controller { get; set; }
+
+    private string? imageDataUri;
+    private string? cabLightDataUri;
+    private int cabImageWidth;
+    private int cabImageHeight;
+    private bool showNight;
+    private bool showCabLight;
+    private int viewIndex;
+    private string? activeScreenPage;
+    private int activeScreenDisplay;
+    private CabViewImage? SelectedView => Definition is not null && viewIndex >= 0 && viewIndex < Definition.Views.Count
+        ? Definition.Views[viewIndex]
+        : null;
+    private bool HasNightImage => Store is not null && SelectedView is { } view &&
+        !string.IsNullOrWhiteSpace(view.NightImagePath) && Store.Contains(view.NightImagePath);
+    private bool HasCabLightImage => Store is not null && SelectedView is { } view &&
+        !string.IsNullOrWhiteSpace(view.CabLightImagePath) && Store.Contains(view.CabLightImagePath);
+    private string? loadError;
+    private readonly Dictionary<string, string> graphicImages = new(StringComparer.OrdinalIgnoreCase);
+    private string? loadedPath;
+    private string? loadedDefinitionPath;
+    private IVirtualContentStore? loadedStore;
+    private string? loadedCabLightPath;
+    private IVirtualContentStore? loadedCabLightStore;
+
+    private bool CanActivateMouseControl(CabViewControlDefinition control)
+    {
+        if (Controller is null || !control.MouseControl) return false;
+        if (!string.IsNullOrWhiteSpace(control.NewScreenPage)) return true;
+        return CabViewControlBindingResolver.Resolve(control) is
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay or
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay or
+            CabViewControlBinding.DirectionLever or CabViewControlBinding.DirectionDisplay or
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay or
+            CabViewControlBinding.DoorControl or CabViewControlBinding.Doors or
+            CabViewControlBinding.EmergencyBrake;
+    }
+
+    private static bool IsAnalogCabControl(CabViewControlDefinition control) =>
+        CabViewControlBindingResolver.Resolve(control) is
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.TrainBrakeLever or
+            CabViewControlBinding.HandbrakeLever;
+
+    private double GetControlPercent(CabViewControlDefinition control) =>
+        Controller is null ? 0 : CabViewControlBindingResolver.Resolve(control) switch
+        {
+            CabViewControlBinding.ThrottleLever => Controller.ThrottlePercent,
+            CabViewControlBinding.TrainBrakeLever => Controller.BrakePercent,
+            CabViewControlBinding.HandbrakeLever => Controller.HandbrakePercent,
+            _ => 0
+        };
+
+    private bool IsCabControlDisabled(CabViewControlDefinition control)
+    {
+        if (Controller is null) return true;
+        var binding = CabViewControlBindingResolver.Resolve(control);
+        return (Controller.IsEmergencyStopApplied && binding != CabViewControlBinding.HandbrakeLever) ||
+            (binding == CabViewControlBinding.ThrottleLever &&
+             (Controller.LeftDoorsOpen || Controller.RightDoorsOpen));
+    }
+
+    private void ChangeNativeCabLever(CabViewControlDefinition control, ChangeEventArgs args)
+    {
+        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var percent) || Controller is null)
+            return;
+        switch (CabViewControlBindingResolver.Resolve(control))
+        {
+            case CabViewControlBinding.ThrottleLever:
+                Controller.SetThrottle((float)percent);
+                break;
+            case CabViewControlBinding.TrainBrakeLever:
+                Controller.SetBrake(percent);
+                break;
+            case CabViewControlBinding.HandbrakeLever:
+                Controller.SetHandbrake(percent);
+                break;
+        }
+    }
+
+    private void ActivateMouseControl(CabViewControlDefinition control)
+    {
+        if (Controller is null || !CanActivateMouseControl(control)) return;
+        if (!string.IsNullOrWhiteSpace(control.NewScreenPage))
+        {
+            activeScreenPage = control.NewScreenPage;
+            if (control.NewScreenDisplay >= 0)
+                activeScreenDisplay = control.NewScreenDisplay;
+        }
+        if (!control.MouseControl) return;
+
+        switch (CabViewControlBindingResolver.Resolve(control))
+        {
+            case CabViewControlBinding.EmergencyBrake:
+                if (Controller.IsEmergencyStopApplied) Controller.ReleaseEmergencyStop();
+                else Controller.ApplyEmergencyStop();
+                break;
+            case CabViewControlBinding.DoorControl:
+            case CabViewControlBinding.Doors:
+                TogglePassengerDoors();
+                break;
+            case CabViewControlBinding.HandbrakeLever:
+            case CabViewControlBinding.HandbrakeDisplay:
+                Controller.SetHandbrake(Controller.HandbrakePercent >= 100 ? 0 : Controller.HandbrakePercent + 10);
+                break;
+            case CabViewControlBinding.DirectionLever:
+            case CabViewControlBinding.DirectionDisplay:
+                if (Controller.CanChangeReverser)
+                    Controller.SetReverser(Controller.ReverserPosition switch
+                    {
+                        TrainReverserPosition.Forward => TrainReverserPosition.Neutral,
+                        TrainReverserPosition.Neutral => TrainReverserPosition.Reverse,
+                        _ => TrainReverserPosition.Forward
+                    });
+                break;
+            case CabViewControlBinding.TrainBrakeLever:
+            case CabViewControlBinding.TrainBrakeDisplay:
+                Controller.SetBrake(Controller.BrakePercent >= 100 ? 0 : Controller.BrakePercent + 10);
+                break;
+            case CabViewControlBinding.ThrottleLever:
+            case CabViewControlBinding.ThrottleDisplay:
+                Controller.SetThrottle(Controller.ThrottlePercent >= 100 ? 0 : Controller.ThrottlePercent + 10);
+                break;
+        }
+    }
+
+    private static IEnumerable<string> GetScreenPages(CabViewControlDefinition control) =>
+        control.ScreenPages.Count > 0
+            ? control.ScreenPages.Where(page => !string.IsNullOrWhiteSpace(page))
+            : string.IsNullOrWhiteSpace(control.ScreenPage)
+                ? Array.Empty<string>()
+                : new[] { control.ScreenPage };
+
+    private bool IsControlVisible(CabViewControlDefinition control)
+    {
+        var pages = GetScreenPages(control).ToArray();
+        var pageMatches = pages.Length == 0 ||
+            pages.Contains(activeScreenPage, StringComparer.OrdinalIgnoreCase);
+        return control.CabViewpoint == viewIndex && pageMatches && control.Display == activeScreenDisplay;
+    }
+
+    private void SelectScreenPage(string page)
+    {
+        activeScreenPage = page;
+        var pageControl = Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex &&
+            GetScreenPages(control).Contains(page, StringComparer.OrdinalIgnoreCase));
+        if (pageControl is not null)
+            activeScreenDisplay = pageControl.Display;
+    }
+
+    private void ChangeThrottle(ChangeEventArgs args)
+    {
+        if (Controller is not null && float.TryParse(args.Value?.ToString(),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            Controller.SetThrottle(value);
+    }
+
+    private void ChangeBrake(ChangeEventArgs args)
+    {
+        if (Controller is not null && double.TryParse(args.Value?.ToString(),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            Controller.SetBrake(value);
+    }
+
+    private void ChangeHandbrake(ChangeEventArgs args)
+    {
+        if (Controller is not null && double.TryParse(args.Value?.ToString(),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            Controller.SetHandbrake(value);
+    }
+
+    private void TogglePassengerDoors()
+    {
+        if (Controller is not null)
+        {
+            var open = !(Controller.LeftDoorsOpen || Controller.RightDoorsOpen);
+            Controller.SetDoors(open, open);
+        }
+    }
+
+    private void ToggleLeftDoors()
+    {
+        if (Controller is not null)
+            Controller.SetDoors(!Controller.LeftDoorsOpen, Controller.RightDoorsOpen);
+    }
+
+    private void ToggleRightDoors()
+    {
+        if (Controller is not null)
+            Controller.SetDoors(Controller.LeftDoorsOpen, !Controller.RightDoorsOpen);
+    }
+
+    private void ChangeReverser(ChangeEventArgs args)
+    {
+        if (Controller is not null && int.TryParse(args.Value?.ToString(), out var value) &&
+            Enum.IsDefined(typeof(TrainReverserPosition), value))
+            Controller.SetReverser((TrainReverserPosition)value);
+    }
+
+    private string GetGraphicStyle(CabViewControlDefinition control, string dataUri)
+    {
+        var isDial = IsDialControl(control);
+        var isStaticPageSwitch = !isDial && control.Frames <= 0;
+        var columns = isDial || isStaticPageSwitch ? 1 : Math.Max(1, control.FramesX);
+        var rows = isDial || isStaticPageSwitch ? 1 : Math.Max(1, control.FramesY);
+        var binding = CabViewControlBindingResolver.Resolve(control);
+        var value = GetGaugeValue(control, binding);
+        var frame = isDial || isStaticPageSwitch ? 0 : GetSpriteFrame(control, value);
+        var column = frame % columns;
+        var row = frame / columns;
+        var x = columns == 1 ? 0 : column * 100d / (columns - 1);
+        var y = rows == 1 ? 0 : row * 100d / (rows - 1);
+        if (cabImageWidth <= 0 || cabImageHeight <= 0)
+            return "display:none;";
+        var left = control.X / cabImageWidth * 100d;
+        var top = control.Y / cabImageHeight * 100d;
+        var width = control.Width / cabImageWidth * 100d;
+        var height = control.Height / cabImageHeight * 100d;
+        return $"left:{left.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"top:{top.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"width:{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"background-image:url('{dataUri}');background-size:{columns * 100}% {rows * 100}%;" +
+               $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               (isDial ? $"transform:rotate({GetDialAngle(control, value).ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);transform-origin:50% {(control.Height > 0 ? control.Pivot / control.Height * 100d : 50d).ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" : "");
+    }
+
+    private string GetDigitalStyle(CabViewControlDefinition control)
+    {
+        if (cabImageWidth <= 0 || cabImageHeight <= 0) return "display:none;";
+        var left = control.X / cabImageWidth * 100d;
+        var top = control.Y / cabImageHeight * 100d;
+        var width = control.Width / cabImageWidth * 100d;
+        var height = control.Height / cabImageHeight * 100d;
+        return $"left:{left.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"top:{top.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"width:{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"transform:rotate({control.Rotation.ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);";
+    }
+
+    private static bool IsDialControl(CabViewControlDefinition control) =>
+        control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase) ||
+        control.ControlType.EndsWith("DIAL", StringComparison.OrdinalIgnoreCase);
+
+    private int GetSpriteFrame(CabViewControlDefinition control, double value)
+    {
+        if (control.Kind.Equals("ortsanimateddisplay", StringComparison.OrdinalIgnoreCase) &&
+            control.CycleTime > 0 && Controller is not null && control.Frames > 0)
+        {
+            var frameCount = Math.Min(control.Frames,
+                Math.Max(1, control.FramesX) * Math.Max(1, control.FramesY));
+            var frame = (long)Math.Floor(Controller.SimulationTimeSeconds / control.CycleTime);
+            return (int)((frame % frameCount + frameCount) % frameCount);
+        }
+        return CabViewSpriteFrameSelector.SelectFrame(control, value);
+    }
+
+    private static double GetDialAngle(CabViewControlDefinition control, double value)
+    {
+        var range = control.Maximum - control.Minimum;
+        if (range <= 0) return control.Orientation;
+        var ratio = Math.Clamp((value - control.Minimum) / range, 0, 1);
+        var direction = control.Direction == 0 ? 1 : -1;
+        var rangeDegrees = direction * (control.ScaleToDegrees - control.ScaleFromDegrees);
+        while (rangeDegrees <= 0)
+            rangeDegrees += 360;
+        return control.ScaleFromDegrees + direction * rangeDegrees * ratio;
+    }
+
+    private double GetGaugeValue(CabViewControlDefinition control, CabViewControlBinding binding)
+    {
+        if (Controller is null) return control.Minimum;
+        var lead = Controller.InterpolatedState.Cars.FirstOrDefault();
+        var speed = (lead?.SpeedMetersPerSecond ?? 0) * 3.6;
+        if (control.Units.Contains("mph", StringComparison.OrdinalIgnoreCase))
+            speed /= 1.609344;
+        var value = binding switch
+        {
+            CabViewControlBinding.Speedometer => speed,
+            CabViewControlBinding.ClockHours => (Controller.SimulationTimeSeconds / 3600d) % 12d,
+            CabViewControlBinding.ClockMinutes => (Controller.SimulationTimeSeconds / 60d) % 60d,
+            CabViewControlBinding.ClockSeconds => Controller.SimulationTimeSeconds % 60d,
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => MapPercentToControlRange(control, Controller.ThrottlePercent),
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => MapPercentToControlRange(control, Controller.BrakePercent),
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => MapPercentToControlRange(control, Controller.HandbrakePercent),
+            CabViewControlBinding.BrakePipe => Controller.BrakePipeState.PressuresKPa.FirstOrDefault(),
+            CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.FirstOrDefault(),
+            _ => control.Minimum
+        };
+        return Math.Clamp(TransformControlValue(control, value), control.Minimum, control.Maximum);
+    }
+
+    private string GetLiveValue(CabViewControlDefinition control, CabViewControlBinding binding)
+    {
+        if (Controller is null) return "No active train";
+        if (control.Kind.Equals("digitalclock", StringComparison.OrdinalIgnoreCase))
+            return TimeSpan.FromSeconds(Math.Max(0, Controller.SimulationTimeSeconds)).ToString(@"hh\:mm\:ss");
+        var lead = Controller.InterpolatedState.Cars.FirstOrDefault();
+        var raw = binding switch
+        {
+            CabViewControlBinding.Speedometer => lead is null ? "—" : $"{lead.SpeedMetersPerSecond * 3.6:N1} km/h",
+            CabViewControlBinding.ClockHours => $"{(int)(Controller.SimulationTimeSeconds / 3600d % 12d):00}",
+            CabViewControlBinding.ClockMinutes => $"{(int)(Controller.SimulationTimeSeconds / 60d % 60d):00}",
+            CabViewControlBinding.ClockSeconds => $"{(int)(Controller.SimulationTimeSeconds % 60d):00}",
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => $"{Controller.ThrottlePercent:N0}%",
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => $"{Controller.BrakePercent:N0}%",
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => $"{Controller.HandbrakePercent:N0}%",
+            CabViewControlBinding.DirectionLever or CabViewControlBinding.DirectionDisplay => Controller.ReverserPosition.ToString(),
+            CabViewControlBinding.BrakePipe => Controller.BrakePipeState.PressuresKPa.Count > 0
+                ? $"{Controller.BrakePipeState.PressuresKPa[0]:N0} kPa" : "—",
+            CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.Count > 0
+                ? $"{Controller.BrakeCylinderState.PressuresKPa[0]:N0} kPa" : "—",
+            CabViewControlBinding.Doors or CabViewControlBinding.DoorControl => $"Left {(Controller.LeftDoorsOpen ? "open" : "closed")} · Right {(Controller.RightDoorsOpen ? "open" : "closed")}",
+            CabViewControlBinding.EmergencyBrake => Controller.IsEmergencyStopApplied ? "Applied" : "Released",
+            _ => "Not connected"
+        };
+        if (binding == CabViewControlBinding.NotConnected || string.IsNullOrWhiteSpace(control.Units))
+            return raw;
+        var numeric = binding switch
+        {
+            CabViewControlBinding.Speedometer => (lead?.SpeedMetersPerSecond ?? 0) * (control.Units.Contains("mph", StringComparison.OrdinalIgnoreCase) ? 2.2369362921 : 3.6),
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => MapPercentToControlRange(control, Controller.ThrottlePercent),
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => MapPercentToControlRange(control, Controller.BrakePercent),
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => MapPercentToControlRange(control, Controller.HandbrakePercent),
+            CabViewControlBinding.BrakePipe => Controller.BrakePipeState.PressuresKPa.FirstOrDefault(),
+            CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.FirstOrDefault(),
+            _ => double.NaN
+        };
+        if (!double.IsFinite(numeric)) return raw;
+        var displayed = TransformControlValue(control, numeric);
+        return $"{displayed:N1} {control.Units.Replace('_', '/')}";
+    }
+
+    private static double MapPercentToControlRange(CabViewControlDefinition control, double percent) =>
+        control.Minimum + Math.Clamp(percent, 0, 100) / 100d * (control.Maximum - control.Minimum);
+
+    private static double TransformControlValue(CabViewControlDefinition control, double value)
+    {
+        var exponent = control.UnitsExponent;
+        var powered = exponent == 1d ? value : Math.CopySign(Math.Pow(Math.Abs(value), exponent), value);
+        return powered * control.UnitsScale + control.UnitsOffset;
+    }
+
+    private void ToggleCabLight() => showCabLight = !showCabLight;
+
+    private void ToggleLighting()
+    {
+        showNight = !showNight;
+        loadedPath = null;
+        OnParametersSet();
+    }
+
+    private void SelectView(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var selected) &&
+            Definition is not null && selected >= 0 && selected < Definition.Views.Count)
+        {
+            viewIndex = selected;
+            var firstPageControl = Definition.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex && GetScreenPages(control).Any());
+            activeScreenPage = firstPageControl?.ScreenPage;
+            activeScreenDisplay = firstPageControl?.Display ?? Definition.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex)?.Display ?? 0;
+            showNight = false;
+            showCabLight = false;
+            loadedPath = null;
+            OnParametersSet();
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        var definitionChanged = !ReferenceEquals(Store, loadedStore) ||
+            !string.Equals(Definition?.SourcePath, loadedDefinitionPath, StringComparison.OrdinalIgnoreCase);
+        if (definitionChanged)
+        {
+            loadedStore = Store;
+            loadedDefinitionPath = Definition?.SourcePath;
+            viewIndex = 0;
+            var firstPageControl = Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex && GetScreenPages(control).Any());
+            activeScreenPage = firstPageControl?.ScreenPage;
+            activeScreenDisplay = firstPageControl?.Display ?? Definition?.Controls.FirstOrDefault(control => control.CabViewpoint == viewIndex)?.Display ?? 0;
+            showNight = false;
+            showCabLight = false;
+            loadedPath = null;
+            graphicImages.Clear();
+            if (Store is not null && Definition is not null)
+            {
+                foreach (var graphicPath in Definition.Controls.Select(control => control.GraphicPath)
+                             .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!Store.Contains(graphicPath)) continue;
+                    try
+                    {
+                        var texture = new AceTextureReader().Read(Store, graphicPath);
+                        graphicImages[graphicPath] = AceTexturePngEncoder.EncodeDataUri(texture);
+                    }
+                    catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
+                    {
+                        // A single unsupported control texture must not hide the rest of the cab.
+                    }
+                }
+            }
+        }
+        if (Definition is not null && viewIndex >= Definition.Views.Count)
+            viewIndex = 0;
+        var cabLightPath = HasCabLightImage ? SelectedView?.CabLightImagePath : null;
+        if (!ReferenceEquals(Store, loadedCabLightStore) ||
+            !string.Equals(cabLightPath, loadedCabLightPath, StringComparison.OrdinalIgnoreCase))
+        {
+            loadedCabLightStore = Store;
+            loadedCabLightPath = cabLightPath;
+            cabLightDataUri = null;
+            if (Store is not null && !string.IsNullOrWhiteSpace(cabLightPath))
+            {
+                try
+                {
+                    var lightTexture = new AceTextureReader().Read(Store, cabLightPath);
+                    cabLightDataUri = AceTexturePngEncoder.EncodeDataUri(lightTexture);
+                }
+                catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
+                {
+                    showCabLight = false;
+                }
+            }
+        }
+        var view = SelectedView;
+        var path = view is null ? null : showNight && HasNightImage ? view.NightImagePath : view.DayImagePath;
+        if (string.Equals(path, loadedPath, StringComparison.OrdinalIgnoreCase))
+            return;
+        loadedPath = path;
+        imageDataUri = null;
+        cabImageWidth = 0;
+        cabImageHeight = 0;
+        loadError = null;
+        if (Store is null || string.IsNullOrWhiteSpace(path) || !Store.Contains(path))
+            return;
+        try
+        {
+            var texture = new AceTextureReader().Read(Store, path);
+            cabImageWidth = texture.Width;
+            cabImageHeight = texture.Height;
+            imageDataUri = AceTexturePngEncoder.EncodeDataUri(texture);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
+        {
+            loadError = $"Cab image '{path}' could not be displayed: {exception.Message}";
+        }
+    }
+}

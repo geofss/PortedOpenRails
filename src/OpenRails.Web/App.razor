@@ -1,0 +1,3186 @@
+@page "/"
+@using OpenRails.Web.Content
+@using OpenRails.Web.Parsing
+@using OpenRails.Web.Simulation
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IDisposable
+
+<main class="shell">
+    <header class="or-mainform-heading">
+        <h1>Open Rails</h1>
+        <span>Desktop browser edition</span>
+    </header>
+    <section class="or-mainform-workspace" aria-label="Open Rails main menu">
+        <aside class="or-mainform-selection">
+            <div class="or-mainform-group">
+                <h2>Installation profile</h2>
+                <label for="or-profile">Profile</label>
+                <select id="or-profile" value="@activeProfileId" @onchange="SwitchInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true)">
+                    @foreach (var profile in installationProfiles)
+                    {
+                        <option value="@profile.Id">@profile.Name</option>
+                    }
+                </select>
+                <label for="or-new-profile">New profile</label>
+                <div class="or-action-row">
+                    <input id="or-new-profile" @bind="newInstallationProfileName" maxlength="40" placeholder="Profile name" />
+                    <button type="button" @onclick="CreateInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || string.IsNullOrWhiteSpace(newInstallationProfileName))">Create</button>
+                    <button type="button" @onclick="DeleteInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || activeProfileId == "default")">Delete</button>
+                </div>
+                <p class="hint">Profiles keep separate browser preferences and save-state namespaces. Switching profiles resets the selected session; imported content packages are isolated by installation profile.</p>
+            </div>
+            <div class="or-mainform-group">
+                <h2>Route</h2>
+                <label for="or-main-route">Selected route</label>
+                <select id="or-main-route" value="@SelectedRouteIndex" @onchange="SelectRouteFromMenu" disabled="@(isLoading || routeChoices.Count == 0)">
+                    <option value="-1">Select a route…</option>
+                    @for (var routeIndex = 0; routeIndex < routeChoices.Count; routeIndex++)
+                    {
+                        var routeOption = routeChoices[routeIndex];
+                        <option value="@routeIndex">@routeOption.Metadata.Name</option>
+                    }
+                </select>
+                <p class="hint">@((selectedRoute is null) ? "Import a route package to populate this list." : selectedRoute.Metadata.RouteId + " · " + selectedRoute.Metadata.Name)</p>
+            </div>
+            <div class="or-mainform-group">
+                <h2>Mode</h2>
+                <div class="or-mode-switch" role="radiogroup" aria-label="Game mode">
+                    <label><input type="radio" name="or-mode" value="activity" checked="@isActivityMode" @onchange="() => SetMode(true)" /> Activity</label>
+                    <label><input type="radio" name="or-mode" value="timetable" checked="@(!isActivityMode)" @onchange="() => SetMode(false)" /> Timetable</label>
+                </div>
+                @if (isActivityMode)
+                {
+                    <div class="or-mode-panel">
+                        <label for="or-main-activity">Activity</label>
+                        <select id="or-main-activity" value="@(isExploreMode ? "__explore__" : selectedActivityPath)" @onchange="SelectActivity" disabled="@(selectedRoute is null || isLoading)">
+                            <option value="">Select an activity…</option>
+                            <option value="__explore__">Explore</option>
+                            @foreach (var activityPath in ActivityChoices)
+                            {
+                                <option value="@activityPath">@System.IO.Path.GetFileNameWithoutExtension(activityPath)</option>
+                            }
+                        </select>
+                        @if (consistCatalog is { Consists.Count: > 0 })
+                        {
+                            <label for="or-main-locomotive">Locomotive</label>
+                            <select id="or-main-locomotive" value="@SelectedLocomotiveKey" @onchange="SelectLocomotive" disabled="@isLoading">
+                                <option value="">Select a locomotive…</option>
+                                @foreach (var locomotive in LocomotiveChoices)
+                                {
+                                    <option value="@($"{locomotive.ConsistName}|{locomotive.Uid}")">@locomotive.CarName · @locomotive.ConsistName</option>
+                                }
+                            </select>
+                            <label for="or-main-consist">Consist</label>
+                            <select id="or-main-consist" value="@SelectedConsist?.Name" @onchange="SelectConsist" disabled="@isLoading">
+                                @foreach (var consist in consistCatalog.Consists)
+                                {
+                                    <option value="@consist.Name">@consist.Name · @consist.Cars.Count cars</option>
+                                }
+                            </select>
+                        }
+                        @if (isExploreMode)
+                        {
+                            <label for="or-explore-start">Starting at</label>
+                            <select id="or-explore-start" value="@selectedExploreStart" @onchange="SelectExploreStart" disabled="@(ExploreStartChoices.Count == 0)">
+                                <option value="">Select a starting location…</option>
+                                @foreach (var start in ExploreStartChoices)
+                                {
+                                    <option value="@start">@start</option>
+                                }
+                            </select>
+                            <label for="or-explore-destination">Heading to</label>
+                            <select id="or-explore-destination" value="@selectedExplorePathId" @onchange="SelectExplorePath" disabled="@(ExploreDestinationChoices.Count == 0)">
+                                <option value="">Select a destination…</option>
+                                @foreach (var path in ExploreDestinationChoices)
+                                {
+                                    <option value="@path.PathId">@path.End · @path.Name</option>
+                                }
+                            </select>
+                            @if (selectedExploreStartTrackNodeIndex is { } exploreStartNode)
+                            {
+                                <p class="hint">Native Explore path start: TDB vector @exploreStartNode · @(selectedExploreStartReversed ? "reverse" : "forward")</p>
+                                @if (selectedTrackNodeIndex != exploreStartNode || reverseRouteStart != selectedExploreStartReversed)
+                                {
+                                    <p class="error">The selected route start no longer matches this Explore path. Restore the Explore path start before starting.</p>
+                                    <button type="button" @onclick="RestoreExplorePathStartAsync" disabled="@isBuildingRoute">Restore Explore path start</button>
+                                }
+                            }
+                            @if (!string.IsNullOrWhiteSpace(explorePathWarning))
+                            {
+                                <p class="error" role="alert">@explorePathWarning</p>
+                            }
+                            else if (selectedExploreStartTrackNodeIndex is null)
+                            {
+                                <p class="hint">Choose a native .pat path. Start remains unavailable until its start point resolves to the route track database.</p>
+                            }
+                        }
+                        @if (selectedActivityMetadata is { } activity)
+                        {
+                            <dl class="or-compact-details">
+                                <dt>Time</dt><dd>@activity.StartTime</dd>
+                                <dt>Duration</dt><dd>@(activity.DurationMinutes / 60) h @(activity.DurationMinutes % 60) min</dd>
+                                <dt>Season</dt><dd>@EffectiveActivitySeasonName</dd>
+                                <dt>Weather</dt><dd>@EffectiveActivityWeatherName</dd>
+                                <dt>Difficulty</dt><dd>@activity.DifficultyName</dd>
+                            </dl>
+                            <label for="or-activity-season">Season override</label>
+                            <select id="or-activity-season" value="@(activitySeasonOverride?.ToString() ?? "native")" @onchange="ChangeActivitySeasonOverride">
+                                <option value="native">Use Activity · @activity.SeasonName</option>
+                                <option value="0">Spring</option>
+                                <option value="1">Summer</option>
+                                <option value="2">Autumn</option>
+                                <option value="3">Winter</option>
+                            </select>
+                            <label for="or-activity-weather">Weather override</label>
+                            <select id="or-activity-weather" value="@(activityWeatherOverride?.ToString() ?? "native")" @onchange="ChangeActivityWeatherOverride">
+                                <option value="native">Use Activity · @activity.WeatherName</option>
+                                <option value="0">Clear</option>
+                                <option value="1">Snow</option>
+                                <option value="2">Rain</option>
+                            </select>
+                            <p class="hint">Season selects the route's original seasonal terrain textures. Weather also adjusts the browser prototype's available wheel-rail adhesion; it is not yet a full native Open Rails weather model.</p>
+                        }
+                        @if (selectedActivityStartTrackNodeIndex is { } activityStartNode)
+                        {
+                            <p class="hint">Native activity path start: TDB vector @activityStartNode · @(selectedActivityStartReversed ? "reverse" : "forward")</p>
+                            @if (selectedTrackNodeIndex != activityStartNode || reverseRouteStart != selectedActivityStartReversed)
+                            {
+                                <p class="error">The selected route start no longer matches this activity path. Restore the activity path start before starting.</p>
+                                <button type="button" @onclick="RestoreActivityPathStartAsync" disabled="@isBuildingRoute">Restore activity path start</button>
+                            }
+                        }
+                        @if (!string.IsNullOrWhiteSpace(activityParseError))
+                        {
+                            <p class="error" role="alert">@activityParseError</p>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(activityPathWarning))
+                        {
+                            <p class="error" role="alert">@activityPathWarning</p>
+                        }
+                        else if (selectedActivityMetadata is not null && selectedActivityStartTrackNodeIndex is null)
+                        {
+                            <p class="error" role="alert">The Activity path has not been resolved to a TDB start. Start is unavailable.</p>
+                        }
+                        else if (selectedActivityMetadata is null)
+                        {
+                            <p class="hint">Select a route and activity. Activity-specific locomotive, consist, start location and environment values are resolved from its native definition.</p>
+                        }
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="or-mode-panel">
+                        <label for="or-timetable-set">Timetable set</label>
+                        <select id="or-timetable-set" value="@selectedTimetableSetPath" @onchange="SelectTimetableSet" disabled="@(composite is null || isLoading)">
+                            <option value="">Select a timetable set…</option>
+                            @foreach (var timetableSet in TimetableSetChoices)
+                            {
+                                <option value="@timetableSet">@System.IO.Path.GetFileName(timetableSet)</option>
+                            }
+                        </select>
+                        <label for="or-timetable-file">Timetable</label>
+                        <select id="or-timetable-file" value="@selectedTimetablePath" @onchange="SelectTimetable" disabled="@(string.IsNullOrWhiteSpace(selectedTimetableSetPath) || isLoading)">
+                            <option value="">Select a timetable…</option>
+                            @foreach (var timetablePath in TimetablesInSelectedSet)
+                            {
+                                <option value="@timetablePath">@System.IO.Path.GetFileName(timetablePath)</option>
+                            }
+                        </select>
+                        <label for="or-timetable-season">Season</label>
+                        <select id="or-timetable-season" @bind="timetableSeasonSelection" @bind:after="ApplyTimetableEnvironmentAsync">
+                            <option value="0">Spring</option>
+                            <option value="1">Summer</option>
+                            <option value="2">Autumn</option>
+                            <option value="3">Winter</option>
+                        </select>
+                        <label for="or-timetable-weather">Weather</label>
+                        <select id="or-timetable-weather" @bind="timetableWeatherSelection" @bind:after="ApplyTimetableEnvironmentAsync">
+                            <option value="0">Clear</option>
+                            <option value="1">Snow</option>
+                            <option value="2">Rain</option>
+                        </select>
+                        <p class="hint">Season and static weather are selected independently of the timetable file. Scheduled weather-file changes are not yet implemented.</p>
+                        <label for="or-timetable-train">Train</label>
+                        <select id="or-timetable-train" value="@selectedTimetableTrain" @onchange="SelectTimetableTrain" disabled="@(selectedTimetable is null)">
+                            <option value="">Select a train…</option>
+                            @foreach (var train in selectedTimetable?.Trains ?? Array.Empty<NativeTimetableTrainDefinition>())
+                            {
+                                <option value="@train.Train">@train.Train</option>
+                            }
+                        </select>
+                        @if (selectedTimetable is { } timetable)
+                        {
+                            <p class="hint">@timetable.Description</p>
+                            @if (!string.IsNullOrWhiteSpace(selectedTimetableTrainDefinition?.Briefing))
+                            {
+                                <p>@selectedTimetableTrainDefinition.Briefing</p>
+                            }
+                            <p class="hint">@timetable.Trains.Count train column(s) found.</p>
+                            @if (selectedTimetableTrainDefinition is { } timetableTrain)
+                            {
+                                <dl class="or-compact-details">
+                                    <dt>Path</dt><dd>@timetableTrain.Path</dd>
+                                    <dt>Consist</dt><dd>@timetableTrain.Consist</dd>
+                                    <dt>Direction</dt><dd>@timetableTrain.Direction</dd>
+                                    <dt>Departure</dt><dd>@timetableTrain.StartTime</dd>
+                                    <dt>Clock</dt><dd>@(timetableStartClockSeconds is { } clock ? TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(clock)).ToString("HH:mm") + (timetableStartIsNextDay ? " (+1 day)" : string.Empty) : "Invalid")</dd>
+                                    <dt>Stops</dt><dd>@timetableTrain.Stops.Count</dd>
+                                </dl>
+                            }
+                        }
+                        else
+                        {
+                            <p class="hint">Timetable files are discovered from imported route and content packages.</p>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="or-mainform-group">
+                <h2>Singleplayer</h2>
+                <div class="or-action-row">
+                    <button type="button" class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Start the selected Activity, Explore or Timetable train session">Start</button>
+                    <button type="button" @onclick="ResumeSelectedSessionAsync" disabled="@(!CanResumeSelectedSession || drivingControls is null)" title="Restore the saved state for this route and consist">Resume</button>
+                    <button type="button" @onclick="ReplaySelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Restart the selected session from its native starting state">Replay</button>
+                </div>
+                <p class="hint">Start is enabled only when the selected route, connected track, consist and simulation session are ready.</p>
+            </div>
+            <div class="or-mainform-group">
+                <h2>Multiplayer</h2>
+                <fieldset disabled class="or-multiplayer-disabled">
+                    <label><input type="radio" name="or-mp-mode" checked /> Client</label>
+                    <label><input type="radio" name="or-mp-mode" /> Server</label>
+                    <label>User name <input type="text" /></label>
+                    <label>Host/port <input type="text" /></label>
+                    <div class="or-action-row"><button type="button">Start MP</button><button type="button">Resume MP</button></div>
+                </fieldset>
+                <p class="hint">Unavailable: the browser-compatible multiplayer transport and session lifecycle have not been ported.</p>
+            </div>
+        </aside>
+        <section class="or-mainform-details" aria-label="Main menu commands and details">
+            <div class="or-mainform-command-groups">
+                <div class="or-mainform-group">
+                    <h2>Open Rails</h2>
+                    <div class="or-action-row">
+                        <button type="button" @onclick="OpenOptionsDialog">Options</button>
+                        <a class="or-menu-command" href="#content-packages">Content</a>
+                        <details class="or-menu-dropdown">
+                            <summary>Tools ▼</summary>
+                            <div class="or-dropdown-content">
+                                <a href="#content-packages">Content packages</a>
+                                <a href="#route-heading">Route diagnostics</a>
+                                <a class="or-menu-command" href="#route-heading">Route testing / validation</a>
+                            </div>
+                        </details>
+                        <details class="or-menu-dropdown">
+                            <summary>Documents ▼</summary>
+                            <div class="or-dropdown-content">
+                                <a href="https://open-rails.readthedocs.io/" target="_blank" rel="noopener noreferrer">User guide</a>
+                                <a href="https://open-rails.readthedocs.io/en/latest/" target="_blank" rel="noopener noreferrer">Documentation</a>
+                                <a href="https://github.com/openrails/openrails" target="_blank" rel="noopener noreferrer">Source repository</a>
+                            </div>
+                        </details>
+                    </div>
+                    <label class="or-logging-toggle"><input type="checkbox" @bind="browserDataLoggerEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Logging</label>
+                    <p class="hint">Controls the browser telemetry logger. Export the captured run as CSV from the driving panel.</p>
+                </div>
+                <div class="or-mainform-group or-notifications">
+                    <h2>Notifications</h2>
+                    <span class="or-notification-indicator" aria-label="Notifications unavailable">—</span>
+                    <p class="hint">Open Rails notification feed is not yet connected in this browser build.</p>
+                </div>
+            </div>
+            @if (showOptionsDialog)
+            {
+                <section class="or-options-dialog" role="dialog" aria-modal="true" aria-labelledby="or-options-title" tabindex="-1" @onkeydown="HandleOptionsDialogKeyDown">
+                    <header class="or-options-header">
+                        <h2 id="or-options-title">Options</h2>
+                        <button type="button" @onclick="CancelOptionsDialog" aria-label="Close Options">Close</button>
+                    </header>
+                    <nav class="or-options-tabs" role="tablist" aria-label="Options pages">
+                        @foreach (var tab in OptionTabs)
+                        {
+                            <button type="button" role="tab" id="@($"or-options-tab-{tab.Replace(" ", "-").ToLowerInvariant()}")" aria-controls="or-options-page" aria-selected="@(selectedOptionsTab == tab)" @onclick="() => SelectOptionsTab(tab)">@tab</button>
+                        }
+                    </nav>
+                    <div class="or-options-page" id="or-options-page" role="tabpanel" aria-labelledby="@($"or-options-tab-{selectedOptionsTab.Replace(" ", "-").ToLowerInvariant()}")">
+                        @switch (selectedOptionsTab)
+                        {
+                            case "General":
+                                <h3>General</h3>
+                                <p>Autosave, language, units, update mode, telemetry and general simulator preferences.</p>
+                                <label><input type="checkbox" @bind="browserAutosaveEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Browser session autosave preference</label>
+                                <label>Autosave interval <select @bind="browserAutosaveMinutes" @bind:after="SaveBrowserPreferencesAsync"><option value="15">15 mins</option><option value="30">30 mins</option><option value="60">60 mins</option></select></label>
+                                <label for="or-speed-unit">Speed display units</label>
+                                <select id="or-speed-unit" @bind="browserSpeedUnit" @bind:after="SaveBrowserPreferencesAsync">
+                                    <option value="kmh">Kilometres per hour</option>
+                                    <option value="mph">Miles per hour</option>
+                                </select>
+                                <p class="hint">When a driving session is active, the browser saves its simulation and driver-command snapshot at the selected interval. Snapshots remain tied to the same imported route and consist.</p>
+                                break;
+                            case "Audio":
+                                <h3>Audio</h3>
+                                <p>Upstream controls: sound volume, external sound heard internally, sound detail level.</p>
+                                <label>Browser audio output <input type="range" min="0" max="100" @bind="browserAudioVolume" @bind:after="SaveBrowserPreferencesAsync" /> @browserAudioVolume%</label>
+                                <p class="hint">This setting controls the browser audio output used by the active driving sound engine. Native Open Rails WAV sound-set playback and mixer parity are still pending.</p>
+                                break;
+                            case "Video":
+                                <h3>Video</h3>
+                                <p>Upstream controls: viewing distance, vertical FOV, object density, LOD bias, anti-aliasing, shadows, signal glow, overhead wires, distant mountains and VSync.</p>
+                                <label>Browser graphics quality
+                                    <select @bind="browserGraphicsQuality" @bind:after="SaveBrowserPreferencesAsync">
+                                        <option value="low">Low · reduced geometry and render scale</option>
+                                        <option value="medium">Medium</option>
+                                        <option value="high">High · maximum browser preview detail</option>
+                                    </select>
+                                </label>
+                                <label for="or-view-distance">Terrain / scenery viewing radius · @browserViewDistanceKm km</label>
+                                <input id="or-view-distance" type="range" min="3" max="30" step="3" @bind="browserViewDistanceKm" @bind:after="SaveBrowserPreferencesAsync" />
+                                <p class="hint">Viewing radius controls camera-centred terrain and WORLD tile streaming. Native FOV, shadows, anti-aliasing and VSync controls are not yet ported.</p>
+                                break;
+                            case "Simulation":
+                                <h3>Simulation</h3>
+                                <p>Browser simulation controls that affect the active traction model.</p>
+                                <label for="or-adhesion-scale">Traction adhesion scale · @browserAdhesionScalePercent%</label>
+                                <input id="or-adhesion-scale" type="range" min="50" max="150" step="5" @bind="browserAdhesionScalePercent" @bind:after="ApplyAdhesionOptionAsync" />
+                                <p class="hint">Scales the wheel-rail adhesion coefficient used by browser consist physics. Activity rain/snow conditions apply an additional reduction. This is a browser-port tuning control, not full native Simulation Options parity.</p>
+                                break;
+                            case "Keyboard":
+                                <h3>Keyboard</h3>
+                                <p>Assign keys to the browser driving commands. Select a command and press the key you want to use. Conflicting assignments are rejected.</p>
+                                <div class="or-keyboard-bindings" aria-label="Driving keyboard assignments">
+                                    @foreach (var action in KeyboardActions)
+                                    {
+                                        <div class="or-keyboard-binding">
+                                            <label for="or-keybind-@action.Id">@action.Label</label>
+                                            <button id="or-keybind-@action.Id" type="button"
+                                                class="@(capturingKeyboardAction == action.Id ? "capturing" : "")"
+                                                aria-pressed="@(capturingKeyboardAction == action.Id)"
+                                                @onclick="() => BeginKeyboardBindingCapture(action.Id)"
+                                                @onkeydown="args => CaptureKeyboardBindingAsync(action.Id, args)"
+                                                @onkeydown:preventDefault="true"
+                                                @onkeydown:stopPropagation="true">
+                                                @(capturingKeyboardAction == action.Id ? "Press a key…" : FormatKeyboardBinding(action.Id))
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(keyboardBindingMessage))
+                                {
+                                    <p class="hint" role="status">@keyboardBindingMessage</p>
+                                }
+                                <div class="or-action-row">
+                                    <button type="button" @onclick="ResetKeyboardBindingsAsync">Restore defaults</button>
+                                </div>
+                                <p class="hint">Bindings are stored in this browser profile and applied to the live driving controls. Browser and operating-system shortcuts may still take precedence.</p>
+                                break;
+                            case "RailDriver":
+                                <h3>RailDriver / game controller</h3>
+                                <label for="or-gamepad-sensitivity">Gamepad trigger sensitivity · @browserGamepadSensitivity%</label>
+                                <input id="or-gamepad-sensitivity" type="range" min="50" max="150" step="5" @bind="browserGamepadSensitivity" @bind:after="SaveBrowserPreferencesAsync" />
+                                <p class="hint">Changes the live browser gamepad throttle and brake response. Dedicated RailDriver USB lever mapping and calibration are not yet ported.</p>
+                                break;
+                            case "Data logger":
+                                <h3>Data logger</h3>
+                                <label><input type="checkbox" @bind="browserDataLoggerEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Capture browser train telemetry</label>
+                                <label>Sampling interval
+                                    <select @bind="browserDataLoggerIntervalSeconds" @bind:after="SaveBrowserPreferencesAsync">
+                                        <option value="1">1 second</option>
+                                        <option value="2">2 seconds</option>
+                                        <option value="5">5 seconds</option>
+                                        <option value="10">10 seconds</option>
+                                    </select>
+                                </label>
+                                <p class="hint">When enabled, the driving session records simulation time, speed, throttle, brake, reverser and each vehicle's route position. Export is available from the driving panel as CSV.</p>
+                                break;
+                            case "Evaluation":
+                                <h3>Evaluation</h3>
+                                <label><input type="checkbox" @bind="browserEvaluationDetailsEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Show Activity event and station-stop evaluation details</label>
+                                <p class="hint">Controls the Activity evaluation panel, including pending events, elapsed time, station-stop progress and unsupported event diagnostics. Native evaluation file formats are not yet ported.</p>
+                                break;
+                            case "System":
+                                <h3>System</h3>
+                                <p>Window size, windowed mode, language, update mode, performance tuner, web-server port and system confirmations.</p>
+                                <p class="hint">Browser viewport and runtime diagnostics are browser-managed; native system controls are not applicable or not yet ported.</p>
+                                <p class="hint">Active browser profile: @installationProfiles.First(profile => profile.Id == activeProfileId).Name · separate preferences, shared imported package storage.</p>
+                                <button type="button" @onclick="ResetCurrentProfileOptionsAsync">Reset this profile's options</button>
+                                break;
+                            case "Experimental":
+                                <h3>Experimental</h3>
+                                <label><input type="checkbox" @bind="browserWeatherAdhesionEnabled" @bind:after="ApplyAdhesionOptionAsync" /> Apply Activity rain / snow adhesion reductions</label>
+                                <p class="hint">When enabled, the browser prototype lowers available wheel-rail adhesion for Activity rain and snow. This is an approximate experimental model; native weather randomization and full MSTS environment simulation remain unavailable.</p>
+                                break;
+                        }
+                    </div>
+                    <footer class="or-options-footer">
+                        <span class="hint">Original Open Rails Options tab inventory; unsupported settings remain clearly identified.</span>
+                        <button type="button" @onclick="CommitOptionsDialog">OK</button>
+                        <button type="button" @onclick="CancelOptionsDialog">Cancel</button>
+                    </footer>
+                </section>
+            }
+        </section>
+    </section>
+
+    <section class="route-choice" aria-labelledby="route-heading">
+        <h2 id="route-heading">Route</h2>
+        <div class="route-options">
+            <label class="route-card upload-card">
+                <span class="route-card-title">Browse route package…</span>
+                <span class="route-card-tag">Open Rails / MSTS ZIP</span>
+                <span class="route-card-description">Select a route archive containing its .trk, .tdb, TSECTION.DAT and route assets.</span>
+                <InputFile OnChange="HandleRouteZip" accept=".zip,application/zip" disabled="@isLoading" />
+            </label>
+        </div>
+        <p class="note" role="note"><strong>⚠️ Current browser limit:</strong> Each imported route package may contain up to 2 GiB of expanded (uncompressed) data. Larger routes are not supported yet; support beyond this limit is planned after deployment.</p>
+
+        @if (isLoading)
+        {
+            <p class="status">@(largeUploadInProgress ? "Streaming large ZIP into browser disk storage…" : "Scanning ZIP and reading route metadata…")</p>
+        }
+        @if (largeUploadInProgress)
+        {
+            <p class="hint">Large archive upload: @((largeUploadBytes / 1_000_000_000d).ToString("N2")) / @((largeUploadTotalBytes / 1_000_000_000d).ToString("N2")) GB (@largeUploadPercent%)</p>
+            <progress max="100" value="@largeUploadPercent"></progress>
+            <button type="button" class="secondary" @onclick="CancelLargeUpload" disabled="@(uploadCancellation is null)">Cancel upload</button>
+        }
+        @if (!string.IsNullOrWhiteSpace(largePackageMessage))
+        {
+            <p class="success">@largePackageMessage</p>
+        }
+        @if (storedPackages.Count > 0)
+        {
+            <div class="route-details">
+                <h3>Large archives stored in this browser</h3>
+                @foreach (var package in storedPackages)
+                {
+                    <div class="route-row">
+                        <strong>@package.FileName</strong>
+                        <span>@((package.SizeBytes / 1_000_000_000d).ToString("N2")) GB</span>
+                        <small>OPFS · persistent protection: @(package.PersistentStorageGranted ? "granted" : "not granted")</small>
+                        <button type="button" @onclick="() => IndexStoredPackageAsync(package)" disabled="@isLoading">Index ZIP contents</button>
+                        <button type="button" @onclick="() => DeleteStoredPackageAsync(package)" disabled="@isLoading">Delete stored archive</button>
+                        @if (indexedPackages.TryGetValue(package.Id, out var archiveIndex))
+                        {
+                            <small>ZIP index: @archiveIndex.EntryCount files · @archiveIndex.RouteFiles.Count route metadata file(s) · @((archiveIndex.TotalUncompressedBytes / 1_000_000_000d).ToString("N2")) GB uncompressed</small>
+                            @foreach (var routeFile in archiveIndex.RouteFiles)
+                            {
+                                <small>Route candidate: <code>@routeFile</code></small>
+                                @if (stagedRouteMetadata.TryGetValue(package.Id, out var stagedRoutes))
+                                {
+                                    var stagedRoute = stagedRoutes.FirstOrDefault(route => route.Path == routeFile);
+                                    @if (stagedRoute is not null)
+                                    {
+                                        <small class="success">Parsed with upstream STFReader: @stagedRoute.Metadata.Name · ID @stagedRoute.Metadata.RouteId</small>
+                                        <small>@stagedRoute.Metadata.Description</small>
+                                        <button type="button" @onclick="() => LoadStagedRouteAsync(package, routeFile, stagedRoute.Metadata)" disabled="@isLoading">Load route into simulator</button>
+                                    }
+                                }
+                            }
+                            @if (archiveIndex.RouteFiles.Count == 0)
+                            {
+                                <small class="hint">No .trk route metadata files were found.</small>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <p class="error" role="alert">@errorMessage</p>
+        }
+        @if (routeChoices.Count > 0)
+        {
+            <div class="or-route-picker">
+                <label for="or-route-select">Select route</label>
+                <select id="or-route-select" value="@SelectedRouteIndex" @onchange="SelectRouteFromMenu" disabled="@isLoading">
+                    <option value="-1">Select an installed route…</option>
+                    @for (var routeIndex = 0; routeIndex < routeChoices.Count; routeIndex++)
+                    {
+                        var routeOption = routeChoices[routeIndex];
+                        <option value="@routeIndex">@routeOption.Metadata.Name (@routeOption.Metadata.RouteId)</option>
+                    }
+                </select>
+            </div>
+        }
+
+        @if (selectedRoute is not null)
+        {
+            <div class="route-details">
+                <h3>@selectedRoute.Metadata.Name</h3>
+                <p>@selectedRoute.Metadata.Description</p>
+                <dl>
+                    <dt>Route ID</dt><dd>@selectedRoute.Metadata.RouteId</dd>
+                    <dt>Electrified</dt><dd>@(selectedRoute.Metadata.Electrified ? "Yes" : "No")</dd>
+                    <dt>Maximum line voltage</dt><dd>@selectedRoute.Metadata.MaxLineVoltage</dd>
+                    <dt>Metadata file</dt><dd><code>@selectedRoute.MetadataFile</code></dd>
+                </dl>
+                <p class="success">Route metadata loaded successfully 💚</p>
+                @if (string.Equals(selectedRoute.Metadata.RouteId, "SCE", StringComparison.OrdinalIgnoreCase))
+                {
+                    <p class="hint">Demo Model 1 © Making Tracks Ltd. Used and distributed with permission from the Open Rails Management Team.</p>
+                }
+                @if (isBuildingRoute)
+                {
+                    <p class="status">Building route track network from the imported Open Rails data…</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(routeBuildMessage))
+                {
+                    <p class="@(loadedRoute is null ? "error" : "success")">@routeBuildMessage</p>
+                }
+                @if (loadedRoute is not null)
+                {
+                    @if (consistCatalog is not null && consistCatalog.Consists.Count > 0)
+                    {
+                        <div class="route-details">
+                            <label for="active-consist">Train consist for simulation</label>
+                            <select id="active-consist" value="@SelectedConsist?.Name" @onchange="SelectConsist">
+                                @foreach (var consist in consistCatalog.Consists)
+                                {
+                                    <option value="@consist.Name">@consist.Name · @consist.Cars.Count cars</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    @if (serviceChoices.Count > 0)
+                    {
+                        <div class="route-details">
+                            <h3>Original service definitions</h3>
+                            <p class="hint">@loadedServices.Count service definitions parsed from TRAINS/SERVICES</p>
+                            <p class="hint">@loadedRoutePaths.Count route paths parsed · @loadedRoutePaths.Sum(path => path.Nodes.Count) linked path nodes</p>
+                            <label for="selected-service">Service consist profile</label>
+                            <select id="selected-service" value="@selectedServicePath" @onchange="SelectService">
+                                <option value="">Use manually selected consist</option>
+                                @foreach (var binding in serviceRouteBindings.Where(binding => binding.IsRunnable))
+                                {
+                                    <option value="@binding.Service.SourcePath">@binding.Service.Name · @binding.Consist!.Name · @binding.Service.InitialSpeedMetersPerSecond.ToString("N1") m/s</option>
+                                }
+                            </select>
+                            @if (SelectedServiceBinding is { } activeService)
+                            {
+                                <p class="hint">Driving service profile: @activeService.Service.Name · @activeService.Service.PathId · initial speed @((activeService.Service.InitialSpeedMetersPerSecond * 3.6f).ToString("N1")) km/h. The service path is validated and displayed above; movement currently follows the selected connected TDB route.</p>
+                            }
+                            @foreach (var path in loadedRoutePaths)
+                            {
+                                <p><strong>@path.Name</strong> · @path.Start → @path.End · @path.Nodes.Count nodes · @(path.IsPlayerPath ? "Player path" : "AI-only path")</p>
+                                @foreach (var diagnostic in path.Diagnostics)
+                                {
+                                    <p class="hint">@path.PathId: @diagnostic</p>
+                                }
+                            }
+                            @foreach (var binding in serviceRouteBindings)
+                            {
+                                <p><strong>@binding.Service.Name</strong> · consist @binding.Service.TrainConfig · path @binding.Service.PathId · initial speed @((binding.Service.InitialSpeedMetersPerSecond * 3.6f).ToString("N1")) km/h</p>
+                                @if (binding.Path is null)
+                                {
+                                    <p class="hint">@binding.Diagnostic</p>
+                                }
+                                else
+                                {
+                                    <p class="hint">Main route trace: @binding.MainTrace.NodeIndices.Count nodes, @binding.MainTrace.Points.Count positioned points · consist @(binding.Consist?.Name ?? "not found") · @(binding.IsRunnable ? "references resolved" : "not runnable")</p>
+                                    @foreach (var diagnostic in binding.MainTrace.Diagnostics)
+                                    {
+                                        <p class="hint">@diagnostic</p>
+                                    }
+                                }
+                            }
+                        </div>
+                    }
+                    @if (ActivityChoices.Count > 0)
+                    {
+                        <div class="route-details">
+                            <label for="selected-activity">Single-player activity</label>
+                            <select id="selected-activity" value="@selectedActivityPath" @onchange="SelectActivity">
+                                <option value="">No activity selected · route preview</option>
+                                @foreach (var activityPath in ActivityChoices)
+                                {
+                                    <option value="@activityPath">@System.IO.Path.GetFileNameWithoutExtension(activityPath)</option>
+                                }
+                            </select>
+                            @if (!string.IsNullOrWhiteSpace(selectedActivityPath))
+                            {
+                                @if (selectedActivityMetadata is not null)
+                                {
+                                    @if (browserEvaluationDetailsEnabled)
+                                    {
+                                    <div class="activity-summary">
+                                        <h4>@selectedActivityMetadata.Name</h4>
+                                        <p>@selectedActivityMetadata.Description</p>
+                                        @if (!string.IsNullOrWhiteSpace(selectedActivityMetadata.Briefing))
+                                        {
+                                            <p>@selectedActivityMetadata.Briefing</p>
+                                        }
+                                        <dl>
+                                            <dt>Mode</dt><dd>@selectedActivityMetadata.ModeName</dd>
+                                            <dt>Start time</dt><dd>@selectedActivityMetadata.StartTime</dd>
+                                            <dt>Season / weather</dt><dd>@selectedActivityMetadata.SeasonName / @selectedActivityMetadata.WeatherName</dd>
+                                            <dt>Duration</dt><dd>@(selectedActivityMetadata.DurationMinutes / 60) h @(selectedActivityMetadata.DurationMinutes % 60) min</dd>
+                                            <dt>Difficulty</dt><dd>@selectedActivityMetadata.DifficultyName</dd>
+                                            <dt>Path ID</dt><dd>@(selectedActivityMetadata.PathId ?? "Not specified")</dd>
+                                            <dt>Starting speed</dt><dd>@((selectedActivityMetadata.StartingSpeedMetersPerSecond * 3.6f).ToString("N1")) km/h</dd>
+                                        </dl>
+                                        @if (selectedActivityPassengerService is { Stops.Count: > 0 } passengerService)
+                                        {
+                                            <h4>Passenger timetable · @passengerService.ServiceName</h4>
+                                            <p class="hint">Player service starts at @TimeSpan.FromSeconds(passengerService.StartTimeSeconds).ToString(@"hh\:mm\:ss") · @passengerService.Stops.Count scheduled platform stops</p>
+                                            <div class="table-scroll">
+                                                <table>
+                                                    <thead><tr><th>Platform item</th><th>Arrival</th><th>Departure</th><th>Distance down path</th></tr></thead>
+                                                    <tbody>
+                                                        @foreach (var stop in passengerService.Stops)
+                                                        {
+                                                            <tr>
+                                                                <td>@stop.PlatformStartId</td>
+                                                                <td>@DateTime.MinValue.AddSeconds(stop.ArrivalSeconds).ToString("HH:mm:ss")</td>
+                                                                <td>@DateTime.MinValue.AddSeconds(stop.DepartureSeconds).ToString("HH:mm:ss")</td>
+                                                                <td>@stop.DistanceDownPathMeters.ToString("N1") m</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        }
+                                        @if (selectedActivityPassengerPlatformBinding is { } platformBinding)
+                                        {
+                                            <p class="hint">Passenger platforms resolved against route TDB: @platformBinding.Stops.Count / @platformBinding.Service.Stops.Count</p>
+                                            @foreach (var diagnostic in platformBinding.Diagnostics)
+                                            {
+                                                <p class="error">@diagnostic</p>
+                                            }
+                                        }
+                                        <p class="hint">Native activity events loaded: @(selectedActivityEvents?.Events.Count ?? 0).</p>
+                                        @if (!string.IsNullOrWhiteSpace(activityPathWarning))
+                                        {
+                                            <p class="hint">@activityPathWarning</p>
+                                        }
+                                        @if (activityStationStopProgress is { } stopProgress)
+                                        {
+                                            <p class="hint">Activity station stops: @stopProgress.VisitedStops / @stopProgress.TotalStops visited</p>
+                                            @if (!stopProgress.PathTraceComplete)
+                                            {
+                                                <p class="error">The activity path contains broken links; AllStops completion is disabled.</p>
+                                            }
+                                        }
+                                        @if (activityExecution is not null)
+                                        {
+                                            <div class="activity-summary">
+                                                <p class="hint">Activity elapsed time: @TimeSpan.FromSeconds(activityExecution.ElapsedSeconds).ToString()</p>
+                                                @if (activityExecution.PendingEvent is { } pendingEvent)
+                                                {
+                                                    <p class="success">Event @pendingEvent.EventId · @pendingEvent.EventName</p>
+                                                    @if (!string.IsNullOrWhiteSpace(pendingEvent.Message))
+                                                    {
+                                                        <p>@pendingEvent.Message</p>
+                                                    }
+                                                    <button type="button" @onclick="AcknowledgeActivityEvent">Acknowledge event</button>
+                                                }
+                                                @if (activityExecution.IsEnded)
+                                                {
+                                                    <p class="success">Activity ended · @(activityExecution.LastAcknowledgedEvent?.ActivitySucceeded == true ? "Success" : "Failed")</p>
+                                                }
+                                                @foreach (var unsupported in activityExecution.UnsupportedEvents.Take(8))
+                                                {
+                                                    <p class="hint">@unsupported</p>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                    }
+                                }
+                                @if (!string.IsNullOrWhiteSpace(activityParseError))
+                                {
+                                    <p class="error">@activityParseError</p>
+                                }
+                            }
+                        </div>
+                    }
+                    @if (traversedRoute?.PendingJunctionNodeIndex is { } pendingJunction && RouteBranchOptions.Count > 1)
+                    {
+                        <div class="route-details">
+                            <label for="route-branch-node">Continuation at junction node @pendingJunction</label>
+                            <select id="route-branch-node"
+                                value="@(selectedBranchTrackNodeIndices.TryGetValue(pendingJunction, out var selectedBranch) ? selectedBranch.ToString() : "automatic")"
+                                @onchange="SelectRouteBranch">
+                                <option value="automatic">Stop here until a branch is selected</option>
+                                @foreach (var branch in RouteBranchOptions)
+                                {
+                                    <option value="@branch.TrackNodeIndex">TrackNode @branch.TrackNodeIndex · @branch.LengthMeters.ToString("N0") m</option>
+                                }
+                            </select>
+                            <p class="hint">Choose the continuation at this junction. The route builder will then continue and ask again only if another junction is ambiguous.</p>
+                        </div>
+                    }
+                    @if (RouteStartOptions.Count > 0)
+                    {
+                        <div class="route-details">
+                            <label for="route-start-node">Connected route starting vector</label>
+                            <select id="route-start-node" value="@selectedTrackNodeIndex" @onchange="SelectTrackStart">
+                                @foreach (var path in RouteStartOptions)
+                                {
+                                    <option value="@path.TrackNodeIndex">TrackNode @path.TrackNodeIndex · @path.LengthMeters.ToString("N0") m</option>
+                                }
+                            </select>
+                            <label for="route-start-direction">Traversal direction</label>
+                            <select id="route-start-direction" value="@(reverseRouteStart ? "reverse" : "forward")" @onchange="SelectRouteDirection">
+                                <option value="forward">Forward</option>
+                                <option value="reverse">Reverse</option>
+                            </select>
+                            <p class="hint">Starting vectors are ordered by distance to the route's declared RouteStart position</p>
+                        </div>
+                    }
+                    <dl>
+                        <dt>Track database nodes</dt><dd>@loadedRoute.TrackDatabase.NodeCount</dd>
+                        <dt>Connected vector paths</dt><dd>@loadedRoute.TrackNetwork.VectorPathCount</dd>
+                        <dt>Traversed connected route</dt><dd>@(traversedRoute is null ? "Not available" : $"{traversedRoute.Segments.Count} vector nodes · {traversedRoute.LengthMeters:N1} m")</dd>
+                    </dl>
+                    @if (traversedRoute is not null && traversedRoute.Diagnostics.Count > 0)
+                    {
+                        <div class="route-details">
+                            <h4>Route traversal diagnostics</h4>
+                            <ul class="path-list">
+                                @foreach (var diagnostic in traversedRoute.Diagnostics)
+                                {
+                                    <li>@diagnostic</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    <dl>
+                        <dt>Parsed track length</dt><dd>@(loadedRoute.TrackNetwork.TotalTrackLengthMeters.ToString("N1")) m</dd>
+                        <dt>Terrain tiles found</dt><dd>@loadedRoute.TerrainTiles.Found.Count</dd>
+                        <dt>Terrain tiles missing</dt><dd>@loadedRoute.TerrainTiles.Missing.Count</dd>
+                        <dt>Track shape files found</dt><dd>@loadedRoute.TrackShapeAssets.Found.Count</dd>
+                        <dt>Track shape files missing</dt><dd>@loadedRoute.TrackShapeAssets.Missing.Count</dd>
+                        <dt>World tiles found</dt><dd>@loadedRoute.WorldTiles.Found.Count</dd>
+                        <dt>World tiles missing</dt><dd>@loadedRoute.WorldTiles.Missing.Count</dd>
+                        <dt>Track shape placements</dt><dd>@loadedRoute.TrackShapePlacements.Count</dd>
+                        <dt>Terrain patch meshes</dt><dd>Viewport streamed</dd>
+                        <dt>Terrain textures decoded</dt><dd>Viewport streamed</dd>
+                        <dt>Track shape meshes loaded</dt><dd>@loadedRoute.TrackShapeMeshes.LoadedMeshes.Count</dd>
+                        <dt>Scenery tiles assembled</dt><dd>Viewport streamed</dd>
+                        <dt>Scenery shape meshes</dt><dd>Viewport streamed</dd>
+                    </dl>
+
+                    <p class="hint">Terrain meshes, terrain textures, WORLD tiles, scenery shapes and scenery textures are decoded by the camera viewport streamer. The counters below cover route-open validation and do not imply that deferred assets have been loaded.</p>
+                    <div class="route-details">
+                        <h3>Route validation</h3>
+                        <p class="@(loadedRoute.Validation.TrackNetworkUsable ? "success" : "error")">
+                            @(loadedRoute.Validation.TrackNetworkUsable
+                                ? "Track topology passed structural validation."
+                                : "Track topology has critical issues; this route is not ready for a driving test.")
+                        </p>
+                        <dl>
+                            <dt>Track network</dt><dd>@(loadedRoute.Validation.TrackNetworkUsable ? "Usable" : "Not usable")</dd>
+                            <dt>Track diagnostics</dt><dd>@loadedRoute.Validation.TrackDiagnosticsCount</dd>
+                            <dt>Missing terrain</dt><dd>@loadedRoute.Validation.MissingTerrainTiles</dd>
+                            <dt>Failed terrain</dt><dd>@loadedRoute.Validation.FailedTerrainTiles</dd>
+                            <dt>Missing track shapes</dt><dd>@loadedRoute.Validation.MissingTrackShapes</dd>
+                            <dt>Failed track shapes</dt><dd>@loadedRoute.Validation.FailedTrackShapes</dd>
+                            <dt>Missing world tiles</dt><dd>@loadedRoute.Validation.MissingWorldTiles</dd>
+                            <dt>Failed world tiles</dt><dd>@loadedRoute.Validation.FailedWorldTiles</dd>
+                            <dt>Missing world shapes</dt><dd>@loadedRoute.Validation.MissingWorldShapes</dd>
+                            <dt>Failed world shapes</dt><dd>@loadedRoute.Validation.FailedWorldShapes</dd>
+                            <dt>Missing textures</dt><dd>@loadedRoute.Validation.MissingTextures</dd>
+                            <dt>Failed textures</dt><dd>@loadedRoute.Validation.FailedTextures</dd>
+                            <dt>Total diagnostics</dt><dd>@loadedRoute.Validation.Issues.Count</dd>
+                        </dl>
+                        @if (loadedRoute.Validation.Issues.Count > 0)
+                        {
+                            <h4>First 50 route diagnostics</h4>
+                            <ul class="path-list">
+                                @foreach (var issue in loadedRoute.Validation.Issues.Take(50))
+                                {
+                                    <li><strong>@issue.Category:</strong> @issue.Message</li>
+                                }
+                            </ul>
+                            @if (loadedRoute.Validation.Issues.Count > 50)
+                            {
+                                <p class="hint">Showing 50 of @loadedRoute.Validation.Issues.Count diagnostics.</p>
+                            }
+                        }
+                    </div>
+                    @if (simulationSetup is not null)
+                    {
+                        <div class="route-details">
+                            <h3>Train simulation setup</h3>
+                            <p class="success">Fixed-step consist session initialized · @simulationSetup.InitialState.Cars.Count vehicle(s) · 60 Hz physics step</p>
+                            <p class="hint">Parsed coupler ratings: @RatedCouplerLimitCount/@simulationSetup.CouplerForceLimits.Count consist boundaries</p>
+                            <p class="hint">Vehicles with parsed Davis resistance: @DavisResistanceCoverage/@simulationSetup.InitialState.Cars.Count</p>
+                            <p class="hint">Initial speed: @((simulationSetup.InitialState.Cars[0].SpeedMetersPerSecond * 3.6).ToString("N1")) km/h · route length: @traversedRoute?.LengthMeters.ToString("N0") m</p>
+                            @foreach (var diagnostic in simulationSetup.Diagnostics)
+                            {
+                                <p class="hint">@diagnostic</p>
+                            }
+                        </div>
+                    }
+                    @if (SelectedCabView is { } cabView)
+                    {
+                        <div class="route-details">
+                            <h3>Original locomotive cab</h3>
+                            <p class="hint">Loaded from @cabView.SourcePath · @cabView.Controls.Count original controls</p>
+                            <CabViewPanel Store="composite" Definition="cabView" Controller="drivingController" />
+                        </div>
+                    }
+                    @if (loadedRoute?.SignalConfiguration is { } signalConfiguration)
+                    {
+                        <div class="route-details">
+                            <h3>Route signal configuration</h3>
+                            <p>@signalConfiguration.SignalTypes.Count signal types · @signalConfiguration.ScriptFiles.Count declared script files · @loadedRoute.SignalScripts?.Scripts.Count indexed scripts · @signalConfiguration.NormalSubtypes.Count normal subtypes</p>
+                            @foreach (var signalType in signalConfiguration.SignalTypes.Values)
+                            {
+                                <p>@signalType.Name · @signalType.Function · @signalType.Aspects.Count aspects · @signalType.Script</p>
+                            }
+                            @foreach (var diagnostic in signalConfiguration.Diagnostics)
+                            {
+                                <p class="hint">@diagnostic</p>
+                            }
+                            @foreach (var diagnostic in loadedRoute.SignalScripts?.Diagnostics ?? Array.Empty<string>())
+                            {
+                                <p class="hint">@diagnostic</p>
+                            }
+                        </div>
+                    }
+                    @if (currentSignalIndications.Count > 0)
+                    {
+                        <div class="route-details">
+                            <h3>Live route signalling</h3>
+                            <p class="hint">Occupancy is derived from every vehicle body, including trailing cars, against the selected TDB vector-node route.</p>
+                            @foreach (var indication in currentSignalIndications)
+                            {
+                                <p class="@(indication.Aspect == RouteSignalAspect.Stop ? "error" : indication.Aspect == RouteSignalAspect.Approach ? "hint" : "success")">
+                                    Signal item @indication.Signal.TrackItemIndex · @indication.Signal.SignalType · @indication.Aspect
+                                    @if (!string.IsNullOrWhiteSpace(indication.NativeAspect))
+                                    {
+                                        <span> · native @indication.NativeAspect · draw state @indication.DrawState</span>
+                                    }
+                                    @if (indication.SpeedLimitMetersPerSecond is { } speedLimit)
+                                    {
+                                        <span> · @((speedLimit * 3.6f).ToString("N1")) km/h</span>
+                                    }
+                                    — @indication.Reason
+                                </p>
+                            }
+                        </div>
+                    }
+                    @if (CanDriveLoadedRoute)
+                    {
+                        <p class="success" role="status">Browser driving session initialized: route network, connected traversal, consist physics and driver controls are ready for desktop validation. This does not certify full upstream simulation parity.</p>
+                        <div id="driving-controls">
+                            <TrainDrivingControls @key="drivingController" @ref="drivingControls"
+                                Controller="drivingController!"
+                                Consist="SelectedConsist"
+                                ContentStore="composite"
+                                CarAssets="SelectedConsistCarAssets"
+                                AudioVolume="@browserAudioVolume"
+                                AudioVolumeChanged="SetBrowserAudioVolumeAsync"
+                                SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
+                                SpeedUnit="browserSpeedUnit"
+                                KeyboardBindings="browserKeyboardBindings"
+                                GamepadSensitivity="@browserGamepadSensitivity"
+                                GamepadSensitivityChanged="SetBrowserGamepadSensitivityAsync"
+                                DataLoggerEnabled="@browserDataLoggerEnabled"
+                                DataLoggerIntervalSeconds="@browserDataLoggerIntervalSeconds"
+                                StorageKey="@SimulationSnapshotKey"
+                                BrowserAutosaveEnabled="@browserAutosaveEnabled"
+                                BrowserAutosaveMinutes="@browserAutosaveMinutes"
+                                AiServiceRoutePlan="(selectedServiceRoutePlan?.SupportsAiPathFollowing == true ? selectedServiceRoutePlan : null)"
+                                AiServiceSignalConstraints="AiServiceSignalConstraints"
+                                MotionChanged="OnTrainMotionChanged" />
+                        </div>
+                    }
+                    else if (drivingController is not null)
+                    {
+                        <p class="error" role="status">Driving controls are withheld until the route has a usable track network, a connected route, a resolved consist, and an initialized simulation session. The route preview remains available for diagnostics.</p>
+                    }
+                    <RouteTerrainViewer Route="loadedRoute" Store="composite"
+                        GraphicsQuality="@browserGraphicsQuality"
+                        GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
+                        Consist="SelectedConsist"
+                        CarAssets="SelectedConsistCarAssets"
+                        MotionRoute="traversedRoute"
+                        MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
+                        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
+                        SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
+                        SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
+                        SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
+                        ViewDistanceKm="@browserViewDistanceKm" />
+                    @if (loadedRoute.TrackNetwork.Diagnostics.Count > 0 || loadedRoute.TrackShapeAssets.Missing.Count > 0 || (traversedRoute?.Diagnostics.Count ?? 0) > 0)
+                    {
+                        <p class="hint">Route data diagnostics: @(loadedRoute.TrackNetwork.Diagnostics.Count + loadedRoute.TrackShapeAssets.Missing.Count + (traversedRoute?.Diagnostics.Count ?? 0))</p>
+                        <ul class="path-list">
+                            @foreach (var diagnostic in loadedRoute.TrackNetwork.Diagnostics.Take(10))
+                            {
+                                <li>@diagnostic</li>
+                            }
+                            @foreach (var missingShape in loadedRoute.TrackShapeAssets.Missing.Take(10))
+                            {
+                                <li>Track shape @missingShape.ShapeIndex: @missingShape.FileName — @missingShape.Reason</li>
+                            }
+                            @foreach (var diagnostic in (traversedRoute?.Diagnostics ?? Array.Empty<string>()).Take(10))
+                            {
+                                <li>Connected route: @diagnostic</li>
+                            }
+                        </ul>
+                    }
+                }
+            </div>
+        }
+    </section>
+
+    <section id="content-packages" class="import-panel" aria-labelledby="import-heading">
+        <h2 id="import-heading">Content packages</h2>
+        <p class="note">Import additional ZIP packages to create a layered virtual content namespace. Earlier packages have higher priority.</p>
+        <InputFile OnChange="HandleFilesSelected" accept=".zip,application/zip" multiple disabled="@isLoading" />
+        <p class="hint">ZIP only · Up to @(ZipContentStore.DefaultMaxBrowserArchiveBytes / (1024 * 1024)) MiB uses in-memory import; larger packages stream to browser disk (30 GB maximum) · First selected package gets highest priority</p>
+        <p class="note" role="note"><strong>⚠️ Compatibility warning:</strong> Imported packages are limited to 2 GiB of expanded (uncompressed) data each. Packages above this limit will be rejected.</p>
+
+        @if (layers.Count > 0)
+        {
+            <div class="package-summary">
+                <p class="success">@(layers.Count) package(s) loaded</p>
+                <p>@(composite?.Paths.Count ?? 0) unique virtual files available</p>
+            </div>
+            <h3>Package priority</h3>
+            <ol class="path-list package-priority-list">
+                @foreach (var layer in layers)
+                {
+                    var layerIndex = layers.IndexOf(layer);
+                    <li>
+                        <div><strong>@layer.Name</strong><span class="hint"> — @layer.Store.Paths.Count files · priority @(layerIndex + 1)</span></div>
+                        <div class="package-actions">
+                            <button type="button" @onclick="() => MovePackageAsync(layer, -1)" disabled="@(isLoading || layerIndex == 0)" aria-label="Move @layer.Name higher">Move up</button>
+                            <button type="button" @onclick="() => MovePackageAsync(layer, 1)" disabled="@(isLoading || layerIndex == layers.Count - 1)" aria-label="Move @layer.Name lower">Move down</button>
+                            <button type="button" @onclick="() => RemovePackageAsync(layer)" disabled="@isLoading" aria-label="Remove @layer.Name">Remove</button>
+                        </div>
+                    </li>
+                }
+            </ol>
+            <h3>Resolved content namespace</h3>
+            <ul class="path-list">
+                @foreach (var path in (composite?.Paths ?? Array.Empty<string>()).Take(40))
+                {
+                    <li><code>@path</code><span class="hint"> — @composite!.GetSourcePackage(path)</span></li>
+                }
+            </ul>
+            @if ((composite?.Paths.Count ?? 0) > 40)
+            {
+                <p class="hint">Showing the first 40 resolved paths.</p>
+            }
+            @if (consistCatalog is not null)
+            {
+                <h3>Train consists discovered</h3>
+                <p class="hint">@consistCatalog.Consists.Count valid consist(s) · @consistCatalog.Issues.Count file issue(s) · @consistCatalog.CarAssets.Count(asset => asset.Found)/@consistCatalog.CarAssets.Count rolling-stock definitions resolved · @consistCatalog.CarAssets.Count(asset => asset.ShapeFound)/@consistCatalog.CarAssets.Count rolling-stock shapes resolved · @consistCatalog.TcsAssets.Count(asset => asset.Found)/@consistCatalog.TcsAssets.Count TCS scripts resolved</p>
+                @foreach (var consist in consistCatalog.Consists)
+                {
+                    var tcsAsset = consistCatalog.TcsAssets.FirstOrDefault(asset => asset.ConsistName == consist.Name);
+                    <details class="consist-entry">
+                        <summary><strong>@consist.Name</strong> <span class="hint">— @consist.Cars.Count cars · @consist.SourcePath @(consist.SourcePackage is null ? "" : $"· {consist.SourcePackage}")</span></summary>
+                        <dl>
+                            <dt>Durability</dt><dd>@consist.Durability</dd>
+                            <dt>Serial</dt><dd>@consist.Serial</dd>
+                            <dt>Next wagon UID</dt><dd>@consist.NextWagonUid</dd>
+                            @if (consist.MaxVelocity is not null)
+                            {
+                                <dt>Maximum velocity</dt><dd>@consist.MaxVelocity.A / @consist.MaxVelocity.B</dd>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(consist.TrainControlSystemParametersFile))
+                            {
+                                <dt>Train-control parameters</dt><dd><code>@consist.TrainControlSystemParametersFile</code> — @(tcsAsset is null ? "unresolved" : tcsAsset.Found ? (tcsAsset.SourcePackage is null ? "found" : $"found in {tcsAsset.SourcePackage}") : "missing")</dd>
+                            }
+                        </dl>
+                        <ol class="path-list">
+                            @foreach (var car in consist.Cars)
+                            {
+                                var carAsset = consistCatalog.CarAssets.FirstOrDefault(asset => asset.ConsistName == consist.Name && asset.Uid == car.Uid);
+                                <li>@(car.IsEngine ? "Engine" : car.IsEndOfTrain ? "EOT" : "Wagon"): @car.Name <span class="hint">(@car.Folder, UID @car.Uid@(car.Flipped ? ", flipped" : ""))</span>
+                                    @if (carAsset is not null && !car.IsEndOfTrain)
+                                    {
+                                        <small class="hint">Shape: @(carAsset.Metadata?.ShapeFileName ?? "not declared") — @(carAsset.ShapeFound ? $"resolved from {carAsset.ShapeSourcePackage ?? "package"}" : carAsset.Metadata?.ShapeFileName is null ? "no shape reference" : "missing shape asset")</small>
+                                        @if (carAsset.TractionMetadata is { } traction)
+                                        {
+                                            <small class="hint">Traction: max @traction.MaxForceNewtons.ToString("N0") N · continuous @traction.MaxContinuousForceNewtons.ToString("N0") N · max power @traction.MaxPowerWatts.ToString("N0") W · @(traction.TractionForceCurves is null ? "basic force model" : "original throttle/speed curve loaded")</small>
+                                        }
+                                    }
+                                    @if (car.Loads is not null)
+                                    {
+                                        <ul>
+                                            @foreach (var load in car.Loads)
+                                            {
+                                                <li>Load: @load.Name <span class="hint">(@load.Folder · @load.Position@(load.State is null ? "" : $" · {load.State}") · interpreted @load.ParsedPosition/@load.ParsedState)</span></li>
+                                            }
+                                        </ul>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    </details>
+                }
+                @if (consistCatalog.Issues.Count > 0)
+                {
+                    <h4>Consist file diagnostics</h4>
+                    <ul class="path-list">
+                        @foreach (var issue in consistCatalog.Issues.Take(15))
+                        {
+                            <li><code>@issue.Path</code> — @issue.Message</li>
+                        }
+                    </ul>
+                }
+            }
+        }
+    </section>
+    <footer class="or-mainform-footer">
+        <strong>Open Rails</strong>
+        <span>© Open Rails project · GPL source distribution</span>
+        <span class="or-port-credit">Ported by geofss</span>
+    </footer>
+</main>
+
+@code {
+    private TrainDrivingControls? drivingControls;
+    private bool isActivityMode = true;
+    private bool isExploreMode;
+    private bool showOptionsDialog;
+    private bool loggingEnabled = true;
+    private bool browserAutosaveEnabled;
+    private int browserAutosaveMinutes = 30;
+    private int browserAudioVolume = 80;
+    private string browserGraphicsQuality = "high";
+    private string browserSpeedUnit = "kmh";
+    private int browserViewDistanceKm = 12;
+    private int browserAdhesionScalePercent = 100;
+    private int browserGamepadSensitivity = 100;
+    private bool browserDataLoggerEnabled;
+    private int browserDataLoggerIntervalSeconds = 1;
+    private bool browserEvaluationDetailsEnabled = true;
+    private bool browserWeatherAdhesionEnabled = true;
+    private bool optionsSnapshotLogging;
+    private bool optionsSnapshotAutosave;
+    private int optionsSnapshotAutosaveMinutes;
+    private int optionsSnapshotAudioVolume;
+    private string optionsSnapshotGraphicsQuality = "high";
+    private string optionsSnapshotSpeedUnit = "kmh";
+    private int optionsSnapshotViewDistanceKm = 12;
+    private int optionsSnapshotAdhesionScalePercent = 100;
+    private int optionsSnapshotGamepadSensitivity = 100;
+    private bool optionsSnapshotDataLoggerEnabled;
+    private int optionsSnapshotDataLoggerIntervalSeconds = 1;
+    private bool optionsSnapshotEvaluationDetailsEnabled = true;
+    private bool optionsSnapshotWeatherAdhesionEnabled = true;
+    private string selectedOptionsTab = "General";
+    private string? capturingKeyboardAction;
+    private string? keyboardBindingMessage;
+    private Dictionary<string, string> browserKeyboardBindings = DefaultKeyboardBindings();
+    private Dictionary<string, string> optionsSnapshotKeyboardBindings = DefaultKeyboardBindings();
+    private static readonly (string Id, string Label)[] KeyboardActions =
+    [
+        ("ThrottleIncrease", "Increase throttle"),
+        ("ThrottleDecrease", "Decrease throttle"),
+        ("TrainBrake", "Train brake toggle"),
+        ("ReverserForward", "Reverser forward"),
+        ("ReverserNeutral", "Reverser neutral"),
+        ("ReverserReverse", "Reverser reverse"),
+        ("EmergencyReset", "Throttle and brake reset"),
+        ("LeftDoors", "Toggle left passenger doors"),
+        ("RightDoors", "Toggle right passenger doors"),
+        ("EmergencyStop", "Apply emergency stop"),
+        ("EmergencyRelease", "Release emergency stop")
+    ];
+    private static Dictionary<string, string> DefaultKeyboardBindings() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ThrottleIncrease"] = "ArrowUp", ["ThrottleDecrease"] = "ArrowDown",
+        ["TrainBrake"] = "Space", ["ReverserForward"] = "F", ["ReverserNeutral"] = "N",
+        ["ReverserReverse"] = "R", ["EmergencyReset"] = "Escape", ["LeftDoors"] = "L",
+        ["RightDoors"] = "K", ["EmergencyStop"] = "X", ["EmergencyRelease"] = "Z"
+    };
+    private string? selectedExploreStart;
+    private string? selectedExplorePathId;
+    private uint? selectedExploreStartTrackNodeIndex;
+    private bool selectedExploreStartReversed;
+    private string? explorePathWarning;
+    private string? selectedTimetableSetPath;
+    private string? selectedTimetablePath;
+    private string? selectedTimetableTrain;
+    private NativeTimetableDefinition? selectedTimetable;
+    private NativeTimetableTrainDefinition? selectedTimetableTrainDefinition;
+    private RoutePathDefinition? selectedTimetableRoutePath;
+    private ConsistMetadata? selectedTimetableConsist;
+    private IReadOnlyList<ConsistCarAssetReference> selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+    private uint? timetableStartTrackNodeIndex;
+    private bool timetableStartReversed;
+    private double? timetableStartClockSeconds;
+    private bool timetableStartIsNextDay;
+    private int timetableSeasonSelection = 1;
+    private int timetableWeatherSelection;
+    private string? timetableLaunchError;
+    private bool hasSavedSimulationSnapshot;
+    private static readonly string[] OptionTabs =
+        ["General", "Audio", "Video", "Simulation", "Keyboard", "RailDriver", "Data logger", "Evaluation", "System", "Experimental"];
+    private const string BrowserPreferencesKeyPrefix = "portedopenrails.mainform.preferences.v2.";
+    private const string InstallationProfilesKey = "portedopenrails.installation-profiles.v1";
+    private const string ActiveInstallationProfileKey = "portedopenrails.active-installation-profile.v1";
+    private string BrowserPreferencesKey => BrowserPreferencesKeyPrefix + activeProfileId;
+    private string activeProfileId = "default";
+    private string newInstallationProfileName = string.Empty;
+    private readonly List<BrowserInstallationProfile> installationProfiles =
+        [new BrowserInstallationProfile("default", "Default")];
+    private IReadOnlyList<ConsistCarAssetReference> LocomotiveChoices => consistCatalog?.CarAssets
+        .Where(asset => asset.IsEngine).ToArray() ?? Array.Empty<ConsistCarAssetReference>();
+    private string? SelectedLocomotiveKey
+    {
+        get
+        {
+            var engine = SelectedConsist?.Cars.FirstOrDefault(car => car.IsEngine);
+            return engine is null || SelectedConsist is null ? null : $"{SelectedConsist.Name}|{engine.Uid}";
+        }
+    }
+
+    private IReadOnlyList<string> ExploreStartChoices => loadedRoutePaths
+        .Select(path => path.Start).Where(start => !string.IsNullOrWhiteSpace(start))
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(start => start, StringComparer.OrdinalIgnoreCase).ToArray();
+    private IReadOnlyList<RoutePathDefinition> ExploreDestinationChoices => loadedRoutePaths
+        .Where(path => string.Equals(path.Start, selectedExploreStart, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(path => path.End, StringComparer.OrdinalIgnoreCase).ThenBy(path => path.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private IReadOnlyList<string> TimetableChoices => composite?.Paths
+        .Where(path => path.EndsWith(".timetable", StringComparison.OrdinalIgnoreCase) ||
+                       path.EndsWith(".timetable-or", StringComparison.OrdinalIgnoreCase) ||
+                       path.EndsWith(".tt", StringComparison.OrdinalIgnoreCase))
+        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray() ?? Array.Empty<string>();
+    private IReadOnlyList<string> TimetableSetChoices => (composite?.Paths
+        .Where(path => path.EndsWith(".timetablelist-or", StringComparison.OrdinalIgnoreCase)) ?? Array.Empty<string>())
+        .Concat(TimetableChoices.Select(path => System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty)
+            .Where(path => !string.IsNullOrWhiteSpace(path)))
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+    private IReadOnlyList<string> TimetablesInSelectedSet => selectedTimetableGroupMembers ??
+        TimetableChoices.Where(path => string.Equals(
+            System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/'),
+            selectedTimetableSetPath, StringComparison.OrdinalIgnoreCase)).ToArray();
+    private IReadOnlyList<string>? selectedTimetableGroupMembers;
+
+    private async Task SetMode(bool activityMode)
+    {
+        isActivityMode = activityMode;
+        if (activityMode)
+        {
+            selectedTimetableSetPath = null;
+            selectedTimetablePath = null;
+            selectedTimetable = null;
+            selectedTimetableTrain = null;
+            selectedTimetableTrainDefinition = null;
+            selectedTimetableRoutePath = null;
+            selectedTimetableConsist = null;
+            selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+            timetableStartTrackNodeIndex = null;
+            timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
+            timetableStartReversed = false;
+            timetableLaunchError = null;
+        }
+        else
+        {
+            selectedServicePath = null;
+            selectedActivityPath = null;
+            selectedActivityStartTrackNodeIndex = null;
+            selectedActivityStartReversed = false;
+            selectedActivityMetadata = null;
+            selectedActivityEvents = null;
+            selectedActivityPassengerService = null;
+            selectedActivityPassengerPlatformBinding = null;
+            activityExecution = null;
+            activityStationStopTracker = null;
+            activityStationStopProgress = null;
+            activityStartingSpeedMetersPerSecond = null;
+            InitializeSimulationSetup();
+        }
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task SelectExploreStart(ChangeEventArgs args)
+    {
+        var start = args.Value?.ToString();
+        selectedExploreStart = ExploreStartChoices.FirstOrDefault(value =>
+            string.Equals(value, start, StringComparison.OrdinalIgnoreCase));
+        selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
+        await ApplyExplorePathStartAsync();
+    }
+
+    private async Task SelectExplorePath(ChangeEventArgs args)
+    {
+        var pathId = args.Value?.ToString();
+        selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault(path =>
+            string.Equals(path.PathId, pathId, StringComparison.OrdinalIgnoreCase))?.PathId;
+        await ApplyExplorePathStartAsync();
+    }
+
+    private async Task ApplyExplorePathStartAsync()
+    {
+        selectedExploreStartTrackNodeIndex = null;
+        selectedExploreStartReversed = false;
+        explorePathWarning = null;
+
+        var path = ExploreDestinationChoices.FirstOrDefault(candidate =>
+            string.Equals(candidate.PathId, selectedExplorePathId, StringComparison.OrdinalIgnoreCase));
+        if (path is null)
+        {
+            explorePathWarning = "Select a valid native Explore path before starting.";
+            return;
+        }
+        if (loadedRoute is null)
+        {
+            explorePathWarning = "The selected route track database is not loaded.";
+            return;
+        }
+
+        try
+        {
+            var trace = path.TraceMainRoute();
+            if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
+            {
+                explorePathWarning = $"Explore path '{path.Name}' has no valid, complete native starting point: {string.Join(" ", trace.Diagnostics)}";
+                return;
+            }
+
+            var selector = new RouteStartVectorSelector();
+            var pathStart = trace.Points[0];
+            var nearestVector = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
+            var offset = nearestVector is null ? double.PositiveInfinity : selector.DistanceToStart(nearestVector, pathStart);
+            if (nearestVector is null || !double.IsFinite(offset) || offset > 25)
+            {
+                explorePathWarning = $"Explore path '{path.Name}' begins {offset:N1} m from the nearest TDB vector endpoint; the 25 m alignment limit was exceeded, so Start is withheld.";
+                return;
+            }
+
+            selectedTrackNodeIndex = nearestVector.TrackNodeIndex;
+            reverseRouteStart = selector.IsStartReversed(nearestVector, pathStart);
+            selectedExploreStartTrackNodeIndex = selectedTrackNodeIndex;
+            selectedExploreStartReversed = reverseRouteStart;
+            selectedBranchTrackNodeIndices.Clear();
+            await RebuildConnectedRouteAsync();
+        }
+        catch (Exception exception) when (exception is IOException || exception is InvalidDataException ||
+            exception is ArgumentException)
+        {
+            explorePathWarning = $"Could not resolve Explore path '{path.Name}': {exception.Message}";
+        }
+    }
+
+    private async Task RestoreExplorePathStartAsync()
+    {
+        if (selectedExploreStartTrackNodeIndex is not { } expectedStart || !isExploreMode)
+            return;
+        selectedTrackNodeIndex = expectedStart;
+        reverseRouteStart = selectedExploreStartReversed;
+        selectedBranchTrackNodeIndices.Clear();
+        await RebuildConnectedRouteAsync();
+    }
+
+    private void SelectLocomotive(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+        var separator = value.LastIndexOf('|');
+        if (separator <= 0 || !int.TryParse(value[(separator + 1)..], out var uid))
+            return;
+        var consistName = value[..separator];
+        var consist = consistCatalog?.Consists.FirstOrDefault(item =>
+            string.Equals(item.Name, consistName, StringComparison.OrdinalIgnoreCase) &&
+            item.Cars.Any(car => car.Uid == uid && car.IsEngine));
+        if (consist is null)
+            return;
+        selectedConsistName = consist.Name;
+        selectedServicePath = null;
+        InitializeSimulationSetup();
+    }
+
+    private async Task StartSelectedSessionAsync()
+    {
+        if (!CanStartSelectedMode || drivingControls is null)
+            return;
+        await drivingControls.StartFromMainMenuAsync();
+    }
+
+    private Task SetSavedSnapshotAvailabilityAsync(bool available)
+    {
+        hasSavedSimulationSnapshot = available;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ResumeSelectedSessionAsync()
+    {
+        if (!CanResumeSelectedSession || drivingControls is null)
+            return;
+        hasSavedSimulationSnapshot = await drivingControls.ResumeFromMainMenuAsync();
+    }
+
+    private async Task ReplaySelectedSessionAsync()
+    {
+        if (!CanStartSelectedMode || drivingControls is null)
+            return;
+        if (isActivityMode && !isExploreMode && selectedActivityEvents is not null)
+        {
+            activityExecution = new ActivityExecutionSession(selectedActivityEvents);
+            var path = loadedRoutePaths.FirstOrDefault(candidate =>
+                string.Equals(candidate.PathId, selectedActivityMetadata?.PathId, StringComparison.OrdinalIgnoreCase));
+            activityStationStopTracker = path is null ? null : new ActivityStationStopTracker(path);
+            activityStationStopProgress = null;
+            lastActivitySimulationTime = 0;
+        }
+        await drivingControls.ReplayFromMainMenuAsync();
+    }
+
+    private async Task SetBrowserAudioVolumeAsync(int value)
+    {
+        browserAudioVolume = Math.Clamp(value, 0, 100);
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task SetBrowserGraphicsQualityAsync(string value)
+    {
+        browserGraphicsQuality = value is "low" or "medium" ? value : "high";
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task ApplyAdhesionOptionAsync()
+    {
+        browserAdhesionScalePercent = Math.Clamp(browserAdhesionScalePercent, 50, 150);
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task SetBrowserGamepadSensitivityAsync(int value)
+    {
+        browserGamepadSensitivity = Math.Clamp(value, 50, 150);
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task ResetCurrentProfileOptionsAsync()
+    {
+        loggingEnabled = true;
+        browserAutosaveEnabled = false;
+        browserAutosaveMinutes = 30;
+        browserAudioVolume = 80;
+        browserGraphicsQuality = "high";
+        browserSpeedUnit = "kmh";
+        browserViewDistanceKm = 12;
+        browserAdhesionScalePercent = 100;
+        browserGamepadSensitivity = 100;
+        browserDataLoggerEnabled = false;
+        browserDataLoggerIntervalSeconds = 1;
+        browserEvaluationDetailsEnabled = true;
+        browserWeatherAdhesionEnabled = true;
+        timetableSeasonSelection = 1;
+        timetableWeatherSelection = 0;
+        activitySeasonOverride = null;
+        activityWeatherOverride = null;
+        browserKeyboardBindings = DefaultKeyboardBindings();
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task SaveBrowserPreferencesAsync()
+    {
+        loggingEnabled = browserDataLoggerEnabled;
+        var preferences = new BrowserUiPreferences(loggingEnabled, browserAutosaveEnabled,
+            browserAutosaveMinutes, browserAudioVolume, isActivityMode, browserGraphicsQuality,
+            new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase),
+            browserSpeedUnit, browserViewDistanceKm, browserAdhesionScalePercent,
+            browserGamepadSensitivity, browserDataLoggerEnabled, browserDataLoggerIntervalSeconds,
+            browserEvaluationDetailsEnabled, browserWeatherAdhesionEnabled,
+            timetableSeasonSelection, timetableWeatherSelection,
+            activitySeasonOverride, activityWeatherOverride);
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", BrowserPreferencesKey,
+                System.Text.Json.JsonSerializer.Serialize(preferences));
+        }
+        catch (JSException)
+        {
+            // Browser storage can be disabled; current-session settings remain usable.
+        }
+    }
+
+    private async Task LoadBrowserPreferencesAsync()
+    {
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", BrowserPreferencesKey);
+            if (string.IsNullOrWhiteSpace(json) && activeProfileId == "default")
+                json = await JS.InvokeAsync<string?>("localStorage.getItem", "portedopenrails.mainform.preferences.v1");
+            if (string.IsNullOrWhiteSpace(json))
+                return;
+            var preferences = System.Text.Json.JsonSerializer.Deserialize<BrowserUiPreferences>(json);
+            if (preferences is null)
+                return;
+            loggingEnabled = preferences.DataLoggerEnabled;
+            browserAutosaveEnabled = preferences.AutosaveEnabled;
+            browserAutosaveMinutes = preferences.AutosaveMinutes is 15 or 30 or 60 ? preferences.AutosaveMinutes : 30;
+            browserAudioVolume = Math.Clamp(preferences.AudioVolume, 0, 100);
+            browserGraphicsQuality = preferences.GraphicsQuality is "low" or "medium" ? preferences.GraphicsQuality : "high";
+            browserSpeedUnit = preferences.SpeedUnit == "mph" ? "mph" : "kmh";
+            browserViewDistanceKm = Math.Clamp(preferences.ViewDistanceKm == 0 ? 12 : preferences.ViewDistanceKm, 3, 30);
+            browserAdhesionScalePercent = Math.Clamp(preferences.AdhesionScalePercent == 0 ? 100 : preferences.AdhesionScalePercent, 50, 150);
+            browserGamepadSensitivity = Math.Clamp(preferences.GamepadSensitivity == 0 ? 100 : preferences.GamepadSensitivity, 50, 150);
+            browserDataLoggerEnabled = preferences.DataLoggerEnabled;
+            browserDataLoggerIntervalSeconds = preferences.DataLoggerIntervalSeconds is 1 or 2 or 5 or 10 ? preferences.DataLoggerIntervalSeconds : 1;
+            browserEvaluationDetailsEnabled = preferences.EvaluationDetailsEnabled;
+            browserWeatherAdhesionEnabled = preferences.WeatherAdhesionEnabled;
+            timetableSeasonSelection = Math.Clamp(preferences.TimetableSeasonSelection, 0, 3);
+            timetableWeatherSelection = Math.Clamp(preferences.TimetableWeatherSelection, 0, 2);
+            activitySeasonOverride = preferences.ActivitySeasonOverride is >= 0 and <= 3 ? preferences.ActivitySeasonOverride : null;
+            activityWeatherOverride = preferences.ActivityWeatherOverride is >= 0 and <= 2 ? preferences.ActivityWeatherOverride : null;
+            if (preferences.KeyboardBindings is not null)
+            {
+                var defaults = DefaultKeyboardBindings();
+                var candidate = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pair in preferences.KeyboardBindings)
+                    if (defaults.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value) &&
+                        pair.Value.Length <= 32 && !candidate.Values.Contains(pair.Value, StringComparer.OrdinalIgnoreCase))
+                        candidate[pair.Key] = pair.Value;
+                foreach (var pair in defaults)
+                    if (!candidate.ContainsKey(pair.Key))
+                        candidate[pair.Key] = pair.Value;
+                browserKeyboardBindings = candidate;
+            }
+            isActivityMode = preferences.ActivityMode;
+        }
+        catch (JSException) { }
+        catch (System.Text.Json.JsonException) { }
+    }
+
+    private async Task PersistInstallationProfilesAsync()
+    {
+        await JS.InvokeVoidAsync("localStorage.setItem", InstallationProfilesKey,
+            System.Text.Json.JsonSerializer.Serialize(installationProfiles));
+    }
+
+    private async Task SwitchInstallationProfileAsync(ChangeEventArgs args)
+    {
+        if (drivingControls?.IsRunning == true)
+            return;
+        var nextId = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(nextId) || installationProfiles.All(profile => profile.Id != nextId) ||
+            nextId == activeProfileId)
+            return;
+        await SaveBrowserPreferencesAsync();
+        activeProfileId = nextId;
+        await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
+        await LoadBrowserPreferencesAsync();
+        await LoadProfilePackagesAsync();
+        await ResetSelectedSessionForProfileSwitchAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ResetSelectedSessionForProfileSwitchAsync()
+    {
+        selectedActivityPath = null;
+        selectedActivityMetadata = null;
+        selectedActivityEvents = null;
+        selectedActivityPassengerService = null;
+        selectedActivityPassengerPlatformBinding = null;
+        activityExecution = null;
+        activityStationStopTracker = null;
+        activityStationStopProgress = null;
+        activityStartingSpeedMetersPerSecond = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        activityPathWarning = null;
+        selectedServicePath = null;
+        selectedTimetableSetPath = null;
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        selectedTimetableGroupMembers = null;
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
+        timetableLaunchError = null;
+        isExploreMode = false;
+        selectedExploreStart = ExploreStartChoices.FirstOrDefault();
+        selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
+        selectedExploreStartTrackNodeIndex = null;
+        selectedExploreStartReversed = false;
+        explorePathWarning = null;
+        activityParseError = null;
+        selectedBranchTrackNodeIndices.Clear();
+        selectedConsistName = consistCatalog?.Consists.FirstOrDefault()?.Name;
+        var routeStart = RouteStartOptions.FirstOrDefault();
+        selectedTrackNodeIndex = routeStart?.TrackNodeIndex ?? 0;
+        reverseRouteStart = routeStart is not null && loadedRoute is not null &&
+            new RouteStartVectorSelector().IsStartReversed(routeStart, loadedRoute.Metadata.RouteStart);
+        await RebuildConnectedRouteAsync();
+    }
+
+    private async Task CreateInstallationProfileAsync()
+    {
+        if (drivingControls?.IsRunning == true)
+            return;
+        var name = newInstallationProfileName.Trim();
+        if (name.Length is < 1 or > 40 || installationProfiles.Count >= 20 ||
+            installationProfiles.Any(profile => profile.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            return;
+        await SaveBrowserPreferencesAsync();
+        var id = Guid.NewGuid().ToString("N");
+        installationProfiles.Add(new BrowserInstallationProfile(id, name));
+        activeProfileId = id;
+        newInstallationProfileName = string.Empty;
+        await PersistInstallationProfilesAsync();
+        await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
+        await SaveBrowserPreferencesAsync();
+        await LoadProfilePackagesAsync();
+        await ResetSelectedSessionForProfileSwitchAsync();
+    }
+
+    private async Task DeleteInstallationProfileAsync()
+    {
+        if (drivingControls?.IsRunning == true || activeProfileId == "default")
+            return;
+        var deletedId = activeProfileId;
+        installationProfiles.RemoveAll(profile => profile.Id == deletedId);
+        activeProfileId = "default";
+        await JS.InvokeVoidAsync("localStorage.removeItem", BrowserPreferencesKeyPrefix + deletedId);
+        await PersistInstallationProfilesAsync();
+        await JS.InvokeVoidAsync("localStorage.setItem", ActiveInstallationProfileKey, activeProfileId);
+        await LoadBrowserPreferencesAsync();
+        await LoadProfilePackagesAsync();
+        await ResetSelectedSessionForProfileSwitchAsync();
+    }
+
+    private void OpenOptionsDialog()
+    {
+        optionsSnapshotLogging = loggingEnabled;
+        optionsSnapshotAutosave = browserAutosaveEnabled;
+        optionsSnapshotAutosaveMinutes = browserAutosaveMinutes;
+        optionsSnapshotAudioVolume = browserAudioVolume;
+        optionsSnapshotGraphicsQuality = browserGraphicsQuality;
+        optionsSnapshotSpeedUnit = browserSpeedUnit;
+        optionsSnapshotViewDistanceKm = browserViewDistanceKm;
+        optionsSnapshotAdhesionScalePercent = browserAdhesionScalePercent;
+        optionsSnapshotGamepadSensitivity = browserGamepadSensitivity;
+        optionsSnapshotDataLoggerEnabled = browserDataLoggerEnabled;
+        optionsSnapshotDataLoggerIntervalSeconds = browserDataLoggerIntervalSeconds;
+        optionsSnapshotEvaluationDetailsEnabled = browserEvaluationDetailsEnabled;
+        optionsSnapshotWeatherAdhesionEnabled = browserWeatherAdhesionEnabled;
+        optionsSnapshotKeyboardBindings = new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase);
+        showOptionsDialog = true;
+    }
+
+    private async Task CommitOptionsDialog()
+    {
+        await SaveBrowserPreferencesAsync();
+        showOptionsDialog = false;
+    }
+
+    private async Task CancelOptionsDialog()
+    {
+        loggingEnabled = optionsSnapshotLogging;
+        browserAutosaveEnabled = optionsSnapshotAutosave;
+        browserAutosaveMinutes = optionsSnapshotAutosaveMinutes;
+        browserAudioVolume = optionsSnapshotAudioVolume;
+        browserGraphicsQuality = optionsSnapshotGraphicsQuality;
+        browserSpeedUnit = optionsSnapshotSpeedUnit;
+        browserViewDistanceKm = optionsSnapshotViewDistanceKm;
+        browserAdhesionScalePercent = optionsSnapshotAdhesionScalePercent;
+        browserGamepadSensitivity = optionsSnapshotGamepadSensitivity;
+        browserDataLoggerEnabled = optionsSnapshotDataLoggerEnabled;
+        browserDataLoggerIntervalSeconds = optionsSnapshotDataLoggerIntervalSeconds;
+        browserEvaluationDetailsEnabled = optionsSnapshotEvaluationDetailsEnabled;
+        browserWeatherAdhesionEnabled = optionsSnapshotWeatherAdhesionEnabled;
+        InitializeSimulationSetup();
+        browserKeyboardBindings = new Dictionary<string, string>(optionsSnapshotKeyboardBindings, StringComparer.OrdinalIgnoreCase);
+        capturingKeyboardAction = null;
+        await SaveBrowserPreferencesAsync();
+        showOptionsDialog = false;
+    }
+
+    private async Task HandleOptionsDialogKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+        {
+            await CancelOptionsDialog();
+            return;
+        }
+
+        if (OptionTabs.Length == 0)
+            return;
+
+        var currentIndex = Array.IndexOf(OptionTabs, selectedOptionsTab);
+        if (currentIndex < 0)
+            currentIndex = 0;
+
+        var nextIndex = args.Key switch
+        {
+            "ArrowRight" or "ArrowDown" => (currentIndex + 1) % OptionTabs.Length,
+            "ArrowLeft" or "ArrowUp" => (currentIndex - 1 + OptionTabs.Length) % OptionTabs.Length,
+            "Home" => 0,
+            "End" => OptionTabs.Length - 1,
+            _ => currentIndex
+        };
+
+        if (nextIndex != currentIndex)
+            selectedOptionsTab = OptionTabs[nextIndex];
+    }
+
+    private void SelectOptionsTab(string tab)
+    {
+        if (OptionTabs.Contains(tab, StringComparer.Ordinal))
+            selectedOptionsTab = tab;
+    }
+
+    private string FormatKeyboardBinding(string action) =>
+        browserKeyboardBindings.TryGetValue(action, out var key)
+            ? key switch { " " or "Space" => "Space", "ArrowUp" => "↑", "ArrowDown" => "↓", _ => key }
+            : "Unassigned";
+
+    private void BeginKeyboardBindingCapture(string action)
+    {
+        if (!browserKeyboardBindings.ContainsKey(action))
+            return;
+        capturingKeyboardAction = action;
+        keyboardBindingMessage = $"Press a key for {KeyboardActions.First(item => item.Id == action).Label}.";
+    }
+
+    private async Task CaptureKeyboardBindingAsync(string action, KeyboardEventArgs args)
+    {
+        if (capturingKeyboardAction != action)
+            return;
+        if (args.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+        {
+            capturingKeyboardAction = null;
+            keyboardBindingMessage = "Key assignment cancelled.";
+            return;
+        }
+        if (args.Key.Equals("Tab", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Shift", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Control", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Alt", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Meta", StringComparison.OrdinalIgnoreCase))
+        {
+            keyboardBindingMessage = "Choose a character, function key, arrow key, or Space.";
+            return;
+        }
+
+        var key = args.Key is " " or "Spacebar" or "Space" ? "Space" : args.Key;
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 32)
+            return;
+        var conflict = browserKeyboardBindings.FirstOrDefault(pair =>
+            pair.Key != action && string.Equals(pair.Value, key, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(conflict.Key))
+        {
+            keyboardBindingMessage = $"That key is already assigned to {KeyboardActions.First(item => item.Id == conflict.Key).Label}. Choose another key.";
+            return;
+        }
+
+        browserKeyboardBindings[action] = key;
+        capturingKeyboardAction = null;
+        keyboardBindingMessage = $"{KeyboardActions.First(item => item.Id == action).Label} is now {FormatKeyboardBinding(action)}.";
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task ResetKeyboardBindingsAsync()
+    {
+        browserKeyboardBindings = DefaultKeyboardBindings();
+        capturingKeyboardAction = null;
+        keyboardBindingMessage = "Default driving keys restored.";
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task SelectTimetableSet(ChangeEventArgs args)
+    {
+        selectedTimetableSetPath = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        timetableStartTrackNodeIndex = null;
+        timetableLaunchError = null;
+        selectedTimetableGroupMembers = null;
+        string? timetableGroupWarning = null;
+        if (selectedTimetableSetPath?.EndsWith(".timetablelist-or", StringComparison.OrdinalIgnoreCase) == true &&
+            composite is not null)
+        {
+            try
+            {
+                using var stream = composite.OpenRead(selectedTimetableSetPath);
+                using var reader = new StreamReader(stream);
+                var members = new List<string>();
+                var missing = new List<string>();
+                while (await reader.ReadLineAsync() is { } line)
+                {
+                    var entry = line.Trim();
+                    if (entry.Length == 0 || entry.StartsWith('#'))
+                        continue;
+                    var virtualPath = VirtualPath.ResolveRelative(selectedTimetableSetPath, entry);
+                    var match = composite.Paths.FirstOrDefault(path =>
+                        string.Equals(path, virtualPath, StringComparison.OrdinalIgnoreCase));
+                    if (match is null) missing.Add(entry);
+                    else if (match.EndsWith(".timetable", StringComparison.OrdinalIgnoreCase) ||
+                             match.EndsWith(".timetable-or", StringComparison.OrdinalIgnoreCase))
+                        members.Add(match);
+                }
+                selectedTimetableGroupMembers = members;
+                if (missing.Count > 0)
+                    timetableGroupWarning = $"Timetable group references missing files: {string.Join(", ", missing.Take(8))}";
+                if (members.Count == 0 && string.IsNullOrWhiteSpace(timetableGroupWarning))
+                    timetableGroupWarning = "The selected timetable group contains no available timetable files.";
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
+            {
+                timetableGroupWarning = $"Could not read timetable group '{selectedTimetableSetPath}': {exception.Message}";
+            }
+        }
+        var firstTimetable = TimetablesInSelectedSet.FirstOrDefault();
+        if (firstTimetable is not null)
+            await LoadTimetableAsync(firstTimetable);
+        if (!string.IsNullOrWhiteSpace(timetableGroupWarning))
+            timetableLaunchError = timetableGroupWarning;
+    }
+
+    private async Task SelectTimetable(ChangeEventArgs args)
+    {
+        var path = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
+        await LoadTimetableAsync(path);
+    }
+
+    private async Task LoadTimetableAsync(string? path)
+    {
+        selectedTimetablePath = path;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
+        timetableLaunchError = null;
+        if (path is null || composite is null)
+            return;
+        try
+        {
+            selectedTimetable = new NativeTimetableDefinitionReader().Read(composite, path);
+            errorMessage = null;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
+        {
+            timetableLaunchError = $"Could not read timetable '{path}': {exception.Message}";
+        }
+    }
+
+    private async Task SelectTimetableTrain(ChangeEventArgs args)
+    {
+        selectedTimetableTrain = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
+        selectedTimetableTrainDefinition = selectedTimetable?.Trains.FirstOrDefault(train =>
+            string.Equals(train.Train, selectedTimetableTrain, StringComparison.Ordinal));
+        selectedServicePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        selectedTimetableRoutePath = null;
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
+        timetableLaunchError = null;
+        if (selectedTimetableTrainDefinition is not { } train)
+            return;
+        if (loadedRoute is null)
+        {
+            timetableLaunchError = "Load the selected route before resolving a timetable train.";
+            return;
+        }
+        var startValue = train.StartTime.Trim();
+        timetableStartIsNextDay = false;
+        if (string.Equals(startValue, "$next", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableStartClockSeconds = 0;
+            timetableStartIsNextDay = true;
+        }
+        else if (startValue.StartsWith("$static", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' is marked static and cannot be selected as the player train.";
+            return;
+        }
+        else if (startValue.StartsWith("$activated", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' starts through a timetable activation command; timetable dispatch is not yet implemented.";
+            return;
+        }
+        else if (startValue.StartsWith("$pool", StringComparison.OrdinalIgnoreCase))
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' starts from a pool; pool placement is not yet implemented.";
+            return;
+        }
+        else
+        {
+            if (startValue.Contains(' ') ||
+                !TimeOnly.TryParseExact(startValue, "HH:mm",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var timetableStartTime))
+            {
+                timetableLaunchError = $"Timetable train '{train.Train}' has unsupported #start value '{train.StartTime}'. Use a plain 24-hour HH:mm time or $next.";
+                return;
+            }
+            timetableStartClockSeconds = timetableStartTime.ToTimeSpan().TotalSeconds;
+        }
+        var pathValue = train.Path.Trim();
+        var pathToken = System.IO.Path.GetFileNameWithoutExtension(pathValue);
+        selectedTimetableRoutePath = loadedRoutePaths.FirstOrDefault(path =>
+            string.Equals(path.PathId, pathValue, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(path.PathId, pathToken, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(path.Name, pathValue, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(path.Name, pathToken, StringComparison.OrdinalIgnoreCase));
+        if (selectedTimetableRoutePath is null)
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' references path '{train.Path}', which was not found in this route's native .pat files.";
+            return;
+        }
+        var consistResolution = new TimetableConsistResolver().Resolve(
+            train.Consist,
+            consistCatalog?.Consists ?? Array.Empty<ConsistMetadata>(),
+            consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>());
+        if (!consistResolution.IsRunnable || consistResolution.Consist is null)
+        {
+            timetableLaunchError = $"Timetable train '{train.Train}' could not resolve its native #consist expression '{train.Consist}': {string.Join(" ", consistResolution.Diagnostics)}";
+            return;
+        }
+        selectedTimetableConsist = consistResolution.Consist;
+        selectedTimetableCarAssets = consistResolution.CarAssets;
+        var trace = selectedTimetableRoutePath.TraceMainRoute();
+        if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
+        {
+            timetableLaunchError = $"Timetable path '{selectedTimetableRoutePath.Name}' is incomplete or has no valid start point: {string.Join(" ", trace.Diagnostics)}";
+            return;
+        }
+        try
+        {
+            var selector = new RouteStartVectorSelector();
+            var pathStart = trace.Points[0];
+            var nearest = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
+            var offset = nearest is null ? double.PositiveInfinity : selector.DistanceToStart(nearest, pathStart);
+            if (nearest is null || !double.IsFinite(offset) || offset > 25)
+            {
+                timetableLaunchError = $"Timetable path '{selectedTimetableRoutePath.Name}' begins {offset:N1} m from the nearest TDB vector endpoint; the 25 m alignment limit was exceeded.";
+                return;
+            }
+            selectedTrackNodeIndex = nearest.TrackNodeIndex;
+            reverseRouteStart = selector.IsStartReversed(nearest, pathStart);
+            timetableStartTrackNodeIndex = selectedTrackNodeIndex;
+            timetableStartReversed = reverseRouteStart;
+            selectedConsistName = train.Consist;
+            selectedBranchTrackNodeIndices.Clear();
+            await RebuildConnectedRouteAsync();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
+        {
+            timetableLaunchError = $"Could not resolve timetable train '{train.Train}': {exception.Message}";
+        }
+    }
+
+    private async Task RestoreTimetablePathStartAsync()
+    {
+        if (timetableStartTrackNodeIndex is not { } expectedStart || selectedTimetableTrainDefinition is null)
+            return;
+        selectedTrackNodeIndex = expectedStart;
+        reverseRouteStart = timetableStartReversed;
+        selectedBranchTrackNodeIndices.Clear();
+        await RebuildConnectedRouteAsync();
+    }
+
+    private readonly List<PackageLayer> layers = [];
+    private readonly List<RouteChoice> routeChoices = [];
+    private CompositeContentStore? composite;
+    private RouteChoice? selectedRoute;
+    private string? errorMessage;
+    private bool isLoading;
+    private bool largeUploadInProgress;
+    private CancellationTokenSource? uploadCancellation;
+    private long largeUploadBytes;
+    private long largeUploadTotalBytes;
+    private int largeUploadPercent;
+    private string? largePackageMessage;
+    private readonly List<StoredBrowserPackage> storedPackages = [];
+    private readonly Dictionary<string, BrowserPackageArchiveIndex> indexedPackages = [];
+    private readonly Dictionary<string, List<StagedRouteMetadata>> stagedRouteMetadata = [];
+    private readonly Dictionary<string, string> loadedStagedPackageNames = new(StringComparer.Ordinal);
+    private bool selectedDefault;
+    private bool isBuildingRoute;
+    private string? routeBuildMessage;
+    private readonly List<string> routeDiagnostics = [];
+    private RouteLoadResult? loadedRoute;
+    private TrackNetworkRoute? traversedRoute;
+    private TrackNetworkRouteProfile? activityRouteProfile;
+    private ConsistCatalogResult? consistCatalog;
+    private TrainConsistSimulationSetup? simulationSetup;
+    private BrowserTrainDrivingController? drivingController;
+    private TrainConsistMotionState? currentMotionState;
+    private IReadOnlyList<RouteSignalIndication> currentSignalIndications = Array.Empty<RouteSignalIndication>();
+    private uint selectedTrackNodeIndex;
+    private bool reverseRouteStart;
+    private readonly Dictionary<int, uint> selectedBranchTrackNodeIndices = [];
+    private string? selectedConsistName;
+    private string? selectedServicePath;
+    private ServiceRouteStartPosition? selectedServiceRoutePlan;
+    private string? selectedActivityPath;
+    private double? activityStartingSpeedMetersPerSecond;
+    private IReadOnlyList<string> serviceChoices = Array.Empty<string>();
+    private IReadOnlyList<ServiceMetadata> loadedServices = Array.Empty<ServiceMetadata>();
+    private IReadOnlyList<string> availableRoutePathIds = Array.Empty<string>();
+    private IReadOnlyList<RoutePathDefinition> loadedRoutePaths = Array.Empty<RoutePathDefinition>();
+    private IReadOnlyList<ServiceRouteBinding> serviceRouteBindings = Array.Empty<ServiceRouteBinding>();
+    private ActivityMetadata? selectedActivityMetadata;
+    private string? activityParseError;
+    private ActivityEventSet? selectedActivityEvents;
+    private ActivityPassengerServiceDefinition? selectedActivityPassengerService;
+    private ActivityPassengerPlatformBindingResult? selectedActivityPassengerPlatformBinding;
+    private ActivityExecutionSession? activityExecution;
+    private ActivityStationStopTracker? activityStationStopTracker;
+    private ActivityStationStopProgress? activityStationStopProgress;
+    private string? activityPathWarning;
+    private int? activitySeasonOverride;
+    private int? activityWeatherOverride;
+    private uint? selectedActivityStartTrackNodeIndex;
+    private bool selectedActivityStartReversed;
+    private double lastActivitySimulationTime;
+    private IReadOnlyList<string> ActivityChoices => selectedRoute is not null && composite is not null
+        ? ActivityFileLocator.FindForRoute(composite.Paths, selectedRoute.MetadataFile)
+        : Array.Empty<string>();
+
+    private string SimulationSnapshotKey => string.Join("|",
+        activeProfileId,
+        selectedRoute?.Metadata.RouteId ?? "no-route",
+        SelectedConsist?.Name ?? "no-consist",
+        isActivityMode
+            ? (isExploreMode ? $"explore:{selectedExplorePathId}" : $"activity:{selectedActivityPath}")
+            : $"timetable:{selectedTimetablePath}:{selectedTimetableTrain}",
+        activitySeasonOverride, activityWeatherOverride,
+        timetableSeasonSelection, timetableWeatherSelection, timetableStartClockSeconds, timetableStartIsNextDay,
+        browserWeatherAdhesionEnabled, browserAdhesionScalePercent,
+        selectedTrackNodeIndex, reverseRouteStart,
+        string.Join(",", selectedBranchTrackNodeIndices.OrderBy(pair => pair.Key)
+            .Select(pair => $"{pair.Key}:{pair.Value}")));
+
+    private ConsistMetadata? SelectedConsist =>
+        !isActivityMode && selectedTimetableTrainDefinition is not null
+            ? selectedTimetableConsist
+            : consistCatalog?.Consists.FirstOrDefault(consist => consist.Name == selectedConsistName) ??
+              consistCatalog?.Consists.FirstOrDefault();
+    private IReadOnlyList<ConsistCarAssetReference> SelectedConsistCarAssets =>
+        !isActivityMode && selectedTimetableTrainDefinition is not null
+            ? selectedTimetableCarAssets
+            : SelectedConsist is null ? Array.Empty<ConsistCarAssetReference>() :
+                consistCatalog?.CarAssets.Where(asset =>
+                    string.Equals(asset.ConsistName, SelectedConsist.Name, StringComparison.OrdinalIgnoreCase)).ToArray()
+                ?? Array.Empty<ConsistCarAssetReference>();
+    private ServiceRouteBinding? SelectedServiceBinding => serviceRouteBindings.FirstOrDefault(binding =>
+        string.Equals(binding.Service.SourcePath, selectedServicePath, StringComparison.OrdinalIgnoreCase) &&
+        binding.IsRunnable);
+
+    private IReadOnlyList<AiServiceSignalConstraint> AiServiceSignalConstraints =>
+        activityRouteProfile is null
+            ? Array.Empty<AiServiceSignalConstraint>()
+            : currentSignalIndications.Select(indication =>
+            {
+                if (!activityRouteProfile.TryGetRouteDistanceForTrackNode(
+                        indication.Signal.TrackNodeIndex, indication.Signal.DistanceMeters, out var distance))
+                    return null;
+                return new AiServiceSignalConstraint(distance, indication.Aspect,
+                    indication.SpeedLimitMetersPerSecond);
+            }).Where(constraint => constraint is not null).Cast<AiServiceSignalConstraint>().ToArray();
+
+    private bool CanStartSelectedMode =>
+        isActivityMode
+            ? (isExploreMode
+                ? selectedExploreStartTrackNodeIndex is not null &&
+                  string.IsNullOrWhiteSpace(explorePathWarning) &&
+                  selectedExploreStartTrackNodeIndex == selectedTrackNodeIndex &&
+                  selectedExploreStartReversed == reverseRouteStart &&
+                  CanDriveLoadedRoute
+                : selectedActivityMetadata is not null &&
+                  activityParseError is null &&
+                  activityPathWarning is null &&
+                  selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex &&
+                  selectedActivityStartReversed == reverseRouteStart &&
+                  CanDriveLoadedRoute)
+            : selectedTimetableTrainDefinition is not null &&
+              selectedTimetableRoutePath is not null &&
+              selectedTimetableConsist is not null &&
+              timetableStartClockSeconds is not null &&
+              timetableStartTrackNodeIndex == selectedTrackNodeIndex &&
+              timetableStartReversed == reverseRouteStart &&
+              string.IsNullOrWhiteSpace(timetableLaunchError) &&
+              CanDriveLoadedRoute;
+    private bool CanResumeSelectedSession => CanStartSelectedMode && hasSavedSimulationSnapshot;
+
+    private bool CanDriveLoadedRoute =>
+        loadedRoute?.Validation.TrackNetworkUsable == true &&
+        traversedRoute is { IsDriveReady: true } &&
+        SelectedConsist is not null &&
+        simulationSetup is not null &&
+        drivingController is not null;
+
+    private CabViewDefinition? SelectedCabView => SelectedConsistCarAssets
+        .FirstOrDefault(asset => asset.IsEngine && asset.CabView is not null)?.CabView;
+
+    private int DavisResistanceCoverage => simulationSetup?.ResistanceParametersByCar.Count(parameters =>
+        parameters.DavisA > 0 || parameters.DavisB > 0 || parameters.DavisC > 0) ?? 0;
+
+    private int RatedCouplerLimitCount => simulationSetup?.CouplerForceLimits.Count(limit =>
+        limit.MaximumCompressionNewtons < double.MaxValue || limit.MaximumTensionNewtons < double.MaxValue) ?? 0;
+
+    private IReadOnlyList<TrackVectorPath> RouteStartOptions => loadedRoute is null
+        ? Array.Empty<TrackVectorPath>()
+        : new RouteStartVectorSelector().SelectNearest(
+            loadedRoute.TrackNetwork, loadedRoute.Metadata.RouteStart, maximumResults: 100);
+
+    private IReadOnlyList<TrackVectorPath> RouteBranchOptions
+    {
+        get
+        {
+            var network = loadedRoute?.TrackNetwork;
+            var junctionNode = traversedRoute?.PendingJunctionNodeIndex;
+            if (network is null || junctionNode is null)
+                return Array.Empty<TrackVectorPath>();
+            var visited = traversedRoute!.Segments
+                .Select(segment => segment.Path.TrackNodeIndex)
+                .ToHashSet();
+            return network.VectorPaths
+                .Where(path => !visited.Contains(path.TrackNodeIndex) &&
+                    path.ConnectedNodeIndices.Count == 2 &&
+                    path.ConnectedNodeIndices.Contains(junctionNode.Value))
+                .OrderByDescending(path => path.LengthMeters)
+                .ThenBy(path => path.TrackNodeIndex)
+                .ToArray();
+        }
+    }
+
+    private async Task SelectRouteBranch(ChangeEventArgs args)
+    {
+        if (traversedRoute?.PendingJunctionNodeIndex is not { } junctionNode)
+            return;
+
+        if (uint.TryParse(args.Value?.ToString(),
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var nodeIndex))
+        {
+            if (RouteBranchOptions.All(path => path.TrackNodeIndex != nodeIndex))
+                return;
+            selectedBranchTrackNodeIndices[junctionNode] = nodeIndex;
+        }
+        else
+        {
+            selectedBranchTrackNodeIndices.Remove(junctionNode);
+        }
+
+        await RebuildConnectedRouteAsync();
+    }
+
+    private void SelectDefaultRoute()
+    {
+        selectedDefault = true;
+        selectedRoute = null;
+        selectedTimetableSetPath = null;
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
+        timetableLaunchError = null;
+        selectedActivityPath = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        selectedServicePath = null;
+        serviceChoices = Array.Empty<string>();
+        loadedServices = Array.Empty<ServiceMetadata>();
+        availableRoutePathIds = Array.Empty<string>();
+        loadedRoutePaths = Array.Empty<RoutePathDefinition>();
+        serviceRouteBindings = Array.Empty<ServiceRouteBinding>();
+        errorMessage = null;
+        loadedRoute = null;
+        traversedRoute = null;
+        simulationSetup = null;
+        drivingController = null;
+        currentMotionState = null;
+        selectedTrackNodeIndex = 0;
+        reverseRouteStart = false;
+        selectedBranchTrackNodeIndices.Clear();
+        routeBuildMessage = null;
+    }
+
+    private async Task SelectRoute(RouteChoice route)
+    {
+        selectedRoute = route;
+        selectedTimetableSetPath = null;
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
+        timetableStartReversed = false;
+        timetableLaunchError = null;
+        selectedExploreStart = null;
+        selectedExplorePathId = null;
+        selectedExploreStartTrackNodeIndex = null;
+        selectedExploreStartReversed = false;
+        explorePathWarning = null;
+        isExploreMode = false;
+        selectedServicePath = null;
+        selectedActivityPath = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        selectedTimetablePath = null;
+        selectedTimetableSetPath = null;
+        selectedTimetableTrain = null;
+        selectedTimetable = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        timetableStartTrackNodeIndex = null;
+        timetableLaunchError = null;
+        selectedActivityMetadata = null;
+        activitySeasonOverride = null;
+        activityWeatherOverride = null;
+        selectedActivityEvents = null;
+        selectedActivityPassengerService = null;
+        selectedActivityPassengerPlatformBinding = null;
+        activityExecution = null;
+        activityStationStopTracker = null;
+        activityStationStopProgress = null;
+        activityStartingSpeedMetersPerSecond = null;
+        activityPathWarning = null;
+        selectedDefault = false;
+        routeDiagnostics.Clear();
+        serviceChoices = ServiceFileLocator.FindServices(composite?.Paths ?? Array.Empty<string>());
+        loadedServices = serviceChoices.Select(path =>
+        {
+            try { return new ServiceMetadataReader().Read(composite!, path); }
+            catch (Exception exception) when (exception is InvalidDataException or IOException or ArgumentException)
+            {
+                routeDiagnostics.Add($"Service {path}: {exception.Message}");
+                return null;
+            }
+        }).Where(service => service is not null).Cast<ServiceMetadata>().ToArray();
+        availableRoutePathIds = ServiceFileLocator.FindPaths(composite?.Paths ?? Array.Empty<string>(),
+            selectedRoute?.MetadataFile ?? string.Empty)
+            .Select(path => System.IO.Path.GetFileNameWithoutExtension(path))
+            .ToArray();
+        loadedRoutePaths = ServiceFileLocator.FindPaths(composite?.Paths ?? Array.Empty<string>(),
+            selectedRoute?.MetadataFile ?? string.Empty)
+            .Select(path =>
+            {
+                try { return new RoutePathFileReader().Read(composite!, path); }
+                catch (Exception exception) when (exception is InvalidDataException or IOException or ArgumentException)
+                {
+                    routeDiagnostics.Add($"Path {path}: {exception.Message}");
+                    return null;
+                }
+            }).Where(path => path is not null).Cast<RoutePathDefinition>().ToArray();
+        serviceRouteBindings = ServiceRouteBindingResolver.Resolve(
+            loadedServices, loadedRoutePaths, consistCatalog?.Consists ?? Array.Empty<ConsistMetadata>());
+        selectedExploreStart = ExploreStartChoices.FirstOrDefault();
+        selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
+        errorMessage = null;
+        await BuildRouteNetworkAsync(route);
+    }
+
+    private int SelectedRouteIndex => selectedRoute is null ? -1 : routeChoices.IndexOf(selectedRoute);
+
+    private async Task SelectRouteFromMenu(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(),
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var routeIndex) &&
+            routeIndex >= 0 && routeIndex < routeChoices.Count)
+        {
+            await SelectRoute(routeChoices[routeIndex]);
+        }
+    }
+
+    private async Task BuildRouteNetworkAsync(RouteChoice route)
+    {
+        loadedRoute = null;
+        traversedRoute = null;
+        simulationSetup = null;
+        drivingController = null;
+        currentMotionState = null;
+        selectedTrackNodeIndex = 0;
+        reverseRouteStart = false;
+        routeBuildMessage = null;
+        isBuildingRoute = true;
+        await Task.Yield();
+
+        try
+        {
+            if (composite is null)
+                throw new InvalidDataException("No route content package is loaded.");
+
+            loadedRoute = new RouteLoader().Load(composite, route.MetadataFile, route.Metadata, RouteLoadOptions.ViewportStreaming);
+            var traversalStart = RouteStartOptions.FirstOrDefault();
+            selectedTrackNodeIndex = traversalStart?.TrackNodeIndex ?? 0;
+            reverseRouteStart = traversalStart is not null &&
+                new RouteStartVectorSelector().IsStartReversed(
+                    traversalStart, loadedRoute.Metadata.RouteStart);
+            selectedBranchTrackNodeIndices.Clear();
+            routeBuildMessage = $"Route track network built from {loadedRoute.Assets.TrackDatabasePath}.";
+            BuildConnectedRoute();
+        }
+        catch (Exception exception)
+        {
+            routeBuildMessage = $"Route network could not be built: {exception.Message}";
+        }
+        finally
+        {
+            isBuildingRoute = false;
+        }
+    }
+
+    private async Task SelectTrackStart(ChangeEventArgs args)
+    {
+        if (uint.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var trackNodeIndex))
+        {
+            selectedTrackNodeIndex = trackNodeIndex;
+            selectedBranchTrackNodeIndices.Clear();
+            await RebuildConnectedRouteAsync();
+        }
+    }
+
+    private async Task SelectRouteDirection(ChangeEventArgs args)
+    {
+        reverseRouteStart = string.Equals(
+            args.Value?.ToString(), "reverse", StringComparison.OrdinalIgnoreCase);
+        selectedBranchTrackNodeIndices.Clear();
+        await RebuildConnectedRouteAsync();
+    }
+
+    private async Task RebuildConnectedRouteAsync()
+    {
+        isBuildingRoute = true;
+        await Task.Yield();
+        try
+        {
+            BuildConnectedRoute();
+        }
+        finally
+        {
+            isBuildingRoute = false;
+        }
+    }
+
+    private void BuildConnectedRoute()
+    {
+        if (loadedRoute is null)
+        {
+            traversedRoute = null;
+            activityRouteProfile = null;
+            InitializeSimulationSetup();
+            return;
+        }
+
+        try
+        {
+            traversedRoute = selectedTrackNodeIndex == 0
+                ? null
+                : new TrackNetworkRouteBuilder().Build(
+                    loadedRoute.TrackNetwork, selectedTrackNodeIndex,
+                    startReversed: reverseRouteStart,
+                    preferredNextTrackNodeIndices: selectedBranchTrackNodeIndices);
+            activityRouteProfile = traversedRoute is null ? null : TrackNetworkRouteProfile.Build(traversedRoute);
+            routeBuildMessage = $"Route track network built from {loadedRoute.Assets.TrackDatabasePath}." +
+                (traversedRoute is null
+                    ? " No two-ended vector path was available for connected traversal."
+                    : $" Connected traversal followed {traversedRoute.Segments.Count} vector nodes.");
+        }
+        catch (Exception exception) when (exception is ArgumentException || exception is InvalidDataException)
+        {
+            traversedRoute = null;
+            activityRouteProfile = null;
+            routeBuildMessage = $"Connected route traversal failed: {exception.Message}";
+        }
+
+        InitializeSimulationSetup();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var profilesJson = await JS.InvokeAsync<string?>("localStorage.getItem", InstallationProfilesKey);
+            if (!string.IsNullOrWhiteSpace(profilesJson))
+            {
+                var savedProfiles = System.Text.Json.JsonSerializer.Deserialize<List<BrowserInstallationProfile>>(profilesJson);
+                if (savedProfiles is not null)
+                {
+                    installationProfiles.Clear();
+                    installationProfiles.Add(new BrowserInstallationProfile("default", "Default"));
+                    foreach (var profile in savedProfiles.Where(profile =>
+                        !string.IsNullOrWhiteSpace(profile.Id) && profile.Id != "default" &&
+                        !string.IsNullOrWhiteSpace(profile.Name)).Take(19))
+                    {
+                        if (installationProfiles.All(existing => existing.Id != profile.Id))
+                            installationProfiles.Add(new BrowserInstallationProfile(profile.Id, profile.Name.Trim()));
+                    }
+                }
+            }
+            var savedActiveProfile = await JS.InvokeAsync<string?>("localStorage.getItem", ActiveInstallationProfileKey);
+            if (installationProfiles.Any(profile => profile.Id == savedActiveProfile))
+                activeProfileId = savedActiveProfile!;
+        }
+        catch (JSException)
+        {
+            // Browser storage may be unavailable; use the in-memory Default profile.
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Ignore malformed profile registry data.
+        }
+
+        await LoadBrowserPreferencesAsync();
+        await LoadProfilePackagesAsync();
+    }
+
+    private async Task LoadProfilePackagesAsync()
+    {
+        storedPackages.Clear();
+        try
+        {
+            storedPackages.AddRange(await BrowserPackageArchiveUploader.ListAsync(JS, activeProfileId));
+        }
+        catch (JSException)
+        {
+            // OPFS may be unavailable or disabled; small in-memory route imports remain usable.
+        }
+    }
+
+    private async Task IndexStoredPackageAsync(StoredBrowserPackage package)
+    {
+        isLoading = true;
+        errorMessage = null;
+        stagedRouteMetadata.Remove(package.Id);
+        try
+        {
+            var index = await BrowserPackageArchiveIndexer.InspectAsync(JS, package.Id, activeProfileId);
+            indexedPackages[package.Id] = index;
+
+            var parsedRoutes = new List<StagedRouteMetadata>();
+            var rejectedRoutes = new List<string>();
+            foreach (var routePath in index.RouteFiles)
+            {
+                try
+                {
+                    var metadata = await BrowserPackageRouteMetadataReader.ReadAsync(JS, package.Id, routePath);
+                    parsedRoutes.Add(new StagedRouteMetadata(routePath, metadata));
+                }
+                catch (Exception exception) when (exception is JSException || exception is IOException ||
+                    exception is InvalidDataException || exception is ArgumentException)
+                {
+                    rejectedRoutes.Add($"{routePath}: {exception.Message}");
+                }
+            }
+
+            stagedRouteMetadata[package.Id] = parsedRoutes;
+            largePackageMessage = $"Indexed {index.EntryCount:N0} files in {package.FileName}. " +
+                $"Upstream STFReader successfully parsed {parsedRoutes.Count}/{index.RouteFiles.Count} route metadata file(s). " +
+                "The archive remains disk-backed; full track, terrain, and scenery loading still needs the asynchronous content-store integration.";
+            if (rejectedRoutes.Count > 0)
+                errorMessage = string.Join(" | ", rejectedRoutes.Take(5));
+        }
+        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException || exception is ArgumentException)
+        {
+            errorMessage = $"Could not index {package.FileName}: {exception.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadStagedRouteAsync(
+        StoredBrowserPackage package,
+        string routeFile,
+        RouteMetadata metadata)
+    {
+        if (isLoading)
+            return;
+
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            if (loadedStagedPackageNames.TryGetValue(package.Id, out var existingPackageName))
+            {
+                var existingRoute = routeChoices.FirstOrDefault(item =>
+                    item.PackageName.Equals(existingPackageName, StringComparison.OrdinalIgnoreCase) &&
+                    item.MetadataFile.Equals(routeFile, StringComparison.OrdinalIgnoreCase));
+                if (existingRoute is null)
+                {
+                    existingRoute = new RouteChoice(metadata, existingPackageName, VirtualPath.Normalize(routeFile));
+                    routeChoices.Add(existingRoute);
+                }
+                await SelectRoute(existingRoute);
+                return;
+            }
+
+            largePackageMessage = $"Loading {package.FileName} entry-by-entry from OPFS. The current synchronous Open Rails readers require a bounded expanded-content compatibility store (maximum 2 GiB).";
+            if (indexedPackages.TryGetValue(package.Id, out var packageIndex) &&
+                packageIndex.TotalUncompressedBytes > BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes)
+                throw new InvalidDataException(
+                    $"Expanded archive size is {(packageIndex.TotalUncompressedBytes / (1024d * 1024 * 1024)):N2} GiB; " +
+                    $"the current route-reader compatibility bridge is limited to " +
+                    $"{BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes / (1024d * 1024 * 1024):N0} GiB.");
+
+            var progress = new Progress<(int Completed, int Total)>(value =>
+            {
+                _ = InvokeAsync(() =>
+                {
+                    largePackageMessage = $"Reading route package entries from OPFS: {value.Completed:N0}/{value.Total:N0}";
+                    StateHasChanged();
+                });
+            });
+            var store = await BrowserPackageVirtualContentStore.LoadAsync(JS, package.Id, progress, profileId: activeProfileId);
+            var packageName = GetUniquePackageName(package.FileName);
+            layers.Insert(0, new PackageLayer(packageName, store));
+            loadedStagedPackageNames[package.Id] = packageName;
+            RebuildComposite();
+
+            var route = new RouteChoice(metadata, packageName, VirtualPath.Normalize(routeFile));
+            routeChoices.RemoveAll(item =>
+                item.PackageName.Equals(packageName, StringComparison.OrdinalIgnoreCase) &&
+                item.MetadataFile.Equals(route.MetadataFile, StringComparison.OrdinalIgnoreCase));
+            routeChoices.Add(route);
+            largePackageMessage = $"Loaded {store.Paths.Count:N0} route-package files into the browser content pipeline. Building the original route systems…";
+            await SelectRoute(route);
+        }
+        catch (Exception exception) when (exception is IOException || exception is InvalidDataException ||
+            exception is ArgumentException || exception is JSException || exception is OverflowException)
+        {
+            errorMessage = $"Could not load staged route: {exception.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static void DisposePackageStore(IVirtualContentStore store)
+    {
+        if (store is IDisposable disposable)
+            disposable.Dispose();
+    }
+
+    private async Task DeleteStoredPackageAsync(StoredBrowserPackage package)
+    {
+        if (isLoading || isBuildingRoute)
+            return;
+
+        try
+        {
+            // If this OPFS package was already loaded, remove its in-memory content
+            // layer first so deleting the staged file also releases route memory.
+            if (loadedStagedPackageNames.TryGetValue(package.Id, out var packageName))
+            {
+                var loadedLayer = layers.FirstOrDefault(layer =>
+                    layer.Name.Equals(packageName, StringComparison.OrdinalIgnoreCase));
+                if (loadedLayer is not null)
+                    await RemovePackageAsync(loadedLayer);
+                else
+                    loadedStagedPackageNames.Remove(package.Id);
+            }
+
+            isLoading = true;
+            await BrowserPackageArchiveUploader.DeleteAsync(JS, package.Id, activeProfileId);
+            storedPackages.RemoveAll(item => item.Id == package.Id);
+            indexedPackages.Remove(package.Id);
+            stagedRouteMetadata.Remove(package.Id);
+            largePackageMessage = $"Deleted staged archive {package.FileName} and released its loaded route package.";
+        }
+        catch (JSException exception)
+        {
+            errorMessage = $"Could not delete the staged archive: {exception.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleRouteZip(InputFileChangeEventArgs args)
+    {
+        errorMessage = null;
+        isLoading = true;
+        routeChoices.Clear();
+        selectedRoute = null;
+        selectedActivityPath = null;
+        selectedDefault = false;
+        loadedRoute = null;
+        traversedRoute = null;
+        simulationSetup = null;
+        drivingController = null;
+        currentMotionState = null;
+        selectedTrackNodeIndex = 0;
+        reverseRouteStart = false;
+        routeBuildMessage = null;
+        CancellationTokenSource? uploadCancellationSource = null;
+
+        try
+        {
+            var file = args.File;
+            largePackageMessage = null;
+            if (file.Size > BrowserZipPackageLoader.DefaultMaxArchiveBytes)
+            {
+                largeUploadInProgress = true;
+                largeUploadBytes = 0;
+                largeUploadTotalBytes = file.Size;
+                largeUploadPercent = 0;
+                var progress = new BrowserPackageUploadProgress((uploaded, total) =>
+                {
+                    _ = InvokeAsync(() =>
+                    {
+                        largeUploadBytes = uploaded;
+                        largeUploadTotalBytes = total;
+                        largeUploadPercent = total <= 0 ? 0 : (int)Math.Clamp(uploaded * 100d / total, 0, 100);
+                        StateHasChanged();
+                    });
+                });
+                using var progressReference = DotNetObjectReference.Create(progress);
+                uploadCancellationSource = new CancellationTokenSource();
+                uploadCancellation = uploadCancellationSource;
+                var stored = await BrowserPackageArchiveUploader.StoreAsync(
+                    JS, file, progressReference, uploadCancellationSource.Token, activeProfileId);
+                storedPackages.RemoveAll(item => item.Id == stored.Id);
+                storedPackages.Insert(0, stored);
+                largePackageMessage = $"Uploaded {stored.FileName} ({(stored.SizeBytes / 1_000_000_000d):N2} GB) to browser OPFS storage. Persistent-storage protection: {(stored.PersistentStorageGranted ? "granted" : "not granted")}. Select Index ZIP contents, then Load route into simulator for supported packages.";
+                return;
+            }
+
+            var store = await BrowserZipPackageLoader.LoadAsync(
+                file,
+                maxEntryBytes: BrowserPackageVirtualContentStore.MaximumEntryBytes,
+                maxTotalBytes: BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes);
+            var routeFiles = store.Paths
+                .Where(path => path.EndsWith(".trk", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (routeFiles.Length == 0)
+            {
+                DisposePackageStore(store);
+                throw new InvalidDataException("This ZIP has no .trk route metadata file.");
+            }
+
+            var packageName = GetUniquePackageName(file.Name);
+            var layer = new PackageLayer(packageName, store);
+            layers.Insert(0, layer);
+            RebuildComposite();
+
+            foreach (var routeFile in routeFiles)
+            {
+                try
+                {
+                    var metadata = new RouteMetadataReader().Read(composite!, routeFile);
+                    routeChoices.Add(new RouteChoice(metadata, packageName, routeFile));
+                }
+                catch (Exception exception) when (exception is InvalidDataException || exception is IOException || exception is ArgumentException)
+                {
+                    errorMessage = $"Could not parse '{routeFile}': {exception.Message}";
+                }
+            }
+
+            if (routeChoices.Count == 0)
+            {
+                layers.Remove(layer);
+                DisposePackageStore(store);
+                RebuildComposite();
+                throw new InvalidDataException(errorMessage ?? "No valid Tr_RouteFile metadata was found in this package.");
+            }
+
+            if (routeChoices.Count == 1)
+                await SelectRoute(routeChoices[0]);
+        }
+        catch (OperationCanceledException) when (uploadCancellation?.IsCancellationRequested == true)
+        {
+            largePackageMessage = "Large archive upload canceled. Incomplete browser-storage data was discarded.";
+        }
+        catch (Exception exception) when (exception is IOException || exception is InvalidDataException || exception is ArgumentException || exception is JSException)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            uploadCancellation = null;
+            uploadCancellationSource?.Dispose();
+            isLoading = false;
+            largeUploadInProgress = false;
+        }
+    }
+
+    private void CancelLargeUpload()
+    {
+        uploadCancellation?.Cancel();
+    }
+
+    private async Task HandleFilesSelected(InputFileChangeEventArgs args)
+    {
+        errorMessage = null;
+        isLoading = true;
+        var pendingLayers = new List<PackageLayer>();
+        try
+        {
+            var selectedFiles = args.GetMultipleFiles(20);
+            // Stage every selected ZIP before mutating the active package stack.
+            // A corrupt later file must not leave a partial multi-file import behind.
+            for (var i = selectedFiles.Count - 1; i >= 0; i--)
+            {
+                var file = selectedFiles[i];
+                var store = await BrowserZipPackageLoader.LoadAsync(file);
+                pendingLayers.Insert(0, new PackageLayer(GetUniquePackageName(file.Name, pendingLayers), store));
+            }
+
+            layers.InsertRange(0, pendingLayers);
+            pendingLayers.Clear();
+            RebuildComposite();
+            if (selectedRoute is not null)
+                await BuildRouteNetworkAsync(selectedRoute);
+        }
+        catch (Exception exception) when (exception is IOException || exception is InvalidDataException || exception is ArgumentException)
+        {
+            errorMessage = exception.Message;
+            RebuildComposite();
+        }
+        finally
+        {
+            foreach (var layer in pendingLayers)
+                DisposePackageStore(layer.Store);
+            pendingLayers.Clear();
+            isLoading = false;
+        }
+    }
+
+    private string GetUniquePackageName(string fileName, IReadOnlyCollection<PackageLayer>? pendingLayers = null)
+    {
+        var name = fileName;
+        var suffix = 2;
+        while (layers.Any(layer => layer.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ||
+            (pendingLayers?.Any(layer => layer.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? false))
+            name = $"{fileName} ({suffix++})";
+        return name;
+    }
+
+    private async Task MovePackageAsync(PackageLayer layer, int offset)
+    {
+        if (isLoading || isBuildingRoute)
+            return;
+
+        var index = layers.IndexOf(layer);
+        var targetIndex = index + offset;
+        if (index < 0 || targetIndex < 0 || targetIndex >= layers.Count)
+            return;
+
+        isLoading = true;
+        try
+        {
+            layers.RemoveAt(index);
+            layers.Insert(targetIndex, layer);
+            RebuildComposite();
+
+            if (selectedRoute is not null)
+            {
+                await BuildRouteNetworkAsync(selectedRoute);
+                if (loadedRoute is null)
+                    throw new InvalidOperationException(routeBuildMessage ??
+                        "The selected route could not be rebuilt with the requested package priority.");
+            }
+        }
+        catch (Exception exception)
+        {
+            // A failed route rebuild must not leave package precedence half-changed.
+            layers.Remove(layer);
+            layers.Insert(Math.Clamp(index, 0, layers.Count), layer);
+            try
+            {
+                RebuildComposite();
+                if (selectedRoute is not null)
+                    await BuildRouteNetworkAsync(selectedRoute);
+                routeBuildMessage = $"Package order was restored because the requested priority could not be applied. {exception.Message}";
+            }
+            catch (Exception restoreException)
+            {
+                routeBuildMessage = $"Package order was restored, but the selected route could not be reloaded. {exception.Message} Rollback reload: {restoreException.Message}";
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task RemovePackageAsync(PackageLayer layer)
+    {
+        if (isLoading || isBuildingRoute)
+            return;
+
+        var index = layers.IndexOf(layer);
+        if (index < 0)
+            return;
+
+        var previousRouteChoices = routeChoices.ToArray();
+        var previousSelectedRoute = selectedRoute;
+        var previousLoadedRoute = loadedRoute;
+        var previousTraversedRoute = traversedRoute;
+        var previousTrackNodeIndex = selectedTrackNodeIndex;
+        var previousReverseRouteStart = reverseRouteStart;
+
+        isLoading = true;
+        try
+        {
+            var removedSelectedRoute = selectedRoute?.PackageName.Equals(layer.Name, StringComparison.OrdinalIgnoreCase) == true;
+            layers.RemoveAt(index);
+            routeChoices.RemoveAll(route => route.PackageName.Equals(layer.Name, StringComparison.OrdinalIgnoreCase));
+            if (removedSelectedRoute)
+            {
+                selectedRoute = null;
+                loadedRoute = null;
+                traversedRoute = null;
+                selectedTrackNodeIndex = 0;
+                reverseRouteStart = false;
+                routeBuildMessage = null;
+            }
+
+            RebuildComposite();
+
+            if (!removedSelectedRoute && selectedRoute is not null)
+            {
+                await BuildRouteNetworkAsync(selectedRoute);
+                if (loadedRoute is null)
+                    throw new InvalidOperationException(routeBuildMessage ??
+                        "The selected route could not be rebuilt without the package.");
+            }
+
+            foreach (var stagedId in loadedStagedPackageNames.Where(pair =>
+                pair.Value.Equals(layer.Name, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
+                loadedStagedPackageNames.Remove(stagedId);
+            DisposePackageStore(layer.Store);
+        }
+        catch (Exception exception)
+        {
+            // Keep the package and its route selection intact if removal fails at
+            // any point before the package store is disposed.
+            if (!layers.Contains(layer))
+                layers.Insert(Math.Clamp(index, 0, layers.Count), layer);
+            routeChoices.Clear();
+            routeChoices.AddRange(previousRouteChoices);
+            selectedRoute = previousSelectedRoute;
+            loadedRoute = previousLoadedRoute;
+            traversedRoute = previousTraversedRoute;
+            selectedTrackNodeIndex = previousTrackNodeIndex;
+            reverseRouteStart = previousReverseRouteStart;
+            RebuildComposite();
+            try
+            {
+                if (selectedRoute is not null)
+                    await BuildRouteNetworkAsync(selectedRoute);
+                routeBuildMessage = $"Package removal was canceled and the previous package order was restored. {exception.Message}";
+            }
+            catch (Exception restoreException)
+            {
+                routeBuildMessage = $"Package removal was canceled, but the selected route could not be reloaded. {exception.Message} Rollback reload: {restoreException.Message}";
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void RebuildComposite()
+    {
+        // The composite is only a view over package stores. Keep those stores alive
+        // when changing precedence; removed packages are disposed explicitly.
+        composite?.Dispose();
+        composite = layers.Count == 0 ? null : new CompositeContentStore(layers, ownsStores: false);
+        consistCatalog = composite is null ? null : new ConsistCatalogReader().Read(composite);
+        if (consistCatalog?.Consists.Any(consist => consist.Name == selectedConsistName) != true)
+            selectedConsistName = consistCatalog?.Consists.FirstOrDefault()?.Name;
+
+        // Package precedence or membership changes invalidate every route-bound
+        // native selection. Require the user to resolve it again against the new stack.
+        selectedServicePath = null;
+        selectedActivityPath = null;
+        selectedActivityMetadata = null;
+        selectedActivityEvents = null;
+        selectedActivityPassengerService = null;
+        selectedActivityPassengerPlatformBinding = null;
+        activityExecution = null;
+        activityStationStopTracker = null;
+        activityStationStopProgress = null;
+        activityStartingSpeedMetersPerSecond = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        activityParseError = null;
+        activityPathWarning = null;
+        selectedExploreStartTrackNodeIndex = null;
+        selectedExploreStartReversed = false;
+        explorePathWarning = null;
+        selectedTimetableSetPath = null;
+        selectedTimetablePath = null;
+        selectedTimetable = null;
+        selectedTimetableTrain = null;
+        selectedTimetableTrainDefinition = null;
+        selectedTimetableRoutePath = null;
+        selectedTimetableConsist = null;
+        selectedTimetableCarAssets = Array.Empty<ConsistCarAssetReference>();
+        selectedTimetableGroupMembers = null;
+        timetableStartTrackNodeIndex = null;
+        timetableStartClockSeconds = null;
+        timetableStartIsNextDay = false;
+        timetableLaunchError = null;
+        InitializeSimulationSetup();
+    }
+
+    private void InitializeSimulationSetup()
+    {
+        simulationSetup = null;
+        drivingController = null;
+        currentMotionState = null;
+        selectedServiceRoutePlan = null;
+        var serviceBinding = SelectedServiceBinding;
+        var timetableTrain = !isActivityMode ? selectedTimetableTrainDefinition : null;
+        var timetableConsist = timetableTrain is null ? null : selectedTimetableConsist;
+        var consist = timetableConsist ?? serviceBinding?.Consist ?? SelectedConsist;
+        if (consist is null || traversedRoute is null || traversedRoute.LengthMeters <= 0)
+            return;
+        try
+        {
+            var initialSpeed = activityStartingSpeedMetersPerSecond ??
+                serviceBinding?.Service.InitialSpeedMetersPerSecond ?? 0;
+            if (timetableTrain is not null)
+            {
+                var timetablePath = selectedTimetableRoutePath ??
+                    throw new InvalidDataException("The selected timetable train has no resolved native .pat path.");
+                selectedServiceRoutePlan = ServiceRoutePositionResolver.Resolve(
+                    timetablePath.TraceMainRoute(),
+                    activityRouteProfile ?? throw new InvalidDataException("The connected route has no usable position profile."),
+                    path: timetablePath);
+            }
+            else
+            {
+                selectedServiceRoutePlan = serviceBinding is null
+                    ? null
+                    : ServiceRoutePositionResolver.Resolve(
+                        serviceBinding.MainTrace!, activityRouteProfile ??
+                        throw new InvalidDataException("The connected route has no usable position profile."),
+                        path: serviceBinding.Path);
+            }
+            var serviceStartDistance = selectedServiceRoutePlan?.DistanceMeters ?? 0;
+            simulationSetup = new TrainConsistSimulationSetupBuilder().Build(
+                consist, SelectedConsistCarAssets, traversedRoute.LengthMeters,
+                startDistanceMeters: serviceStartDistance,
+                initialSpeedMetersPerSecond: initialSpeed);
+            drivingController = new BrowserTrainDrivingController(simulationSetup, route: traversedRoute,
+                adhesionCoefficientMultiplier: Math.Clamp(ActivityWeatherAdhesionMultiplier *
+                    browserAdhesionScalePercent / 100d, 0, 4));
+            currentMotionState = simulationSetup.InitialState;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
+        {
+            routeBuildMessage = $"Simulation setup unavailable: {exception.Message}";
+        }
+    }
+
+    private void SelectConsist(ChangeEventArgs args)
+    {
+        selectedServicePath = null;
+        selectedConsistName = args.Value?.ToString();
+        InitializeSimulationSetup();
+    }
+
+    private void SelectService(ChangeEventArgs args)
+    {
+        selectedServicePath = string.IsNullOrWhiteSpace(args.Value?.ToString()) ? null : args.Value.ToString();
+        if (SelectedServiceBinding?.Consist is { } consist)
+            selectedConsistName = consist.Name;
+        InitializeSimulationSetup();
+    }
+
+    private string EffectiveActivitySeasonName => (activitySeasonOverride ?? selectedActivityMetadata?.Season ?? 1) switch
+    {
+        0 => "Spring", 1 => "Summer", 2 => "Autumn", 3 => "Winter",
+        var value => $"Season {value}"
+    };
+
+    private string EffectiveSessionWeatherName =>
+        (selectedActivityMetadata is not null
+            ? activityWeatherOverride ?? selectedActivityMetadata.Weather
+            : timetableWeatherSelection) switch
+        {
+            0 => "Clear", 1 => "Snow", 2 => "Rain",
+            var value => $"Weather {value}"
+        };
+
+    private string? ActivityTerrainSeasonFolder
+    {
+        get
+        {
+            var hasActivityEnvironment = selectedActivityMetadata is not null;
+            var hasTimetableEnvironment = !isActivityMode && selectedTimetableTrainDefinition is not null;
+            if (!hasActivityEnvironment && !hasTimetableEnvironment)
+                return null;
+            var season = hasActivityEnvironment
+                ? activitySeasonOverride ?? selectedActivityMetadata!.Season
+                : timetableSeasonSelection;
+            var weather = hasActivityEnvironment
+                ? activityWeatherOverride ?? selectedActivityMetadata!.Weather
+                : timetableWeatherSelection;
+            var seasonFolder = season switch { 0 => "Spring", 1 => null, 2 => "Autumn", 3 => "Winter", _ => null };
+            if (weather != 1)
+                return seasonFolder;
+            return seasonFolder is null ? "Snow" : seasonFolder + "Snow";
+        }
+    }
+
+    private double ActivityWeatherAdhesionMultiplier
+    {
+        get
+        {
+            if (!browserWeatherAdhesionEnabled)
+                return 1d;
+            var weather = selectedActivityMetadata is not null
+                ? activityWeatherOverride ?? selectedActivityMetadata.Weather
+                : !isActivityMode && selectedTimetableTrainDefinition is not null
+                    ? timetableWeatherSelection : 0;
+            return weather switch { 1 => 0.55d, 2 => 0.8d, _ => 1d };
+        }
+    }
+
+    private async Task ApplyTimetableEnvironmentAsync()
+    {
+        timetableSeasonSelection = Math.Clamp(timetableSeasonSelection, 0, 3);
+        timetableWeatherSelection = Math.Clamp(timetableWeatherSelection, 0, 2);
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task ChangeActivitySeasonOverride(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        activitySeasonOverride = int.TryParse(value, out var season) && season is >= 0 and <= 3
+            ? season : null;
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task ChangeActivityWeatherOverride(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        activityWeatherOverride = int.TryParse(value, out var weather) && weather is >= 0 and <= 2
+            ? weather : null;
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task RestoreActivityPathStartAsync()
+    {
+        if (selectedActivityStartTrackNodeIndex is not { } expectedStart || selectedActivityMetadata is null)
+            return;
+        selectedTrackNodeIndex = expectedStart;
+        reverseRouteStart = selectedActivityStartReversed;
+        selectedBranchTrackNodeIndices.Clear();
+        await RebuildConnectedRouteAsync();
+    }
+
+    private async Task SelectActivity(ChangeEventArgs args)
+    {
+        selectedServicePath = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        var selectedValue = args.Value?.ToString();
+        if (string.Equals(selectedValue, "__explore__", StringComparison.Ordinal))
+        {
+            isExploreMode = true;
+            selectedActivityPath = null;
+            selectedActivityMetadata = null;
+            selectedActivityEvents = null;
+            selectedActivityPassengerService = null;
+            selectedActivityPassengerPlatformBinding = null;
+            activityExecution = null;
+            activityStationStopTracker = null;
+            activityStationStopProgress = null;
+            activityPathWarning = null;
+            activityParseError = null;
+            activityStartingSpeedMetersPerSecond = null;
+            if (!ExploreStartChoices.Contains(selectedExploreStart, StringComparer.OrdinalIgnoreCase))
+                selectedExploreStart = ExploreStartChoices.FirstOrDefault();
+            selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
+            await ApplyExplorePathStartAsync();
+            return;
+        }
+        isExploreMode = false;
+        selectedActivityPath = string.IsNullOrWhiteSpace(selectedValue) ? null : selectedValue;
+        selectedActivityMetadata = null;
+        selectedActivityEvents = null;
+        selectedActivityPassengerService = null;
+        selectedActivityPassengerPlatformBinding = null;
+        activityExecution = null;
+        activityStationStopTracker = null;
+        activityStationStopProgress = null;
+        activityPathWarning = null;
+        activityParseError = null;
+        activityStartingSpeedMetersPerSecond = null;
+        InitializeSimulationSetup();
+        lastActivitySimulationTime = drivingController?.SimulationTimeSeconds ?? 0;
+        if (selectedActivityPath is null || composite is null)
+            return;
+
+        try
+        {
+            selectedActivityMetadata = new ActivityMetadataReader().Read(composite, selectedActivityPath);
+            selectedActivityEvents = new ActivityEventReader().Read(composite, selectedActivityPath);
+            selectedActivityPassengerService =
+                new ActivityPassengerServiceReader().Read(composite, selectedActivityPath);
+            if (selectedActivityPassengerService is not null && loadedRoute is not null)
+                selectedActivityPassengerPlatformBinding = ActivityPassengerPlatformBinding.Bind(
+                    selectedActivityPassengerService, loadedRoute.TrackDatabase);
+            if (!string.Equals(selectedActivityMetadata.RouteId, selectedRoute?.Metadata.RouteId,
+                    StringComparison.OrdinalIgnoreCase))
+                activityParseError = $"Activity RouteID '{selectedActivityMetadata.RouteId}' does not match the selected route.";
+            else
+            {
+                activityStartingSpeedMetersPerSecond = selectedActivityMetadata.StartingSpeedMetersPerSecond;
+                activityExecution = new ActivityExecutionSession(selectedActivityEvents);
+                var activityPath = loadedRoutePaths.FirstOrDefault(path =>
+                    string.Equals(path.PathId, selectedActivityMetadata.PathId, StringComparison.OrdinalIgnoreCase));
+                if (activityPath is null)
+                {
+                    activityPathWarning = $"Activity PathID '{selectedActivityMetadata.PathId}' was not found in the selected route.";
+                }
+                else
+                {
+                    activityStationStopTracker = new ActivityStationStopTracker(activityPath);
+                    var trace = activityPath.TraceMainRoute();
+                    if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
+                    {
+                        activityPathWarning = $"Activity path '{activityPath.Name}' has no valid, complete native starting point: {string.Join(" ", trace.Diagnostics)}";
+                    }
+                    else if (loadedRoute is null)
+                    {
+                        activityPathWarning = "The selected route track database is not loaded.";
+                    }
+                    else
+                    {
+                        var selector = new RouteStartVectorSelector();
+                        var pathStart = trace.Points[0];
+                        var nearestVector = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
+                        var offset = nearestVector is null ? double.PositiveInfinity : selector.DistanceToStart(nearestVector, pathStart);
+                        if (nearestVector is null || !double.IsFinite(offset) || offset > 25)
+                        {
+                            activityPathWarning = $"Activity path '{activityPath.Name}' begins {offset:N1} m from the nearest TDB vector endpoint; the 25 m alignment limit was exceeded, so Start is withheld.";
+                        }
+                        else
+                        {
+                            selectedTrackNodeIndex = nearestVector.TrackNodeIndex;
+                            reverseRouteStart = selector.IsStartReversed(nearestVector, pathStart);
+                            selectedActivityStartTrackNodeIndex = selectedTrackNodeIndex;
+                            selectedActivityStartReversed = reverseRouteStart;
+                            selectedBranchTrackNodeIndices.Clear();
+                            await RebuildConnectedRouteAsync();
+                        }
+                    }
+                }
+                lastActivitySimulationTime = drivingController?.SimulationTimeSeconds ?? 0;
+            }
+        }
+        catch (Exception exception) when (exception is IOException || exception is InvalidDataException ||
+            exception is ArgumentException)
+        {
+            activityParseError = $"Could not parse activity header: {exception.Message}";
+        }
+    }
+
+    private Task OnTrainMotionChanged(TrainConsistMotionState state)
+    {
+        currentMotionState = state;
+        if (loadedRoute is not null && traversedRoute is not null && state.Cars.Count > 0)
+        {
+            var selectedConsistCars = SelectedConsist?.Cars.Where(car => !car.IsEndOfTrain).ToArray()
+                ?? Array.Empty<ConsistCar>();
+            var carOccupancies = state.Cars.Select((carState, index) =>
+            {
+                var consistCar = index < selectedConsistCars.Length ? selectedConsistCars[index] : null;
+                var asset = consistCar is null ? null : consistCatalog?.CarAssets.FirstOrDefault(candidate =>
+                    candidate.Uid == consistCar.Uid &&
+                    string.Equals(candidate.CarName, consistCar.Name, StringComparison.OrdinalIgnoreCase));
+                var declaredLength = asset?.Metadata?.LengthM ?? 0;
+                var length = float.IsFinite(declaredLength) && declaredLength > 0 ? declaredLength : 10;
+                return new TrainCarRouteOccupancy(carState.DistanceMeters, length);
+            }).ToArray();
+            var occupiedNodes = SignalOccupancyResolver.Resolve(traversedRoute, carOccupancies);
+            var selectedBranches = selectedBranchTrackNodeIndices.ToDictionary(
+                pair => checked((uint)pair.Key), pair => pair.Value);
+            currentSignalIndications = loadedRoute.Signalling.Evaluate(occupiedNodes, selectedBranches, loadedRoute.SignalScripts);
+        }
+        else
+        {
+            currentSignalIndications = Array.Empty<RouteSignalIndication>();
+        }
+        if (activityExecution is not null && drivingController is not null)
+        {
+            var simulationTime = drivingController.SimulationTimeSeconds;
+            var elapsed = Math.Max(0, simulationTime - lastActivitySimulationTime);
+            lastActivitySimulationTime = simulationTime;
+            if (elapsed > 0 && state.Cars.Count > 0)
+                {
+                    var leadCar = state.Cars[0];
+                    var position = activityRouteProfile is null
+                        ? null
+                        : ActivityLocationResolver.Resolve(activityRouteProfile.Sample(leadCar.DistanceMeters).Position);
+                    if (position is not null && activityStationStopTracker is not null)
+                        activityStationStopProgress = activityStationStopTracker.Advance(
+                            position.TileX, position.TileZ, position.X, position.Z, leadCar.SpeedMetersPerSecond);
+                    activityExecution.Advance(elapsed, position is null
+                        ? new ActivityPlayerState(leadCar.SpeedMetersPerSecond)
+                        : new ActivityPlayerState(leadCar.SpeedMetersPerSecond,
+                            position.TileX, position.TileZ, position.X, position.Z,
+                            activityStationStopProgress?.StationStopReached ?? false,
+                            activityStationStopProgress?.AllStopsCompleted ?? false));
+                }
+        }
+        return Task.CompletedTask;
+    }
+
+    private void AcknowledgeActivityEvent()
+    {
+        activityExecution?.Acknowledge();
+    }
+
+    public void Dispose()
+    {
+        uploadCancellation?.Cancel();
+        composite?.Dispose();
+        foreach (var layer in layers)
+            DisposePackageStore(layer.Store);
+    }
+
+    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100, int GamepadSensitivity = 100, bool DataLoggerEnabled = false, int DataLoggerIntervalSeconds = 1, bool EvaluationDetailsEnabled = true, bool WeatherAdhesionEnabled = true, int TimetableSeasonSelection = 1, int TimetableWeatherSelection = 0, int? ActivitySeasonOverride = null, int? ActivityWeatherOverride = null);
+    private sealed record BrowserInstallationProfile(string Id, string Name);
+    private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
+    private sealed record StagedRouteMetadata(string Path, RouteMetadata Metadata);
+}
