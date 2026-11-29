@@ -981,13 +981,13 @@ button:hover:not(:disabled),
     .or-options-tabs { gap: 3px; }
 }
 
-.or-cab-control-graphic {
+.or-cab-positioned-control {
+    position: absolute;
+    z-index: 2;
     display: block;
-    max-width: 100%;
     background-repeat: no-repeat;
     image-rendering: auto;
-    border: 1px solid #555;
-    background-color: #101010;
+    pointer-events: none;
 }
 
 .or-cab-image-stack {

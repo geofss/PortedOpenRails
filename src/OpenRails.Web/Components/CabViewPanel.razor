@@ -33,6 +33,20 @@
                 {
                     <img class="or-cab-light-overlay" src="@cabLightDataUri" alt="Cab lighting overlay" decoding="async" />
                 }
+                @if (cabImageWidth > 0 && cabImageHeight > 0)
+                {
+                    @foreach (var control in Definition.Controls)
+                    {
+                        @if (graphicImages.TryGetValue(control.GraphicPath, out var overlayGraphic) &&
+                             control.Width > 0 && control.Height > 0 &&
+                             control.Frames > 0 && control.FramesX > 0 && control.FramesY > 0)
+                        {
+                            <div class="or-cab-positioned-control" role="img"
+                                 aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
+                                 style="@GetGraphicStyle(control, overlayGraphic)"></div>
+                        }
+                    }
+                }
             </div>
         }
         @if (!string.IsNullOrWhiteSpace(loadError))
@@ -47,13 +61,6 @@
                     var binding = CabViewControlBindingResolver.Resolve(control);
                     <div class="or-cab-live-control">
                         <strong>@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)</strong>
-                        @if (graphicImages.TryGetValue(control.GraphicPath, out var graphicImage) &&
-                            control.Frames > 0 && control.FramesX > 0 && control.FramesY > 0)
-                        {
-                            <div class="or-cab-control-graphic" role="img"
-                                 aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"
-                                 style="@GetGraphicStyle(control, graphicImage)"></div>
-                        }
                         @if (control.Kind.Equals("gauge", StringComparison.OrdinalIgnoreCase) &&
                             binding != CabViewControlBinding.NotConnected && control.Maximum > control.Minimum)
                         {
@@ -103,6 +110,8 @@
 
     private string? imageDataUri;
     private string? cabLightDataUri;
+    private int cabImageWidth;
+    private int cabImageHeight;
     private bool showNight;
     private bool showCabLight;
     private int viewIndex;
@@ -153,10 +162,16 @@
         var row = frame / columns;
         var x = columns == 1 ? 0 : column * 100d / (columns - 1);
         var y = rows == 1 ? 0 : row * 100d / (rows - 1);
-        var width = Math.Max(1, control.Width);
-        var height = Math.Max(1, control.Height);
-        return $"width:{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}px;" +
-               $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}px;" +
+        if (cabImageWidth <= 0 || cabImageHeight <= 0)
+            return "display:none;";
+        var left = control.X / cabImageWidth * 100d;
+        var top = control.Y / cabImageHeight * 100d;
+        var width = control.Width / cabImageWidth * 100d;
+        var height = control.Height / cabImageHeight * 100d;
+        return $"left:{left.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"top:{top.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"width:{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
                $"background-image:url('{dataUri}');background-size:{columns * 100}% {rows * 100}%;" +
                $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;";
     }
@@ -281,12 +296,16 @@
             return;
         loadedPath = path;
         imageDataUri = null;
+        cabImageWidth = 0;
+        cabImageHeight = 0;
         loadError = null;
         if (Store is null || string.IsNullOrWhiteSpace(path) || !Store.Contains(path))
             return;
         try
         {
             var texture = new AceTextureReader().Read(Store, path);
+            cabImageWidth = texture.Width;
+            cabImageHeight = texture.Height;
             imageDataUri = AceTexturePngEncoder.EncodeDataUri(texture);
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
