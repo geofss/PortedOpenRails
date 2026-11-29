@@ -363,29 +363,40 @@
                                 <p class="hint">Bindings are stored in this browser profile and applied to the live driving controls. Browser and operating-system shortcuts may still take precedence.</p>
                                 break;
                             case "RailDriver":
-                                <h3>RailDriver</h3>
-                                <p>Lever mapping, reverse directions, full-range throttle, export, defaults and calibration.</p>
-                                <p class="hint">Hardware integration is unavailable in this browser port.</p>
+                                <h3>RailDriver / game controller</h3>
+                                <label for="or-gamepad-sensitivity">Gamepad trigger sensitivity · @browserGamepadSensitivity%</label>
+                                <input id="or-gamepad-sensitivity" type="range" min="50" max="150" step="5" @bind="browserGamepadSensitivity" @bind:after="SaveBrowserPreferencesAsync" />
+                                <p class="hint">Changes the live browser gamepad throttle and brake response. Dedicated RailDriver USB lever mapping and calibration are not yet ported.</p>
                                 break;
                             case "Data logger":
                                 <h3>Data logger</h3>
-                                <p>Physics, performance, steam, station-stop and train-speed logging; separators and logging intervals.</p>
-                                <p class="hint">Native data logger output is not yet ported.</p>
+                                <label><input type="checkbox" @bind="browserDataLoggerEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Capture browser train telemetry</label>
+                                <label>Sampling interval
+                                    <select @bind="browserDataLoggerIntervalSeconds" @bind:after="SaveBrowserPreferencesAsync">
+                                        <option value="1">1 second</option>
+                                        <option value="2">2 seconds</option>
+                                        <option value="5">5 seconds</option>
+                                        <option value="10">10 seconds</option>
+                                    </select>
+                                </label>
+                                <p class="hint">When enabled, the driving session records simulation time, speed, throttle, brake, reverser and each vehicle's route position. Export is available from the driving panel as CSV.</p>
                                 break;
                             case "Evaluation":
                                 <h3>Evaluation</h3>
-                                <p>Evaluation logging intervals and event categories.</p>
-                                <p class="hint">Native evaluation logging is not yet ported.</p>
+                                <label><input type="checkbox" @bind="browserEvaluationDetailsEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Show Activity event and station-stop evaluation details</label>
+                                <p class="hint">Controls the Activity evaluation panel, including pending events, elapsed time, station-stop progress and unsupported event diagnostics. Native evaluation file formats are not yet ported.</p>
                                 break;
                             case "System":
                                 <h3>System</h3>
                                 <p>Window size, windowed mode, language, update mode, performance tuner, web-server port and system confirmations.</p>
                                 <p class="hint">Browser viewport and runtime diagnostics are browser-managed; native system controls are not applicable or not yet ported.</p>
+                                <p class="hint">Active browser profile: @installationProfiles.First(profile => profile.Id == activeProfileId).Name · separate preferences, shared imported package storage.</p>
+                                <button type="button" @onclick="ResetCurrentProfileOptionsAsync">Reset this profile's options</button>
                                 break;
                             case "Experimental":
                                 <h3>Experimental</h3>
-                                <p>Adhesion randomization, activity randomization, questionable braking parameter correction, shape warnings, MSTS environments and legacy superelevation.</p>
-                                <p class="hint">Experimental simulation flags are not yet connected to the native simulation model.</p>
+                                <label><input type="checkbox" @bind="browserWeatherAdhesionEnabled" @bind:after="ApplyAdhesionOptionAsync" /> Apply Activity rain / snow adhesion reductions</label>
+                                <p class="hint">When enabled, the browser prototype lowers available wheel-rail adhesion for Activity rain and snow. This is an approximate experimental model; native weather randomization and full MSTS environment simulation remain unavailable.</p>
                                 break;
                         }
                     </div>
@@ -851,6 +862,10 @@
                                 SavedSnapshotAvailabilityChanged="SetSavedSnapshotAvailabilityAsync"
                                 SpeedUnit="browserSpeedUnit"
                                 KeyboardBindings="browserKeyboardBindings"
+                                GamepadSensitivity="@browserGamepadSensitivity"
+                                GamepadSensitivityChanged="SetBrowserGamepadSensitivityAsync"
+                                DataLoggerEnabled="@browserDataLoggerEnabled"
+                                DataLoggerIntervalSeconds="@browserDataLoggerIntervalSeconds"
                                 StorageKey="@SimulationSnapshotKey"
                                 BrowserAutosaveEnabled="@browserAutosaveEnabled"
                                 BrowserAutosaveMinutes="@browserAutosaveMinutes"
@@ -1018,6 +1033,11 @@
     private string browserSpeedUnit = "kmh";
     private int browserViewDistanceKm = 12;
     private int browserAdhesionScalePercent = 100;
+    private int browserGamepadSensitivity = 100;
+    private bool browserDataLoggerEnabled;
+    private int browserDataLoggerIntervalSeconds = 1;
+    private bool browserEvaluationDetailsEnabled = true;
+    private bool browserWeatherAdhesionEnabled = true;
     private bool optionsSnapshotLogging;
     private bool optionsSnapshotAutosave;
     private int optionsSnapshotAutosaveMinutes;
@@ -1281,12 +1301,40 @@
         await SaveBrowserPreferencesAsync();
     }
 
+    private async Task SetBrowserGamepadSensitivityAsync(int value)
+    {
+        browserGamepadSensitivity = Math.Clamp(value, 50, 150);
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task ResetCurrentProfileOptionsAsync()
+    {
+        loggingEnabled = true;
+        browserAutosaveEnabled = false;
+        browserAutosaveMinutes = 30;
+        browserAudioVolume = 80;
+        browserGraphicsQuality = "high";
+        browserSpeedUnit = "kmh";
+        browserViewDistanceKm = 12;
+        browserAdhesionScalePercent = 100;
+        browserGamepadSensitivity = 100;
+        browserDataLoggerEnabled = false;
+        browserDataLoggerIntervalSeconds = 1;
+        browserEvaluationDetailsEnabled = true;
+        browserWeatherAdhesionEnabled = true;
+        browserKeyboardBindings = DefaultKeyboardBindings();
+        InitializeSimulationSetup();
+        await SaveBrowserPreferencesAsync();
+    }
+
     private async Task SaveBrowserPreferencesAsync()
     {
         var preferences = new BrowserUiPreferences(loggingEnabled, browserAutosaveEnabled,
             browserAutosaveMinutes, browserAudioVolume, isActivityMode, browserGraphicsQuality,
             new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase),
-            browserSpeedUnit, browserViewDistanceKm, browserAdhesionScalePercent);
+            browserSpeedUnit, browserViewDistanceKm, browserAdhesionScalePercent,
+            browserGamepadSensitivity, browserDataLoggerEnabled, browserDataLoggerIntervalSeconds,
+            browserEvaluationDetailsEnabled, browserWeatherAdhesionEnabled);
         try
         {
             await JS.InvokeVoidAsync("localStorage.setItem", BrowserPreferencesKey,
@@ -1316,6 +1364,11 @@
             browserSpeedUnit = preferences.SpeedUnit == "mph" ? "mph" : "kmh";
             browserViewDistanceKm = Math.Clamp(preferences.ViewDistanceKm == 0 ? 12 : preferences.ViewDistanceKm, 3, 30);
             browserAdhesionScalePercent = Math.Clamp(preferences.AdhesionScalePercent == 0 ? 100 : preferences.AdhesionScalePercent, 50, 150);
+            browserGamepadSensitivity = Math.Clamp(preferences.GamepadSensitivity == 0 ? 100 : preferences.GamepadSensitivity, 50, 150);
+            browserDataLoggerEnabled = preferences.DataLoggerEnabled;
+            browserDataLoggerIntervalSeconds = preferences.DataLoggerIntervalSeconds is 1 or 2 or 5 or 10 ? preferences.DataLoggerIntervalSeconds : 1;
+            browserEvaluationDetailsEnabled = preferences.EvaluationDetailsEnabled;
+            browserWeatherAdhesionEnabled = preferences.WeatherAdhesionEnabled;
             if (preferences.KeyboardBindings is not null)
             {
                 var defaults = DefaultKeyboardBindings();
@@ -2592,12 +2645,14 @@
     }
 
     private double ActivityWeatherAdhesionMultiplier =>
-        selectedActivityMetadata is null ? 1d : (activityWeatherOverride ?? selectedActivityMetadata.Weather) switch
-        {
-            1 => 0.55d,
-            2 => 0.8d,
-            _ => 1d
-        };
+        !browserWeatherAdhesionEnabled || selectedActivityMetadata is null
+            ? 1d
+            : (activityWeatherOverride ?? selectedActivityMetadata.Weather) switch
+            {
+                1 => 0.55d,
+                2 => 0.8d,
+                _ => 1d
+            };
 
     private void ChangeActivitySeasonOverride(ChangeEventArgs args)
     {
@@ -2799,7 +2854,7 @@
             DisposePackageStore(layer.Store);
     }
 
-    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100);
+    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100, int GamepadSensitivity = 100, bool DataLoggerEnabled = false, int DataLoggerIntervalSeconds = 1, bool EvaluationDetailsEnabled = true, bool WeatherAdhesionEnabled = true);
     private sealed record BrowserInstallationProfile(string Id, string Name);
     private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
     private sealed record StagedRouteMetadata(string Path, RouteMetadata Metadata);
