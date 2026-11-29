@@ -66,7 +66,7 @@
                         {
                             <meter min="@control.Minimum" max="@control.Maximum" value="@GetGaugeValue(control, binding)"
                                    aria-label="@(string.IsNullOrWhiteSpace(control.Label) ? control.ControlType : control.Label)"></meter>
-                            <output aria-live="polite">@GetLiveValue(binding)</output>
+                            <output aria-live="polite">@GetLiveValue(control, binding)</output>
                         }
                         else if (binding == CabViewControlBinding.ThrottleLever && control.Kind.Equals("lever", StringComparison.OrdinalIgnoreCase))
                         {
@@ -109,7 +109,7 @@
                         }
                         else
                         {
-                            <output aria-live="polite">@GetLiveValue(binding)</output>
+                            <output aria-live="polite">@GetLiveValue(control, binding)</output>
                         }
                     </div>
                 }
@@ -231,14 +231,14 @@
             CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.FirstOrDefault(),
             _ => control.Minimum
         };
-        return Math.Clamp(value, control.Minimum, control.Maximum);
+        return Math.Clamp(TransformControlValue(control, value), control.Minimum, control.Maximum);
     }
 
-    private string GetLiveValue(CabViewControlBinding binding)
+    private string GetLiveValue(CabViewControlDefinition control, CabViewControlBinding binding)
     {
         if (Controller is null) return "No active train";
         var lead = Controller.InterpolatedState.Cars.FirstOrDefault();
-        return binding switch
+        var raw = binding switch
         {
             CabViewControlBinding.Speedometer => lead is null ? "—" : $"{lead.SpeedMetersPerSecond * 3.6:N1} km/h",
             CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => $"{Controller.ThrottlePercent:N0}%",
@@ -253,6 +253,28 @@
             CabViewControlBinding.EmergencyBrake => Controller.IsEmergencyStopApplied ? "Applied" : "Released",
             _ => "Not connected"
         };
+        if (binding == CabViewControlBinding.NotConnected || string.IsNullOrWhiteSpace(control.Units))
+            return raw;
+        var numeric = binding switch
+        {
+            CabViewControlBinding.Speedometer => (lead?.SpeedMetersPerSecond ?? 0) * (control.Units.Contains("mph", StringComparison.OrdinalIgnoreCase) ? 2.2369362921 : 3.6),
+            CabViewControlBinding.ThrottleLever or CabViewControlBinding.ThrottleDisplay => Controller.ThrottlePercent,
+            CabViewControlBinding.TrainBrakeLever or CabViewControlBinding.TrainBrakeDisplay => Controller.BrakePercent,
+            CabViewControlBinding.HandbrakeLever or CabViewControlBinding.HandbrakeDisplay => Controller.HandbrakePercent,
+            CabViewControlBinding.BrakePipe => Controller.BrakePipeState.PressuresKPa.FirstOrDefault(),
+            CabViewControlBinding.BrakeCylinder => Controller.BrakeCylinderState.PressuresKPa.FirstOrDefault(),
+            _ => double.NaN
+        };
+        if (!double.IsFinite(numeric)) return raw;
+        var displayed = TransformControlValue(control, numeric);
+        return $"{displayed:N1} {control.Units.Replace('_', '/')}";
+    }
+
+    private static double TransformControlValue(CabViewControlDefinition control, double value)
+    {
+        var exponent = control.UnitsExponent;
+        var powered = exponent == 1d ? value : Math.CopySign(Math.Pow(Math.Abs(value), exponent), value);
+        return powered * control.UnitsScale + control.UnitsOffset;
     }
 
     private void ToggleCabLight() => showCabLight = !showCabLight;
