@@ -1020,6 +1020,8 @@
         else
         {
             selectedActivityPath = null;
+            selectedActivityStartTrackNodeIndex = null;
+            selectedActivityStartReversed = false;
             selectedActivityMetadata = null;
             selectedActivityEvents = null;
             selectedActivityPassengerService = null;
@@ -1309,6 +1311,8 @@
     private ActivityStationStopTracker? activityStationStopTracker;
     private ActivityStationStopProgress? activityStationStopProgress;
     private string? activityPathWarning;
+    private uint? selectedActivityStartTrackNodeIndex;
+    private bool selectedActivityStartReversed;
     private double lastActivitySimulationTime;
     private IReadOnlyList<string> ActivityChoices => selectedRoute is not null && composite is not null
         ? ActivityFileLocator.FindForRoute(composite.Paths, selectedRoute.MetadataFile)
@@ -1345,6 +1349,8 @@
         selectedActivityMetadata is not null &&
         activityParseError is null &&
         activityPathWarning is null &&
+        selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex &&
+        selectedActivityStartReversed == reverseRouteStart &&
         CanDriveLoadedRoute;
 
     private bool CanDriveLoadedRoute =>
@@ -1443,6 +1449,10 @@
         isExploreMode = false;
         selectedServicePath = null;
         selectedActivityPath = null;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
+        selectedActivityStartTrackNodeIndex = null;
+        selectedActivityStartReversed = false;
         selectedActivityMetadata = null;
         selectedActivityEvents = null;
         selectedActivityPassengerService = null;
@@ -2160,7 +2170,7 @@
         InitializeSimulationSetup();
     }
 
-    private void SelectActivity(ChangeEventArgs args)
+    private async Task SelectActivity(ChangeEventArgs args)
     {
         selectedServicePath = null;
         var selectedValue = args.Value?.ToString();
@@ -2218,11 +2228,43 @@
                 activityExecution = new ActivityExecutionSession(selectedActivityEvents);
                 var activityPath = loadedRoutePaths.FirstOrDefault(path =>
                     string.Equals(path.PathId, selectedActivityMetadata.PathId, StringComparison.OrdinalIgnoreCase));
-                if (activityPath is not null)
-                    activityStationStopTracker = new ActivityStationStopTracker(activityPath);
+                if (activityPath is null)
+                {
+                    activityPathWarning = $"Activity PathID '{selectedActivityMetadata.PathId}' was not found in the selected route.";
+                }
                 else
-                    activityPathWarning = $"Activity PathID '{selectedActivityMetadata.PathId}' was not found in the selected route; AllStops actions cannot be evaluated.";
-                InitializeSimulationSetup();
+                {
+                    activityStationStopTracker = new ActivityStationStopTracker(activityPath);
+                    var trace = activityPath.TraceMainRoute();
+                    if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
+                    {
+                        activityPathWarning = $"Activity path '{activityPath.Name}' has no valid, complete native starting point: {string.Join(" ", trace.Diagnostics)}";
+                    }
+                    else if (loadedRoute is null)
+                    {
+                        activityPathWarning = "The selected route track database is not loaded.";
+                    }
+                    else
+                    {
+                        var selector = new RouteStartVectorSelector();
+                        var pathStart = trace.Points[0];
+                        var nearestVector = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
+                        var offset = nearestVector is null ? double.PositiveInfinity : selector.DistanceToStart(nearestVector, pathStart);
+                        if (nearestVector is null || !double.IsFinite(offset) || offset > 25)
+                        {
+                            activityPathWarning = $"Activity path '{activityPath.Name}' begins {offset:N1} m from the nearest TDB vector endpoint; the 25 m alignment limit was exceeded, so Start is withheld.";
+                        }
+                        else
+                        {
+                            selectedTrackNodeIndex = nearestVector.TrackNodeIndex;
+                            reverseRouteStart = selector.IsStartReversed(nearestVector, pathStart);
+                            selectedActivityStartTrackNodeIndex = selectedTrackNodeIndex;
+                            selectedActivityStartReversed = reverseRouteStart;
+                            selectedBranchTrackNodeIndices.Clear();
+                            await RebuildConnectedRouteAsync();
+                        }
+                    }
+                }
                 lastActivitySimulationTime = drivingController?.SimulationTimeSeconds ?? 0;
             }
         }
