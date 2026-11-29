@@ -87,20 +87,20 @@ public sealed class CabViewDefinitionReader
         STFReader.TokenProcessor[] processors =
         {
             new("dial", () => { controls.Add(ReadControl(reader, sourcePath, "dial")); }),
-            new("gauge", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "gauge")); }),
-            new("digital", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "digital")); }),
-            new("lever", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "lever")); }),
-            new("twostate", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "twostate")); }),
-            new("tristate", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "tristate")); }),
-            new("multistate", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "multistate")); }),
-            new("multistatedisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "multistatedisplay")); }),
-            new("cabsignaldisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "cabsignaldisplay")); }),
-            new("combinedcontrol", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "combinedcontrol")); }),
-            new("firebox", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "firebox")); }),
-            new("digitalclock", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "digitalclock")); }),
-            new("dialclock", () => { parsedEntries++; controls.AddRange(ReadDialClock(reader, sourcePath)); }),
-            new("screendisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "screendisplay")); }),
-            new("ortsanimateddisplay", () => { parsedEntries++; controls.Add(ReadControl(reader, sourcePath, "ortsanimateddisplay")); })
+            new("gauge", () => { controls.Add(ReadControl(reader, sourcePath, "gauge")); }),
+            new("digital", () => { controls.Add(ReadControl(reader, sourcePath, "digital")); }),
+            new("lever", () => { controls.Add(ReadControl(reader, sourcePath, "lever")); }),
+            new("twostate", () => { controls.Add(ReadControl(reader, sourcePath, "twostate")); }),
+            new("tristate", () => { controls.Add(ReadControl(reader, sourcePath, "tristate")); }),
+            new("multistate", () => { controls.Add(ReadControl(reader, sourcePath, "multistate")); }),
+            new("multistatedisplay", () => { controls.Add(ReadControl(reader, sourcePath, "multistatedisplay")); }),
+            new("cabsignaldisplay", () => { controls.Add(ReadControl(reader, sourcePath, "cabsignaldisplay")); }),
+            new("combinedcontrol", () => { controls.Add(ReadControl(reader, sourcePath, "combinedcontrol")); }),
+            new("firebox", () => { controls.Add(ReadControl(reader, sourcePath, "firebox")); }),
+            new("digitalclock", () => { controls.Add(ReadControl(reader, sourcePath, "digitalclock")); }),
+            new("dialclock", () => { controls.AddRange(ReadDialClock(reader, sourcePath)); }),
+            new("screendisplay", () => { controls.Add(ReadControl(reader, sourcePath, "screendisplay")); }),
+            new("ortsanimateddisplay", () => { controls.Add(ReadControl(reader, sourcePath, "ortsanimateddisplay")); })
         };
         reader.ParseBlock(processors);
         return controls;
