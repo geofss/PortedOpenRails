@@ -81,5 +81,7 @@ assert.match(app, /offset > 25[\s\S]*?Start is withheld/,
   "activity path binding must reject a mismatched .pat-to-TDB start rather than silently starting elsewhere");
 assert.match(app, /Native activity path start: TDB vector/,
   "the MainForm must show the resolved native activity starting vector and direction");
+assert.match(app, /RestoreActivityPathStartAsync[\\s\\S]*?RebuildConnectedRouteAsync/,
+  "the MainForm must let users restore the Activity-derived start after changing the route start manually");
 
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
