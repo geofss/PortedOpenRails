@@ -259,6 +259,24 @@ export function parseSoundScript(source) {
     return { roots, samples: [...unique.values()] };
 }
 
+/** Build safe virtual-content lookup candidates for a WAV referenced by an .sms file. */
+export function resolveSoundAssetCandidates(scriptPath, samplePath) {
+    if (typeof scriptPath !== "string" || !scriptPath.trim() ||
+        typeof samplePath !== "string" || !samplePath.trim()) return [];
+    const script = scriptPath.replaceAll("\\\\", "/");
+    const sample = samplePath.replaceAll("\\\\", "/").replace(/^\.\//, "");
+    const safe = value => !value.startsWith("/") && !/^[a-z]:/i.test(value) &&
+        value.split("/").every(part => part && part !== "." && part !== "..");
+    if (!safe(script) || !safe(sample) || !/\.wav$/i.test(sample)) return [];
+    const directory = script.includes("/") ? script.slice(0, script.lastIndexOf("/") + 1) : "";
+    const candidates = [
+        directory + sample,
+        directory + "SOUND/" + sample,
+        "SOUND/" + sample
+    ];
+    return [...new Set(candidates)];
+}
+
 /** Resolve and decode every WAV referenced by a parsed .sms file. */
 export async function loadSoundScript(name, source, readAsset) {
     if (typeof name !== "string" || !name.trim()) throw new TypeError("Sound-script name must be non-empty.");
@@ -266,12 +284,22 @@ export async function loadSoundScript(name, source, readAsset) {
     const parsed = parseSoundScript(source);
     const loaded = [];
     for (const sample of parsed.samples) {
-        const bytes = await readAsset(sample.path);
+        const candidates = resolveSoundAssetCandidates(name, sample.path);
+        if (!candidates.length) throw new Error(`Unsafe sound asset path '${sample.path}'.`);
+        let bytes = null;
+        let resolvedPath = null;
+        for (const candidate of candidates) {
+            bytes = await readAsset(candidate);
+            if (bytes !== null && bytes !== undefined) {
+                resolvedPath = candidate;
+                break;
+            }
+        }
         if (!(bytes instanceof ArrayBuffer) && !ArrayBuffer.isView(bytes))
-            throw new TypeError(`Sound asset '${sample.path}' did not return binary data.`);
+            throw new TypeError(`Sound asset '${sample.path}' was not found or did not return binary data.`);
         const sampleName = `${name}:${sample.path}`;
         await loadSample(sampleName, bytes);
-        loaded.push({ ...sample, sampleName });
+        loaded.push({ ...sample, assetPath: resolvedPath, sampleName });
     }
     const record = { ...parsed, samples: loaded };
     soundScripts.set(name, record);
