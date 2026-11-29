@@ -85,7 +85,7 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal(2, speedometer.UnitsExponent);
         Assert.Equal(0.5, speedometer.UnitsScale);
         Assert.Equal(1.25, speedometer.UnitsOffset);
-        Assert.Equal(0.2, speedometer.CycleTime);
+        Assert.Equal(0.2f, (float)speedometer.CycleTime);
         Assert.True(speedometer.DisabledIfCabPowerSupplyOff);
         Assert.True(speedometer.HideIfDisabled);
         Assert.Equal(-1d, speedometer.ValueIfDisabled!.Value);
