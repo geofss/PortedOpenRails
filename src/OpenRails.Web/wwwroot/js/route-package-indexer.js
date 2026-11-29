@@ -394,7 +394,7 @@ const crcTable = (() => {
     return table;
 })();
 
-export async function openEntry(id, requestedPath, profileId = "default") {
+async function readValidatedEntryBlob(id, requestedPath, profileId, maximumBytes = Number.MAX_SAFE_INTEGER) {
     validateId(id);
     const normalized = normalizeEntryPath(requestedPath);
     const root = await navigator.storage.getDirectory();
@@ -403,6 +403,9 @@ export async function openEntry(id, requestedPath, profileId = "default") {
     const key = normalized.toLocaleLowerCase("en-US");
     const entry = context.entriesByPath.get(key);
     if (!entry) throw new Error("Archive entry was not found: " + normalized);
+    if (!Number.isSafeInteger(maximumBytes) || maximumBytes <= 0 || entry.uncompressedSize > maximumBytes) {
+        throw new Error("ZIP entry exceeds the " + maximumBytes + "-byte read limit: " + normalized);
+    }
 
     const archive = context.archiveFile;
     if (!Number.isSafeInteger(entry.dataOffset + entry.compressedSize) ||
@@ -441,14 +444,30 @@ export async function openEntry(id, requestedPath, profileId = "default") {
             }
         }
     });
-    // Blazor's DotNet.createJSStreamReference accepts a Blob or typed-array
-    // payload, not a WHATWG ReadableStream. Materialize this single validated
-    // entry as a Blob; the .NET compatibility bridge already materializes each
-    // entry into its bounded virtual store, so this keeps the interop contract
-    // correct while retaining per-entry limits and CRC verification.
     const validatedBlob = await new Response(stream.pipeThrough(verifier)).blob();
     if (!(validatedBlob instanceof Blob)) {
         throw new Error("ZIP entry could not be materialized as a browser Blob: " + entry.path);
     }
-    return DotNet.createJSStreamReference(validatedBlob);
+    return validatedBlob;
+}
+
+/**
+ * Read a small metadata entry directly as bytes. This avoids routing a tiny
+ * route metadata file through Blazor's JS-stream-reference bridge.
+ */
+export async function readEntryBytes(id, requestedPath, profileId = "default", maximumBytes = 16 * 1024 * 1024) {
+    const displayPath = String(requestedPath ?? "(unknown entry)");
+    try {
+        const blob = await readValidatedEntryBlob(id, requestedPath, profileId, maximumBytes);
+        return new Uint8Array(await blob.arrayBuffer());
+    } catch (error) {
+        const name = error?.name ?? "Error";
+        const message = error?.message ?? String(error);
+        throw new Error("OPFS route-entry read failed for " + displayPath + " [" + name + "]: " + message);
+    }
+}
+
+export async function openEntry(id, requestedPath, profileId = "default") {
+    const blob = await readValidatedEntryBlob(id, requestedPath, profileId);
+    return DotNet.createJSStreamReference(blob);
 }

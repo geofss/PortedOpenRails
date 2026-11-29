@@ -84,13 +84,14 @@ assert.deepEqual(descriptors, [
   { path: "route/world.dat", uncompressedSize: 8192 }
 ]);
 
-const originalDotNet = globalThis.DotNet;
-globalThis.DotNet = { createJSStreamReference(blob) { return blob; } };
 const indexerModule = await import("../src/OpenRails.Web/wwwroot/js/route-package-indexer.js");
-const opened = await indexerModule.openEntry(indexedArchiveId, "route/terrain.dat", indexedProfileId);
-assert.equal(await opened.text(), "test", "openEntry must read from the active profile's archive");
-if (originalDotNet === undefined) delete globalThis.DotNet;
-else globalThis.DotNet = originalDotNet;
+const opened = await indexerModule.readEntryBytes(indexedArchiveId, "route/terrain.dat", indexedProfileId, 16);
+assert.equal(new TextDecoder().decode(opened), "test",
+  "readEntryBytes must read and validate the active profile's archive entry");
+await assert.rejects(
+  indexerModule.readEntryBytes(indexedArchiveId, "route/terrain.dat", indexedProfileId, 3),
+  /exceeds the 3-byte read limit/,
+  "metadata reads must enforce their maximum entry size before returning bytes");
 if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
 else delete globalThis.navigator;
 
