@@ -1180,8 +1180,6 @@
         else
         {
             selectedServicePath = null;
-            activitySeasonOverride = null;
-            activityWeatherOverride = null;
             selectedActivityPath = null;
             selectedActivityStartTrackNodeIndex = null;
             selectedActivityStartReversed = false;
@@ -1388,7 +1386,8 @@
             browserSpeedUnit, browserViewDistanceKm, browserAdhesionScalePercent,
             browserGamepadSensitivity, browserDataLoggerEnabled, browserDataLoggerIntervalSeconds,
             browserEvaluationDetailsEnabled, browserWeatherAdhesionEnabled,
-            timetableSeasonSelection, timetableWeatherSelection);
+            timetableSeasonSelection, timetableWeatherSelection,
+            activitySeasonOverride, activityWeatherOverride);
         try
         {
             await JS.InvokeVoidAsync("localStorage.setItem", BrowserPreferencesKey,
@@ -1427,6 +1426,8 @@
             browserWeatherAdhesionEnabled = preferences.WeatherAdhesionEnabled;
             timetableSeasonSelection = Math.Clamp(preferences.TimetableSeasonSelection, 0, 3);
             timetableWeatherSelection = Math.Clamp(preferences.TimetableWeatherSelection, 0, 2);
+            activitySeasonOverride = preferences.ActivitySeasonOverride is >= 0 and <= 3 ? preferences.ActivitySeasonOverride : null;
+            activityWeatherOverride = preferences.ActivityWeatherOverride is >= 0 and <= 2 ? preferences.ActivityWeatherOverride : null;
             if (preferences.KeyboardBindings is not null)
             {
                 var defaults = DefaultKeyboardBindings();
@@ -1481,8 +1482,6 @@
         activityStartingSpeedMetersPerSecond = null;
         selectedActivityStartTrackNodeIndex = null;
         selectedActivityStartReversed = false;
-        activitySeasonOverride = null;
-        activityWeatherOverride = null;
         activityPathWarning = null;
         selectedServicePath = null;
         selectedTimetableSetPath = null;
@@ -3131,7 +3130,7 @@
             DisposePackageStore(layer.Store);
     }
 
-    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100, int GamepadSensitivity = 100, bool DataLoggerEnabled = false, int DataLoggerIntervalSeconds = 1, bool EvaluationDetailsEnabled = true, bool WeatherAdhesionEnabled = true, int TimetableSeasonSelection = 1, int TimetableWeatherSelection = 0);
+    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100, int GamepadSensitivity = 100, bool DataLoggerEnabled = false, int DataLoggerIntervalSeconds = 1, bool EvaluationDetailsEnabled = true, bool WeatherAdhesionEnabled = true, int TimetableSeasonSelection = 1, int TimetableWeatherSelection = 0, int? ActivitySeasonOverride = null, int? ActivityWeatherOverride = null);
     private sealed record BrowserInstallationProfile(string Id, string Name);
     private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
     private sealed record StagedRouteMetadata(string Path, RouteMetadata Metadata);
