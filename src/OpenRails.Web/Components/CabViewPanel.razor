@@ -118,6 +118,8 @@
     private string? loadedPath;
     private string? loadedDefinitionPath;
     private IVirtualContentStore? loadedStore;
+    private string? loadedCabLightPath;
+    private IVirtualContentStore? loadedCabLightStore;
 
     private void ChangeThrottle(ChangeEventArgs args)
     {
@@ -257,17 +259,24 @@
                 }
             }
         }
-        cabLightDataUri = null;
-        if (Store is not null && SelectedView is { } selected && HasCabLightImage)
+        var cabLightPath = HasCabLightImage ? SelectedView?.CabLightImagePath : null;
+        if (!ReferenceEquals(Store, loadedCabLightStore) ||
+            !string.Equals(cabLightPath, loadedCabLightPath, StringComparison.OrdinalIgnoreCase))
         {
-            try
+            loadedCabLightStore = Store;
+            loadedCabLightPath = cabLightPath;
+            cabLightDataUri = null;
+            if (Store is not null && !string.IsNullOrWhiteSpace(cabLightPath))
             {
-                var lightTexture = new AceTextureReader().Read(Store, selected.CabLightImagePath);
-                cabLightDataUri = AceTexturePngEncoder.EncodeDataUri(lightTexture);
-            }
-            catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
-            {
-                showCabLight = false;
+                try
+                {
+                    var lightTexture = new AceTextureReader().Read(Store, cabLightPath);
+                    cabLightDataUri = AceTexturePngEncoder.EncodeDataUri(lightTexture);
+                }
+                catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
+                {
+                    showCabLight = false;
+                }
             }
         }
         var view = SelectedView;
