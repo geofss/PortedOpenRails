@@ -27,6 +27,7 @@ public sealed class LocomotiveTractionMetadataReader
             var tractionRampDownRate = 0f;
             var tractionRampDownToZeroRate = -1f;
             InterpolatorDiesel2D? tractionCurves = null;
+            var cabSoundFileNames = new List<string>();
             var engineFound = false;
 
             reader.ParseFile(new[]
@@ -37,6 +38,16 @@ public sealed class LocomotiveTractionMetadataReader
                     reader.MustMatch("(");
                     reader.ParseBlock(new[]
                     {
+                        new STFReader.TokenProcessor("sound", () =>
+                        {
+                            reader.MustMatch("(");
+                            while (!reader.EndOfBlock())
+                            {
+                                var fileName = reader.ReadString();
+                                if (!string.IsNullOrWhiteSpace(fileName))
+                                    cabSoundFileNames.Add(fileName.Trim());
+                            }
+                        }),
                         new STFReader.TokenProcessor("maxforce", () =>
                             maxForce = reader.ReadFloatBlock(STFReader.UNITS.Force, null)),
                         new STFReader.TokenProcessor("maxcontinuousforce", () =>
@@ -87,7 +98,8 @@ public sealed class LocomotiveTractionMetadataReader
                 normalized,
                 tractionRampUpRate,
                 tractionRampDownRate,
-                tractionRampDownToZeroRate);
+                tractionRampDownToZeroRate,
+                Array.AsReadOnly(cabSoundFileNames.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()));
         }
     }
 }
@@ -103,4 +115,5 @@ public sealed record LocomotiveTractionMetadata(
     string SourcePath,
     float TractionForceRampUpNewtonsPerSecond = 0,
     float TractionForceRampDownNewtonsPerSecond = 0,
-    float TractionForceRampDownToZeroNewtonsPerSecond = 0);
+    float TractionForceRampDownToZeroNewtonsPerSecond = 0,
+    IReadOnlyList<string>? CabSoundFileNames = null);
