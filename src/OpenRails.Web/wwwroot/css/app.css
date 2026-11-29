@@ -1205,3 +1205,10 @@ button:hover:not(:disabled),
 .shell.simulation-active .route-choice > .route-details > :not(.route-world-view):not(#driving-controls) { display:none !important; }
 .shell.simulation-active .route-choice > .route-details { display:contents !important; }
 .shell.simulation-active .route-choice { display:contents !important; }
+
+/* The content/package manager is part of the main-menu workspace, not the route
+   viewport. Remove that entire workspace while driving; the route-choice section
+   (which owns the live WebGL canvas and driving HUD) remains mounted below it. */
+.shell.simulation-active > .or-mainform-workspace {
+    display: none !important;
+}
