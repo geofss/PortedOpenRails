@@ -31,4 +31,13 @@ assert.match(routeViewer, /UpdateAnimatedSceneAsync/,
 assert.match(renderer, /export function updateAnimatedSceneGeometry/,
   "the renderer must update animated shapes without rebuilding terrain buffers");
 
+assert.match(cab, /graphicImages\\.TryGetValue\\(control\\.GraphicPath/,
+  "cab controls must load their original CVF graphic assets");
+assert.match(cab, /control\\.FramesX[\\s\\S]*?control\\.FramesY/,
+  "cab graphic rendering must use the native sprite-sheet grid");
+assert.match(cab, /control\\.Positions\\.Count > 0[\\s\\S]*?frameCount - 1/,
+  "cab animation frame selection must honor native position tables and control scale");
+assert.match(cab, /background-position:/,
+  "cab sprite animation must select the correct source frame from the graphic sheet");
+
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
