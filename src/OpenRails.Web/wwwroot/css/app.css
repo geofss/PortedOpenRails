@@ -1175,10 +1175,7 @@ button:hover:not(:disabled),
 .shell.simulation-active .or-mainform-selection { display:none; }
 /* Hide the original main-menu command panels during gameplay; keep the route viewport and driver HUD mounted. */
 .shell.simulation-active .or-mainform-command-groups { display:none !important; }
-.shell.simulation-active .or-mainform-details { display:block; position:static; width:0; height:0; min-width:0; min-height:0; margin:0; padding:0; overflow:visible; border:0; }
-.shell.simulation-active .or-mainform-details > *:not(.or-mainform-command-groups) { display:none !important; }
-.shell.simulation-active .or-mainform-details .route-world-view { display:block !important; } 
-.shell.simulation-active .shell { overflow:hidden; }
+
 .shell.simulation-active .route-world-view { position:fixed; inset:0; z-index:1001; margin:0; padding:0; border:0; border-radius:0; background:#080d12; }
 .shell.simulation-active .route-world-view > h3,
 .shell.simulation-active .route-world-view > p.hint,
