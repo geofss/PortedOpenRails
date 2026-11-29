@@ -53,10 +53,25 @@ const fakeDirectory = {
     return { async getFile() { return file; } };
   }
 };
+const fakeProfilesDirectory = {
+  async getDirectoryHandle(name) {
+    assert.equal(name, "default", "reads must enter the active installation-profile directory");
+    return fakeDirectory;
+  }
+};
+const fakePackagesDirectory = {
+  async getDirectoryHandle(name) {
+    assert.equal(name, "profiles", "reads must enter the profile namespace");
+    return fakeProfilesDirectory;
+  }
+};
 Object.defineProperty(globalThis, "navigator", {
   configurable: true,
   value: { storage: { async getDirectory() {
-    return { async getDirectoryHandle() { return fakeDirectory; } };
+    return { async getDirectoryHandle(name) {
+      assert.equal(name, "portedopenrails-packages", "reads must enter the package namespace");
+      return fakePackagesDirectory;
+    } };
   } } }
 });
 const { listEntryDescriptors } = await import("../src/OpenRails.Web/wwwroot/js/route-package-indexer.js");
