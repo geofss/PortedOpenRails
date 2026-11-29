@@ -310,7 +310,7 @@ export function parseSoundScript(source) {
         const isTriggerContainer = /^(?:discrete|variable|random|sequential|streaming)_trigger$/i.test(nodeName);
         const discreteId = isTriggerContainer ? Number(node.values[0]) : Number.NaN;
         const nativeDiscreteEvent = Number.isInteger(discreteId)
-            ? discreteTriggerEvents.get(discreteId) ||  `MSTS_Event_\${discreteId}` 
+            ? discreteTriggerEvents.get(discreteId) || ("MSTS_Event_" + discreteId)
             : null;
         const nextTrigger = nestedEvent?.name ||
             (isTriggerContainer ? nativeDiscreteEvent || trigger : /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger);
