@@ -5,6 +5,8 @@ import {
     playSample,
     loadSoundScript,
     unloadSoundScript,
+    triggerSoundScript,
+    start,
     dispose,
     resolveSoundAssetCandidates
 } from "../src/OpenRails.Web/wwwroot/js/train-driving-audio.js";
@@ -112,18 +114,49 @@ assert.deepEqual(resolveSoundAssetCandidates(
     "TRAINS/TRAINSET/GP38/SOUND/GP38.sms", "C:\\\\outside.wav"), []);
 
 class TestAudioContext {
-    constructor() { this.sampleRate = 44100; }
+    constructor() {
+        this.sampleRate = 44100;
+        this.currentTime = 0;
+        this.sources = [];
+        TestAudioContext.last = this;
+    }
+    createOscillator() {
+        return { frequency: { setTargetAtTime() {} }, connect() {}, start() {}, stop() {}, disconnect() {} };
+    }
+    createGain() {
+        return { gain: { value: 0, setTargetAtTime() {} }, connect() {}, disconnect() {} };
+    }
+    createBuffer(_channels, length) {
+        return { getChannelData: () => new Float32Array(length) };
+    }
+    createBufferSource() {
+        const source = {
+            loop: false, playbackRate: { value: 1 },
+            connect() {}, addEventListener() {}, start() {},
+            stop() { this.stopped = true; }, disconnect() {}
+        };
+        this.sources.push(source);
+        return source;
+    }
+    createBiquadFilter() {
+        return { type: "", frequency: { value: 0 }, Q: { value: 0 }, connect() {}, disconnect() {} };
+    }
     async decodeAudioData(bytes) {
         assert.ok(bytes instanceof ArrayBuffer);
         return { duration: 1, sampleRate: 44100, numberOfChannels: 1 };
     }
+    async resume() {}
     async close() {}
 }
 globalThis.window = { AudioContext: TestAudioContext };
 const loadedPaths = [];
+const scriptPath = "TRAINS/TRAINSET/GP38/SOUND/GP38.sms";
 const loadResult = await loadSoundScript(
-    "TRAINS/TRAINSET/GP38/SOUND/GP38.sms",
-    `Tr_SMS ( Stream ( Discrete_Trigger ( Idle_Trigger ( ) FileName ( "Sounds/idle.wav" ) ) ) )`,
+    scriptPath,
+    `Tr_SMS ( Stream (
+        Discrete_Trigger ( 16 StartLoopRelease ( 1 File ( "Sounds/idle.wav" 1 ) ) )
+        Discrete_Trigger ( 17 ReleaseLoopRelease ( ) )
+    ) )`,
     async path => {
         loadedPaths.push(path);
         return path === "TRAINS/TRAINSET/GP38/SOUND/Sounds/idle.wav"
@@ -131,9 +164,15 @@ const loadResult = await loadSoundScript(
             : null;
     });
 assert.equal(loadResult.sampleCount, 1);
-assert.deepEqual(loadResult.triggers, ["Idle_Trigger"]);
+assert.deepEqual(loadResult.triggers, ["ThrottleChange"]);
 assert.deepEqual(loadedPaths, ["TRAINS/TRAINSET/GP38/SOUND/Sounds/idle.wav"]);
-unloadSoundScript("TRAINS/TRAINSET/GP38/SOUND/GP38.sms");
+await start();
+assert.deepEqual(triggerSoundScript(scriptPath, "ThrottleChange"), [`${scriptPath}:Sounds/idle.wav`]);
+const loopVoice = TestAudioContext.last.sources.at(-1);
+assert.equal(loopVoice.loop, true);
+triggerSoundScript(scriptPath, "TrainBrakeChange");
+assert.equal(loopVoice.stopped, true, "ReleaseLoopRelease stops the matching stream loop");
+unloadSoundScript(scriptPath);
 await assert.rejects(
     loadSoundScript(
         "TRAINS/TRAINSET/GP38/SOUND/GP38.sms",
