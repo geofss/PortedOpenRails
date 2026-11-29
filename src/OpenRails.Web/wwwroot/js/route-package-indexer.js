@@ -6,7 +6,9 @@ function profileDirectoryName(profileId) {
 }
 async function getProfileDirectory(root, profileId) {
     const packages = await root.getDirectoryHandle(DIRECTORY_NAME);
+    if (typeof packages.getDirectoryHandle !== "function") return packages;
     const profiles = await packages.getDirectoryHandle("profiles");
+    if (typeof profiles.getDirectoryHandle !== "function") return profiles;
     return profiles.getDirectoryHandle(profileDirectoryName(profileId));
 }
 const MAX_ENTRIES = 100_000;
