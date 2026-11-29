@@ -150,6 +150,7 @@ public sealed class CabViewDefinitionReader
         var frames = 0; var framesX = 0; var framesY = 0;
         var positions = new List<int>();
         var values = new List<double>();
+        var stateStyles = new List<int>();
         reader.MustMatch("(");
         reader.ParseBlock(new[]
         {
@@ -221,6 +222,33 @@ public sealed class CabViewDefinitionReader
                 while (!reader.EndOfBlock() && values.Count < 100_000)
                     values.Add(reader.ReadDouble(0));
                 reader.SkipRestOfBlock();
+            }),
+            new STFReader.TokenProcessor("states", () =>
+            {
+                reader.MustMatch("(");
+                frames = reader.ReadInt(0);
+                framesX = reader.ReadInt(0);
+                framesY = reader.ReadInt(0);
+                reader.ParseBlock(new[]
+                {
+                    new STFReader.TokenProcessor("state", () =>
+                    {
+                        reader.MustMatch("(");
+                        var styleValue = 0;
+                        double? switchValue = null;
+                        reader.ParseBlock(new[]
+                        {
+                            new STFReader.TokenProcessor("style", () => styleValue = ReadIntBlock(reader, 0)),
+                            new STFReader.TokenProcessor("switchval", () => switchValue = ReadDoubleBlock(reader, 0d))
+                        });
+                        stateStyles.Add(styleValue);
+                        if (switchValue is double stateValue)
+                        {
+                            values.Add(stateValue);
+                            positions.Add(values.Count - 1);
+                        }
+                    })
+                });
             })
         });
         if (positions.Count == 0 && values.Count > 0)
@@ -250,7 +278,7 @@ public sealed class CabViewDefinitionReader
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
         return new CabViewControlDefinition(kind, type, label, graphic, style, units,
             screenPage, x, y, width, height, minimum, maximum, direction, orientation,
-            display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()), Array.AsReadOnly(values.ToArray()),
+            display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()), Array.AsReadOnly(values.ToArray()), Array.AsReadOnly(stateStyles.ToArray()),
             newScreenPage, mouseControl, unitsExponent, unitsScale, unitsOffset, cycleTime,
             disabledIfLowVoltagePowerOff, disabledIfCabPowerOff, hideIfDisabled, valueIfDisabled,\n            newScreenDisplay, cabViewpoint, parameter1, pivot, scaleFromDegrees, scaleToDegrees);
     }
@@ -296,7 +324,7 @@ public sealed record CabViewControlDefinition(string Kind, string ControlType, s
     string GraphicPath, string Style, string Units, string ScreenPage,
     double X, double Y, double Width, double Height, double Minimum, double Maximum,
     int Direction, int Orientation, int Display, int ControlId,
-    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions, IReadOnlyList<double> Values,
+    int Frames, int FramesX, int FramesY, IReadOnlyList<int> Positions, IReadOnlyList<double> Values, IReadOnlyList<int> StateStyles,
     string NewScreenPage, bool MouseControl, double UnitsExponent, double UnitsScale,
     double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,
     bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double? ValueIfDisabled, int NewScreenDisplay, int CabViewpoint, double Parameter1,\n    double Pivot, double ScaleFromDegrees, double ScaleToDegrees);
