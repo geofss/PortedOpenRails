@@ -669,7 +669,6 @@
         if (audioEnabled && audioModule is not null)
         {
             _ = audioModule.InvokeVoidAsync("setEnabled", true);
-            _ = TriggerNativeSoundEventAsync("EnginePowerOn");
         }
         isRunning = true;
         runTask = RunLoopAsync(runCancellation.Token);
@@ -781,8 +780,6 @@
     {
         Controller.Pause();
         isRunning = false;
-        if (audioEnabled && audioModule is not null)
-            await TriggerNativeSoundEventAsync("EnginePowerOff");
         if (audioModule is not null)
         {
             try { await audioModule.InvokeVoidAsync("setEnabled", false); } catch (JSException) { }
