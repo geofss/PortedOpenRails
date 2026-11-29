@@ -92,18 +92,10 @@ public sealed class TimetableConsistResolver
             return new(null, Array.Empty<ConsistCarAssetReference>(),
                 new[] { $"The timetable #consist expression '{expression}' resolved no vehicle entries." });
 
-        var sourceConsists = resolved.Select(item => item.Source).ToArray();
         var combined = new ConsistMetadata(
             combinedName,
             Array.AsReadOnly(combinedCars.ToArray()),
-            string.Join(" + ", sourceConsists.Select(source => source.SourcePath)),
-            sourceConsists.Min(source => source.Durability),
-            sourceConsists.Select(source => source.MaxVelocity).FirstOrDefault(limit => limit is not null),
-            sourceConsists.Select(source => source.TrainControlSystemParametersFile)
-                .Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1
-                    ? sourceConsists[0].TrainControlSystemParametersFile : null,
-            Serial: 1,
-            NextWagonUid: nextUid);
+            string.Join(" + ", resolved.Select(item => item.Source.SourcePath)));
 
         return new(combined, Array.AsReadOnly(combinedAssets.ToArray()), Array.Empty<string>());
     }
