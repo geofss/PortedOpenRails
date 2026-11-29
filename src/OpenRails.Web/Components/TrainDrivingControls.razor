@@ -259,6 +259,7 @@
     private readonly List<string> dataLogRows = [];
     private double dataLogElapsedSeconds;
     private bool hasSavedSnapshot;
+    private string? lastSnapshotKey;
     private string? snapshotMessage;
     private bool snapshotError;
     private string SnapshotKey => StorageKey;
@@ -374,6 +375,22 @@
                 await audioModule.InvokeVoidAsync("setVolume", audioVolume / 100d);
         }
         gamepadSensitivity = Math.Clamp(GamepadSensitivity, 50, 150);
+        if (snapshotStorageModule is not null && !string.Equals(lastSnapshotKey, SnapshotKey, StringComparison.Ordinal))
+        {
+            lastSnapshotKey = SnapshotKey;
+            try
+            {
+                var storedSnapshot = await snapshotStorageModule.InvokeAsync<string?>("loadSnapshot", SnapshotKey);
+                lastSnapshotKey = SnapshotKey;
+                hasSavedSnapshot = !string.IsNullOrWhiteSpace(storedSnapshot);
+                await SavedSnapshotAvailabilityChanged.InvokeAsync(hasSavedSnapshot);
+            }
+            catch (JSException)
+            {
+                hasSavedSnapshot = false;
+                await SavedSnapshotAvailabilityChanged.InvokeAsync(false);
+            }
+        }
         if (DataLoggerEnabled && dataLogRows.Count == 0)
             dataLogRows.Add("simulation_time_s,speed_mps,throttle_percent,brake_percent,handbrake_percent,reverser,car_positions_m");
         if (audioEnabled)
