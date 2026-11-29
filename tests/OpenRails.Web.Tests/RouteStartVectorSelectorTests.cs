@@ -59,6 +59,44 @@ public sealed class RouteStartVectorSelectorTests
     }
 
     [Fact]
+    public void RanksAndOrientsVectorsFromNativePathStartPoint()
+    {
+        var forward = CreatePath(101, new[] { 1, 2 }, 100, 200, 0);
+        var reversed = CreatePath(202, new[] { 2, 3 }, 500, 600, 0);
+        var network = CreateNetwork(reversed, forward);
+        var pathStart = new RoutePathPoint(0, 0, 590, 0, 0, 0, 0);
+        var selector = new RouteStartVectorSelector();
+
+        Assert.Equal(202u, selector.SelectNearest(network, pathStart)[0].TrackNodeIndex);
+        Assert.True(selector.IsStartReversed(reversed, pathStart));
+        Assert.Equal(10, selector.DistanceToStart(reversed, pathStart), 6);
+    }
+
+    [Fact]
+    public void ConvertsNativePathStartTileCoordinatesIntoWorldCoordinates()
+    {
+        var targetX = TrackNetworkBuilder.TileSizeMeters * 12 + 40;
+        var exact = CreatePath(303, new[] { 1, 2 }, targetX - 50, targetX, 0);
+        var pathStart = new RoutePathPoint(12, 0, 40, 0, 0, 0, 0);
+
+        Assert.Equal(303u, new RouteStartVectorSelector()
+            .SelectNearest(CreateNetwork(exact), pathStart)[0].TrackNodeIndex);
+    }
+
+    [Fact]
+    public void RejectsNonFiniteNativePathStartCoordinates()
+    {
+        var path = CreatePath(404, new[] { 1, 2 }, 0, 100, 0);
+        var invalid = new RoutePathPoint(0, 0, float.NaN, 0, 0, 0, 0);
+        var selector = new RouteStartVectorSelector();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            selector.SelectNearest(CreateNetwork(path), invalid));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            selector.IsStartReversed(path, invalid));
+    }
+
+    [Fact]
     public void ExcludesVectorsWithoutTwoConnectedEndpointsAndHonorsResultLimit()
     {
         var validLong = CreatePath(10, new[] { 1, 2 }, 0, 100, 0);
