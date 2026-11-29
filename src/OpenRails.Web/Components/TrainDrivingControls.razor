@@ -200,6 +200,17 @@
     [Parameter] public EventCallback<int> AudioVolumeChanged { get; set; }
     [Parameter] public bool BrowserAutosaveEnabled { get; set; }
     [Parameter] public int BrowserAutosaveMinutes { get; set; } = 30;
+    [Parameter] public IReadOnlyDictionary<string, string> KeyboardBindings { get; set; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ThrottleIncrease"] = "ArrowUp", ["ThrottleDecrease"] = "ArrowDown",
+            ["TrainBrake"] = "Space", ["ReverserForward"] = "F", ["ReverserNeutral"] = "N",
+            ["ReverserReverse"] = "R", ["EmergencyReset"] = "Escape", ["LeftDoors"] = "L",
+            ["RightDoors"] = "K", ["EmergencyStop"] = "X", ["EmergencyRelease"] = "Z"
+        };
+    private bool IsKeyboardBinding(string action, string key) =>
+        KeyboardBindings.TryGetValue(action, out var binding) &&
+        string.Equals(binding, key is " " or "Spacebar" ? "Space" : key, StringComparison.OrdinalIgnoreCase);
     private IReadOnlyList<ConsistCar> DrivingCars => Consist?.Cars.Where(car => !car.IsEndOfTrain).ToArray() ?? Array.Empty<ConsistCar>();
     [Parameter] public EventCallback<TrainConsistMotionState> MotionChanged { get; set; }
     [Parameter] public ServiceRouteStartPosition? AiServiceRoutePlan { get; set; }
@@ -294,57 +305,39 @@
 
     private void HandleKeyboardControl(KeyboardEventArgs args)
     {
-        if (aiServiceEnabled && args.Key is "ArrowUp" or "ArrowDown" or " " or "Spacebar" or
-            "f" or "F" or "n" or "N" or "r" or "R")
-            return;
         if (args.Repeat)
             return;
+        if (aiServiceEnabled && (IsKeyboardBinding("ThrottleIncrease", args.Key) ||
+            IsKeyboardBinding("ThrottleDecrease", args.Key) || IsKeyboardBinding("TrainBrake", args.Key) ||
+            IsKeyboardBinding("ReverserForward", args.Key) || IsKeyboardBinding("ReverserNeutral", args.Key) ||
+            IsKeyboardBinding("ReverserReverse", args.Key)))
+            return;
 
-        switch (args.Key)
+        if (IsKeyboardBinding("ThrottleIncrease", args.Key))
+            Controller.SetThrottle(Math.Min(100, Controller.ThrottlePercent + 5));
+        else if (IsKeyboardBinding("ThrottleDecrease", args.Key))
+            Controller.SetThrottle(Math.Max(0, Controller.ThrottlePercent - 5));
+        else if (IsKeyboardBinding("TrainBrake", args.Key))
+            Controller.SetBrake(Controller.BrakePercent >= 100 ? 0 : 100);
+        else if (IsKeyboardBinding("ReverserForward", args.Key))
+            ApplyReverser(TrainReverserPosition.Forward);
+        else if (IsKeyboardBinding("ReverserNeutral", args.Key))
+            ApplyReverser(TrainReverserPosition.Neutral);
+        else if (IsKeyboardBinding("ReverserReverse", args.Key))
+            ApplyReverser(TrainReverserPosition.Reverse);
+        else if (IsKeyboardBinding("EmergencyReset", args.Key))
         {
-            case "ArrowUp":
-                Controller.SetThrottle(Math.Min(100, Controller.ThrottlePercent + 5));
-                break;
-            case "ArrowDown":
-                Controller.SetThrottle(Math.Max(0, Controller.ThrottlePercent - 5));
-                break;
-            case " ":
-            case "Spacebar":
-                Controller.SetBrake(Controller.BrakePercent >= 100 ? 0 : 100);
-                break;
-            case "f":
-            case "F":
-                ApplyReverser(TrainReverserPosition.Forward);
-                break;
-            case "n":
-            case "N":
-                ApplyReverser(TrainReverserPosition.Neutral);
-                break;
-            case "r":
-            case "R":
-                ApplyReverser(TrainReverserPosition.Reverse);
-                break;
-            case "Escape":
-                Controller.SetThrottle(0);
-                Controller.SetBrake(0);
-                break;
-            case "l":
-            case "L":
-                ToggleLeftDoors();
-                break;
-            case "k":
-            case "K":
-                ToggleRightDoors();
-                break;
-            case "x":
-            case "X":
-                ApplyEmergencyStop();
-                break;
-            case "z":
-            case "Z":
-                ReleaseEmergencyStop();
-                break;
+            Controller.SetThrottle(0);
+            Controller.SetBrake(0);
         }
+        else if (IsKeyboardBinding("LeftDoors", args.Key))
+            ToggleLeftDoors();
+        else if (IsKeyboardBinding("RightDoors", args.Key))
+            ToggleRightDoors();
+        else if (IsKeyboardBinding("EmergencyStop", args.Key))
+            ApplyEmergencyStop();
+        else if (IsKeyboardBinding("EmergencyRelease", args.Key))
+            ReleaseEmergencyStop();
     }
 
     protected override async Task OnParametersSetAsync()
