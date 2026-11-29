@@ -68,6 +68,7 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal("TRAINS/TRAINSET/DEMO/cabview/Speed.ace", speedometer.GraphicPath);
         Assert.True(speedometer.MouseControl);
         Assert.Equal("Main", speedometer.ScreenPage);
+        Assert.Equal(new[] { "Main" }, speedometer.ScreenPages);
         Assert.Equal("Engine", speedometer.NewScreenPage);
         Assert.Equal(1, speedometer.NewScreenDisplay);
         Assert.Equal(2, speedometer.Display);
