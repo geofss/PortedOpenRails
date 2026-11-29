@@ -29,7 +29,10 @@ public sealed class CabViewDefinitionReaderTests
                             OrTSLabel ( Speed )
                             MouseControl ( 1 )
                             ORTSScreenPage ( Main )
-                            ORTSNewScreenPage ( Engine )
+                            ORTSNewScreenPage ( Engine 1 )
+                            ORTSDisplay ( 2 )
+                            ORTSCabViewpoint ( 1 )
+                            ORTSParameter1 ( 0.75 )
                             ORTSUnitsExponent ( 2 )
                             ORTSUnitsScaleFactor ( 0.5 )
                             ORTSUnitsOffset ( 1.25 )
@@ -66,6 +69,10 @@ public sealed class CabViewDefinitionReaderTests
         Assert.True(speedometer.MouseControl);
         Assert.Equal("Main", speedometer.ScreenPage);
         Assert.Equal("Engine", speedometer.NewScreenPage);
+        Assert.Equal(1, speedometer.NewScreenDisplay);
+        Assert.Equal(2, speedometer.Display);
+        Assert.Equal(1, speedometer.CabViewpoint);
+        Assert.Equal(0.75, speedometer.Parameter1);
         Assert.Equal(2, speedometer.UnitsExponent);
         Assert.Equal(0.5, speedometer.UnitsScale);
         Assert.Equal(1.25, speedometer.UnitsOffset);
