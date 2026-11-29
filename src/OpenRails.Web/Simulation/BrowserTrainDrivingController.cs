@@ -42,6 +42,8 @@ public sealed class BrowserTrainDrivingController
     private readonly float[] throttleCommandBuffer;
     private readonly double[] zeroCouplerForceBuffer;
     private readonly double[] additionalBrakeForceBuffer;
+    private readonly Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider;
+    private readonly Func<int, bool>? sandingStateProvider;
 
     public TrainConsistMotionState State => setup.Session.State;
     public TrainConsistMotionState InterpolatedState => setup.Session.InterpolatedState;
@@ -74,9 +76,13 @@ public sealed class BrowserTrainDrivingController
         TrainConsistSimulationSetup setup,
         double rollingResistanceCoefficient = 0.0015,
         double aerodynamicDragAreaSquareMeters = 6,
-        TrackNetworkRoute? route = null)
+        TrackNetworkRoute? route = null,
+        Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider = null,
+        Func<int, bool>? sandingStateProvider = null)
     {
         this.setup = setup ?? throw new ArgumentNullException(nameof(setup));
+        this.axleWheelSpeedProvider = axleWheelSpeedProvider;
+        this.sandingStateProvider = sandingStateProvider;
         if (!double.IsFinite(rollingResistanceCoefficient) || rollingResistanceCoefficient < 0)
             throw new ArgumentOutOfRangeException(nameof(rollingResistanceCoefficient));
         if (!double.IsFinite(aerodynamicDragAreaSquareMeters) || aerodynamicDragAreaSquareMeters < 0)
@@ -221,7 +227,9 @@ public sealed class BrowserTrainDrivingController
                 return forces;
             },
             tractionDirection: (int)ReverserPosition,
-            additionalBrakeForceNewtonsByCar: additionalBrakeForceBuffer);
+            additionalBrakeForceNewtonsByCar: additionalBrakeForceBuffer,
+            axleWheelSpeedProvider: axleWheelSpeedProvider,
+            sandingByCar: sandingStateProvider is null ? null : Enumerable.Range(0, throttleCommandBuffer.Length).Select(sandingStateProvider).ToArray());
     }
 
     /// <summary>Captures simulation and driver-command state as one restorable snapshot.</summary>
