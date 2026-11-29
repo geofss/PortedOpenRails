@@ -21,6 +21,9 @@ public sealed class CabViewControlBindingResolverTests
     [InlineData("HAND_BRAKE", "dial", CabViewControlBinding.HandbrakeDisplay)]
     [InlineData("DOOR_CONTROL", "lever", CabViewControlBinding.DoorControl)]
     [InlineData("DOORS", "multistate", CabViewControlBinding.Doors)]
+    [InlineData("ORTS_HOURDIAL", "dialclock-hours", CabViewControlBinding.ClockHours)]
+    [InlineData("ORTS_MINUTEDIAL", "dialclock-minutes", CabViewControlBinding.ClockMinutes)]
+    [InlineData("ORTS_SECONDDIAL", "dialclock-seconds", CabViewControlBinding.ClockSeconds)]
     public void ResolvesSupportedNativeCabControlTypes(string controlType, string kind, CabViewControlBinding expected)
     {
         var control = CreateControl(kind, controlType);
