@@ -554,6 +554,18 @@
                 }
                 @if (loadedRoute is not null)
                 {
+                    @if (consistCatalog is not null && consistCatalog.Consists.Count > 0)
+                    {
+                        <div class="route-details">
+                            <label for="active-consist">Train consist for simulation</label>
+                            <select id="active-consist" value="@SelectedConsist?.Name" @onchange="SelectConsist">
+                                @foreach (var consist in consistCatalog.Consists)
+                                {
+                                    <option value="@consist.Name">@consist.Name · @consist.Cars.Count cars</option>
+                                }
+                            </select>
+                        </div>
+                    }
                     <RouteTerrainViewer Route="loadedRoute" Store="composite"
                         GraphicsQuality="@browserGraphicsQuality"
                         GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
@@ -604,18 +616,8 @@
                             <CabViewPanel Store="composite" Definition="cabView" Controller="drivingController" />
                         </div>
                     }
-                    @if (consistCatalog is not null && consistCatalog.Consists.Count > 0)
-                    {
-                        <div class="route-details">
-                            <label for="active-consist">Train consist for simulation</label>
-                            <select id="active-consist" value="@SelectedConsist?.Name" @onchange="SelectConsist">
-                                @foreach (var consist in consistCatalog.Consists)
-                                {
-                                    <option value="@consist.Name">@consist.Name · @consist.Cars.Count cars</option>
-                                }
-                            </select>
-                        </div>
-                    }
+                    <details class="route-details">
+                        <summary>Session options and technical diagnostics</summary>
                     @if (serviceChoices.Count > 0)
                     {
                         <div class="route-details">
@@ -915,6 +917,7 @@
                             }
                         </ul>
                     }
+                    </details>
                 }
             </div>
         }
