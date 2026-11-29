@@ -138,6 +138,7 @@ public sealed class CabViewDefinitionReader
         var pivot = 0d;
         var scaleFromDegrees = 0d;
         var scaleToDegrees = 0d;
+        var rotation = 0d;
         var unitsExponent = 1d; var unitsScale = 1d; var unitsOffset = 0d;
         var cycleTime = 0d;
         var disabledIfLowVoltagePowerOff = false;
@@ -199,6 +200,7 @@ public sealed class CabViewDefinitionReader
             new STFReader.TokenProcessor("orientation", () => orientation = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("pivot", () => pivot = ReadDoubleBlock(reader, 0d)),
             new STFReader.TokenProcessor("scalepos", () => (scaleFromDegrees, scaleToDegrees) = ReadDoublePairBlock(reader)),
+            new STFReader.TokenProcessor("ortsangle", () => rotation = ReadDoubleBlock(reader, 0d)),
             new STFReader.TokenProcessor("ortsdisplay", () => display = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("controlid", () => controlId = reader.ReadIntBlock(0)),
             new STFReader.TokenProcessor("numframes", () =>
@@ -273,7 +275,7 @@ public sealed class CabViewDefinitionReader
             !double.IsFinite(height) || !double.IsFinite(minimum) || !double.IsFinite(maximum) ||
             !double.IsFinite(unitsExponent) || !double.IsFinite(unitsScale) || !double.IsFinite(unitsOffset) ||
             !double.IsFinite(cycleTime) || !double.IsFinite(pivot) || !double.IsFinite(scaleFromDegrees) ||
-            !double.IsFinite(scaleToDegrees) || (valueIfDisabled is double disabledValue && !double.IsFinite(disabledValue)) || !double.IsFinite(parameter1) ||
+            !double.IsFinite(scaleToDegrees) || !double.IsFinite(rotation) || (valueIfDisabled is double disabledValue && !double.IsFinite(disabledValue)) || !double.IsFinite(parameter1) ||
             width < 0 || height < 0 || maximum < minimum || cycleTime < 0 ||
             frames < 0 || framesX < 0 || framesY < 0)
             throw new InvalidDataException($"Cab-view '{sourcePath}' has invalid geometry or scale range in {kind} control '{type}'.");
@@ -282,7 +284,7 @@ public sealed class CabViewDefinitionReader
             display, controlId, frames, framesX, framesY, Array.AsReadOnly(positions.ToArray()), Array.AsReadOnly(values.ToArray()), Array.AsReadOnly(stateStyles.ToArray()),
             newScreenPage, mouseControl, unitsExponent, unitsScale, unitsOffset, cycleTime,
             disabledIfLowVoltagePowerOff, disabledIfCabPowerOff, hideIfDisabled, valueIfDisabled,
-            newScreenDisplay, cabViewpoint, parameter1, pivot, scaleFromDegrees, scaleToDegrees);
+            newScreenDisplay, cabViewpoint, parameter1, pivot, scaleFromDegrees, scaleToDegrees, rotation);
     }
 
     private static double ReadDoubleBlock(STFReader reader, double fallback)
@@ -356,7 +358,7 @@ public sealed record CabViewControlDefinition(string Kind, string ControlType, s
     string NewScreenPage, bool MouseControl, double UnitsExponent, double UnitsScale,
     double UnitsOffset, double CycleTime, bool DisabledIfLowVoltagePowerSupplyOff,
     bool DisabledIfCabPowerSupplyOff, bool HideIfDisabled, double? ValueIfDisabled, int NewScreenDisplay, int CabViewpoint, double Parameter1,
-    double Pivot, double ScaleFromDegrees, double ScaleToDegrees);
+    double Pivot, double ScaleFromDegrees, double ScaleToDegrees, double Rotation);
 public sealed record CabViewDefinition(string SourcePath, IReadOnlyList<CabViewVector> Locations,
     IReadOnlyList<CabViewVector> Directions, IReadOnlyList<CabViewImage> Views,
     int ControlBlockCount, IReadOnlyList<CabViewControlDefinition> Controls);
