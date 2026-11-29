@@ -110,6 +110,38 @@ public sealed class CabViewDefinitionReaderTests
     }
 
     [Fact]
+    public void ParsesNativeAnimatedDisplayStatesAndCycleTiming()
+    {
+        using var store = CreateStore(("ANIMATED.CVF", """
+            SIMISA@@@@@@@@@@JINX0t1t______
+            Tr_CabViewFile (
+                CabViewControls ( 1
+                    ORTSAnimatedDisplay (
+                        Type ( WHEELSLIP )
+                        Position ( 0 0 20 20 )
+                        Graphic ( wheel.ace )
+                        ORTSCycleTime ( 0.25 )
+                        States ( 4 2 2
+                            State ( Style ( 0 ) SwitchVal ( 0 ) )
+                            State ( Style ( 1 ) SwitchVal ( 1 ) )
+                            State ( Style ( 2 ) SwitchVal ( 2 ) )
+                            State ( Style ( 3 ) SwitchVal ( 3 ) )
+                        )
+                    )
+                )
+            )
+            """));
+
+        var animated = Assert.Single(new CabViewDefinitionReader().Read(store, "ANIMATED.CVF").Controls);
+        Assert.Equal(4, animated.Frames);
+        Assert.Equal(2, animated.FramesX);
+        Assert.Equal(2, animated.FramesY);
+        Assert.Equal(0.25, animated.CycleTime);
+        Assert.Equal(new[] { 0d, 1d, 2d, 3d }, animated.Values);
+        Assert.Equal(new[] { 0, 1, 2, 3 }, animated.StateStyles);
+    }
+
+    [Fact]
     public void ReadsNativeDialSweepAndPivot()
     {
         using var store = CreateStore(("DIAL.CVF", """
