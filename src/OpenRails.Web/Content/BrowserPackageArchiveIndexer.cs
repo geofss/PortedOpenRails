@@ -8,14 +8,14 @@ namespace OpenRails.Web.Content;
 /// </summary>
 public static class BrowserPackageArchiveIndexer
 {
-    public static async Task<BrowserPackageArchiveIndex> InspectAsync(IJSRuntime js, string id)
+    public static async Task<BrowserPackageArchiveIndex> InspectAsync(IJSRuntime js, string id, string profileId)
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-indexer.js");
         try
         {
-            return await module.InvokeAsync<BrowserPackageArchiveIndex>("inspectArchive", id);
+            return await module.InvokeAsync<BrowserPackageArchiveIndex>("inspectArchive", id, profileId);
         }
         finally
         {
