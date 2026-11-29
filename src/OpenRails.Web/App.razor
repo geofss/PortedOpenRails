@@ -2405,6 +2405,7 @@
         catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
         {
             errorMessage = $"Default route setup is unavailable: {exception.Message}";
+            showDemoRouteRecovery = true;
         }
     }
 
@@ -2426,7 +2427,8 @@
         }
         catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
         {
-            errorMessage = $"Could not install Demo Model 1 in private browser storage: {exception.Message} If this is a managed Chromebook, download Demo Model 1 manually from the route recovery link and import the ZIP with Browse route package.";
+            errorMessage = $"Could not install Demo Model 1 in private browser storage: {exception.Message} If this is a managed Chromebook, use the manual download and import option below.";
+            showDemoRouteRecovery = true;
             return;
         }
         finally
