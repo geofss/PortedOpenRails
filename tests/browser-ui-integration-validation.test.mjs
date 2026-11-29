@@ -16,6 +16,17 @@ assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMa
   "the native MainForm Start command must start the active driving session rather than only jump to its panel");
 assert.match(app, /@ref="drivingControls"/,
   "the MainForm Start command must target the active driving controls component");
+
+assert.match(app, /@if \(!simulationStarted\)[\\s\\S]*?<main class="shell">[\\s\\S]*?<\\/main>\\s*}\\s*@if \(loadedRoute is not null\)\\s*{\\s*<section class="simulation-screen" hidden="@\(!simulationStarted\)"/,
+  "the launcher must be removed from the DOM while a dedicated simulation screen is shown");
+assert.match(app, /<RouteTerrainViewer[\\s\\S]*?IsVisible="@simulationStarted"/,
+  "the game viewport must receive explicit visibility state when the simulation screen opens");
+assert.match(routeViewer, /IsVisible && !lastIsVisible[\\s\\S]*?refreshViewport/,
+  "the renderer must resize and redraw after the hidden game viewport becomes visible");
+assert.match(renderer, /export function refreshViewport[\\s\\S]*?resizeCanvas\(\)[\\s\\S]*?redraw\(\)/,
+  "the WebGL renderer must expose an explicit viewport refresh for the dedicated game screen");
+assert.doesNotMatch(app, /simulation-active/,
+  "the simulation transition must not depend on the old CSS-driven active-shell selector");
 assert.match(driving, /public Task StartFromMainMenuAsync\(\) => StartAsync\(\)/,
   "the driving panel must expose its session start command to the MainForm");
 
