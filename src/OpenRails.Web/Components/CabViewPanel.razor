@@ -230,35 +230,37 @@
 
     protected override void OnParametersSet()
     {
-        if (!ReferenceEquals(Store, loadedStore) ||
-            !string.Equals(Definition?.SourcePath, loadedDefinitionPath, StringComparison.OrdinalIgnoreCase))
+        var definitionChanged = !ReferenceEquals(Store, loadedStore) ||
+            !string.Equals(Definition?.SourcePath, loadedDefinitionPath, StringComparison.OrdinalIgnoreCase);
+        if (definitionChanged)
         {
             loadedStore = Store;
             loadedDefinitionPath = Definition?.SourcePath;
             viewIndex = 0;
             showNight = false;
+            showCabLight = false;
             loadedPath = null;
-        }
-        if (Definition is not null && viewIndex >= Definition.Views.Count)
-            viewIndex = 0;
-        graphicImages.Clear();
-        if (Store is not null && Definition is not null)
-        {
-            foreach (var graphicPath in Definition.Controls.Select(control => control.GraphicPath)
-                         .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase))
+            graphicImages.Clear();
+            if (Store is not null && Definition is not null)
             {
-                if (!Store.Contains(graphicPath)) continue;
-                try
+                foreach (var graphicPath in Definition.Controls.Select(control => control.GraphicPath)
+                             .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    var texture = new AceTextureReader().Read(Store, graphicPath);
-                    graphicImages[graphicPath] = AceTexturePngEncoder.EncodeDataUri(texture);
-                }
-                catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
-                {
-                    // A single unsupported control texture must not hide the rest of the cab.
+                    if (!Store.Contains(graphicPath)) continue;
+                    try
+                    {
+                        var texture = new AceTextureReader().Read(Store, graphicPath);
+                        graphicImages[graphicPath] = AceTexturePngEncoder.EncodeDataUri(texture);
+                    }
+                    catch (Exception exception) when (exception is InvalidDataException or IOException or NotSupportedException or ArgumentException)
+                    {
+                        // A single unsupported control texture must not hide the rest of the cab.
+                    }
                 }
             }
         }
+        if (Definition is not null && viewIndex >= Definition.Views.Count)
+            viewIndex = 0;
         var cabLightPath = HasCabLightImage ? SelectedView?.CabLightImagePath : null;
         if (!ReferenceEquals(Store, loadedCabLightStore) ||
             !string.Equals(cabLightPath, loadedCabLightPath, StringComparison.OrdinalIgnoreCase))
