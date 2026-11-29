@@ -176,6 +176,7 @@
 
 @code {
     [Parameter, EditorRequired] public RouteLoadResult Route { get; set; } = default!;
+    [Parameter] public bool IsVisible { get; set; }
     [Parameter] public IVirtualContentStore? Store { get; set; }
     [Parameter] public ConsistMetadata? Consist { get; set; }
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
@@ -227,6 +228,12 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (IsVisible && !lastIsVisible && initialized && module is not null)
+        {
+            try { await module.InvokeVoidAsync("refreshViewport"); }
+            catch (JSException) { renderError = "The 3D viewport could not resize when the simulation screen opened."; }
+        }
+        lastIsVisible = IsVisible;
         if (!string.Equals(lastSessionTerrainSeasonFolder, SessionTerrainSeasonFolder, StringComparison.OrdinalIgnoreCase))
         {
             lastSessionTerrainSeasonFolder = SessionTerrainSeasonFolder;
@@ -388,6 +395,7 @@
     private IJSObjectReference? fullscreenModule;
     private string? renderError;
     private bool initialized;
+    private bool lastIsVisible;
     private bool hasDrawn;
     private bool trackGeometryTruncated;
     private string qualityPreset = "high";
