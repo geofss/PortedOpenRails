@@ -11,6 +11,7 @@ public sealed class CabViewControlBindingResolverTests
     [InlineData("THROTTLE_DISPLAY", "digital", CabViewControlBinding.ThrottleDisplay)]
     [InlineData("TRAIN_BRAKE", "lever", CabViewControlBinding.TrainBrakeLever)]
     [InlineData("DIRECTION", "lever", CabViewControlBinding.DirectionLever)]
+    [InlineData("DIRECTION_DISPLAY", "digital", CabViewControlBinding.DirectionDisplay)]
     [InlineData("SPEEDOMETER", "dial", CabViewControlBinding.Speedometer)]
     [InlineData("BRAKE_PIPE", "digital", CabViewControlBinding.BrakePipe)]
     [InlineData("BRAKE_CYL", "digital", CabViewControlBinding.BrakeCylinder)]

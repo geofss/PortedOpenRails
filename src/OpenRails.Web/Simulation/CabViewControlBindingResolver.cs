@@ -17,7 +17,7 @@ public static class CabViewControlBindingResolver
             "THROTTLE_DISPLAY" => CabViewControlBinding.ThrottleDisplay,
             "TRAIN_BRAKE" => lever ? CabViewControlBinding.TrainBrakeLever : CabViewControlBinding.TrainBrakeDisplay,
             "DIRECTION" => lever ? CabViewControlBinding.DirectionLever : CabViewControlBinding.DirectionDisplay,
-            "DIRECTION_DISPLAY" => CabViewControlBinding.DirectionLever,
+            "DIRECTION_DISPLAY" => CabViewControlBinding.DirectionDisplay,
             "BRAKE_PIPE" => CabViewControlBinding.BrakePipe,
             "BRAKE_CYL" => CabViewControlBinding.BrakeCylinder,
             "DOORS_DISPLAY" => CabViewControlBinding.Doors,
