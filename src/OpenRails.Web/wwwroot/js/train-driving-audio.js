@@ -282,23 +282,32 @@ export async function loadSoundScript(name, source, readAsset) {
     if (typeof readAsset !== "function") throw new TypeError("A sound asset reader is required.");
     const parsed = parseSoundScript(source);
     const loaded = [];
-    for (const sample of parsed.samples) {
-        const candidates = resolveSoundAssetCandidates(name, sample.path);
-        if (!candidates.length) throw new Error(`Unsafe sound asset path '${sample.path}'.`);
-        let bytes = null;
-        let resolvedPath = null;
-        for (const candidate of candidates) {
-            bytes = await readAsset(candidate);
-            if (bytes !== null && bytes !== undefined) {
-                resolvedPath = candidate;
-                break;
+    if (soundScripts.has(name)) unloadSoundScript(name);
+    try {
+        for (const sample of parsed.samples) {
+            const candidates = resolveSoundAssetCandidates(name, sample.path);
+            if (!candidates.length) throw new Error(`Unsafe sound asset path '${sample.path}'.`);
+            let bytes = null;
+            let resolvedPath = null;
+            for (const candidate of candidates) {
+                bytes = await readAsset(candidate);
+                if (bytes !== null && bytes !== undefined) {
+                    resolvedPath = candidate;
+                    break;
+                }
             }
+            if (!(bytes instanceof ArrayBuffer) && !ArrayBuffer.isView(bytes))
+                throw new TypeError(`Sound asset '${sample.path}' was not found or did not return binary data.`);
+            const sampleName = `${name}:${sample.path}`;
+            await loadSample(sampleName, bytes);
+            loaded.push({ ...sample, assetPath: resolvedPath, sampleName });
         }
-        if (!(bytes instanceof ArrayBuffer) && !ArrayBuffer.isView(bytes))
-            throw new TypeError(`Sound asset '${sample.path}' was not found or did not return binary data.`);
-        const sampleName = `${name}:${sample.path}`;
-        await loadSample(sampleName, bytes);
-        loaded.push({ ...sample, assetPath: resolvedPath, sampleName });
+    } catch (error) {
+        for (const sample of loaded) {
+            stopSamples(sample.sampleName);
+            decodedSamples.delete(sample.sampleName);
+        }
+        throw error;
     }
     const record = { ...parsed, samples: loaded };
     soundScripts.set(name, record);
@@ -320,6 +329,11 @@ export function stopSoundScript(name) {
 }
 
 export function unloadSoundScript(name) {
-    stopSoundScript(name);
+    const script = soundScripts.get(name);
+    if (!script) return;
+    for (const sample of script.samples) {
+        stopSamples(sample.sampleName);
+        decodedSamples.delete(sample.sampleName);
+    }
     soundScripts.delete(name);
 }
