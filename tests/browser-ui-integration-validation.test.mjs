@@ -121,7 +121,7 @@ assert.match(app, /browserSpeedUnit[\s\S]*?browserViewDistanceKm[\s\S]*?browserA
   "General, Video and Simulation options must persist functional browser settings");
 assert.match(app, /ChangeActivitySeasonOverride[\s\S]*?ChangeActivityWeatherOverride[\s\S]*?ActivityTerrainSeasonFolder/,
   "Activity environment overrides must update the route's seasonal terrain selection");
-assert.match(app, /ActivityWeatherAdhesionMultiplier[\s\S]*?adhesionCoefficientMultiplier:/,
+assert.match(app, /adhesionCoefficientMultiplier:\s*Math\.Clamp\(ActivityWeatherAdhesionMultiplier/,
   "Activity weather must feed the consist's wheel-rail adhesion coefficient");
 assert.match(routeViewer, /SessionTerrainSeasonFolder[\s\S]*?ViewDistanceKm[\s\S]*?radiusMeters: Math\.Clamp/,
   "Activity season and Video viewing radius must reach the terrain/scenery viewport");
