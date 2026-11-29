@@ -79,7 +79,7 @@ public sealed class CabViewDefinitionReaderTests
         Assert.Equal(0.2, speedometer.CycleTime);
         Assert.True(speedometer.DisabledIfCabPowerSupplyOff);
         Assert.True(speedometer.HideIfDisabled);
-        Assert.Equal(-1d, speedometer.ValueIfDisabled);
+        Assert.Equal(-1d, speedometer.ValueIfDisabled!.Value);
     }
 
     [Fact]
