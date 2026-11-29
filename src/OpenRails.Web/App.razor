@@ -259,8 +259,32 @@
                                 break;
                             case "Keyboard":
                                 <h3>Keyboard</h3>
-                                <p>Native keyboard command mapping, export, defaults and conflict checking.</p>
-                                <p class="hint">Browser driving controls currently use the implemented keyboard bindings shown with the cab/driving panel. Full native command-map editing is pending.</p>
+                                <p>Assign keys to the browser driving commands. Select a command and press the key you want to use. Conflicting assignments are rejected.</p>
+                                <div class="or-keyboard-bindings" aria-label="Driving keyboard assignments">
+                                    @foreach (var action in KeyboardActions)
+                                    {
+                                        <div class="or-keyboard-binding">
+                                            <label for="or-keybind-@action.Id">@action.Label</label>
+                                            <button id="or-keybind-@action.Id" type="button"
+                                                class="@(capturingKeyboardAction == action.Id ? "capturing" : "")"
+                                                aria-pressed="@(capturingKeyboardAction == action.Id)"
+                                                @onclick="() => BeginKeyboardBindingCapture(action.Id)"
+                                                @onkeydown="args => CaptureKeyboardBindingAsync(action.Id, args)"
+                                                @onkeydown:preventDefault="true"
+                                                @onkeydown:stopPropagation="true">
+                                                @(capturingKeyboardAction == action.Id ? "Press a key…" : FormatKeyboardBinding(action.Id))
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(keyboardBindingMessage))
+                                {
+                                    <p class="hint" role="status">@keyboardBindingMessage</p>
+                                }
+                                <div class="or-action-row">
+                                    <button type="button" @onclick="ResetKeyboardBindingsAsync">Restore defaults</button>
+                                </div>
+                                <p class="hint">Bindings are stored in this browser profile and applied to the live driving controls. Browser and operating-system shortcuts may still take precedence.</p>
                                 break;
                             case "RailDriver":
                                 <h3>RailDriver</h3>
@@ -748,6 +772,7 @@
                                 CarAssets="consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>()"
                                 AudioVolume="@browserAudioVolume"
                                 AudioVolumeChanged="SetBrowserAudioVolumeAsync"
+                                KeyboardBindings="browserKeyboardBindings"
                                 StorageKey="@SimulationSnapshotKey"
                                 BrowserAutosaveEnabled="@browserAutosaveEnabled"
                                 BrowserAutosaveMinutes="@browserAutosaveMinutes"
@@ -914,6 +939,30 @@
     private int optionsSnapshotAudioVolume;
     private string optionsSnapshotGraphicsQuality = "high";
     private string selectedOptionsTab = "General";
+    private string? capturingKeyboardAction;
+    private string? keyboardBindingMessage;
+    private Dictionary<string, string> browserKeyboardBindings = DefaultKeyboardBindings();
+    private static readonly (string Id, string Label)[] KeyboardActions =
+    [
+        ("ThrottleIncrease", "Increase throttle"),
+        ("ThrottleDecrease", "Decrease throttle"),
+        ("TrainBrake", "Train brake toggle"),
+        ("ReverserForward", "Reverser forward"),
+        ("ReverserNeutral", "Reverser neutral"),
+        ("ReverserReverse", "Reverser reverse"),
+        ("EmergencyReset", "Throttle and brake reset"),
+        ("LeftDoors", "Toggle left passenger doors"),
+        ("RightDoors", "Toggle right passenger doors"),
+        ("EmergencyStop", "Apply emergency stop"),
+        ("EmergencyRelease", "Release emergency stop")
+    ];
+    private static Dictionary<string, string> DefaultKeyboardBindings() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ThrottleIncrease"] = "ArrowUp", ["ThrottleDecrease"] = "ArrowDown",
+        ["TrainBrake"] = "Space", ["ReverserForward"] = "F", ["ReverserNeutral"] = "N",
+        ["ReverserReverse"] = "R", ["EmergencyReset"] = "Escape", ["LeftDoors"] = "L",
+        ["RightDoors"] = "K", ["EmergencyStop"] = "X", ["EmergencyRelease"] = "Z"
+    };
     private string? selectedExploreStart;
     private string? selectedExplorePathId;
     private string? selectedTimetableSetPath;
@@ -1029,7 +1078,8 @@
     private async Task SaveBrowserPreferencesAsync()
     {
         var preferences = new BrowserUiPreferences(loggingEnabled, browserAutosaveEnabled,
-            browserAutosaveMinutes, browserAudioVolume, isActivityMode, browserGraphicsQuality);
+            browserAutosaveMinutes, browserAudioVolume, isActivityMode, browserGraphicsQuality,
+            new Dictionary<string, string>(browserKeyboardBindings, StringComparer.OrdinalIgnoreCase));
         try
         {
             await JS.InvokeVoidAsync("localStorage.setItem", BrowserPreferencesKey,
@@ -1100,6 +1150,64 @@
     {
         if (OptionTabs.Contains(tab, StringComparer.Ordinal))
             selectedOptionsTab = tab;
+    }
+
+    private string FormatKeyboardBinding(string action) =>
+        browserKeyboardBindings.TryGetValue(action, out var key)
+            ? key switch { " " or "Space" => "Space", "ArrowUp" => "↑", "ArrowDown" => "↓", _ => key }
+            : "Unassigned";
+
+    private void BeginKeyboardBindingCapture(string action)
+    {
+        if (!browserKeyboardBindings.ContainsKey(action))
+            return;
+        capturingKeyboardAction = action;
+        keyboardBindingMessage = $"Press a key for {KeyboardActions.First(item => item.Id == action).Label}.";
+    }
+
+    private async Task CaptureKeyboardBindingAsync(string action, KeyboardEventArgs args)
+    {
+        if (capturingKeyboardAction != action)
+            return;
+        if (args.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+        {
+            capturingKeyboardAction = null;
+            keyboardBindingMessage = "Key assignment cancelled.";
+            return;
+        }
+        if (args.Key.Equals("Tab", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Shift", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Control", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Alt", StringComparison.OrdinalIgnoreCase) ||
+            args.Key.Equals("Meta", StringComparison.OrdinalIgnoreCase))
+        {
+            keyboardBindingMessage = "Choose a character, function key, arrow key, or Space.";
+            return;
+        }
+
+        var key = args.Key is " " or "Spacebar" or "Space" ? "Space" : args.Key;
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 32)
+            return;
+        var conflict = browserKeyboardBindings.FirstOrDefault(pair =>
+            pair.Key != action && string.Equals(pair.Value, key, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(conflict.Key))
+        {
+            keyboardBindingMessage = $"That key is already assigned to {KeyboardActions.First(item => item.Id == conflict.Key).Label}. Choose another key.";
+            return;
+        }
+
+        browserKeyboardBindings[action] = key;
+        capturingKeyboardAction = null;
+        keyboardBindingMessage = $"{KeyboardActions.First(item => item.Id == action).Label} is now {FormatKeyboardBinding(action)}.";
+        await SaveBrowserPreferencesAsync();
+    }
+
+    private async Task ResetKeyboardBindingsAsync()
+    {
+        browserKeyboardBindings = DefaultKeyboardBindings();
+        capturingKeyboardAction = null;
+        keyboardBindingMessage = "Default driving keys restored.";
+        await SaveBrowserPreferencesAsync();
     }
 
     private void SelectTimetableSet(ChangeEventArgs args)
@@ -1501,6 +1609,21 @@
                     browserAutosaveMinutes = preferences.AutosaveMinutes is 15 or 30 or 60 ? preferences.AutosaveMinutes : 30;
                     browserAudioVolume = Math.Clamp(preferences.AudioVolume, 0, 100);
                     browserGraphicsQuality = preferences.GraphicsQuality is "low" or "medium" ? preferences.GraphicsQuality : "high";
+                    if (preferences.KeyboardBindings is not null)
+                    {
+                        var defaults = DefaultKeyboardBindings();
+                        var candidate = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var pair in preferences.KeyboardBindings)
+                        {
+                            if (defaults.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value) &&
+                                pair.Value.Length <= 32 && !candidate.Values.Contains(pair.Value, StringComparer.OrdinalIgnoreCase))
+                                candidate[pair.Key] = pair.Value;
+                        }
+                        foreach (var pair in defaults)
+                            if (!candidate.ContainsKey(pair.Key))
+                                candidate[pair.Key] = pair.Value;
+                        browserKeyboardBindings = candidate;
+                    }
                     isActivityMode = preferences.ActivityMode;
                 }
             }
@@ -2162,7 +2285,7 @@
             DisposePackageStore(layer.Store);
     }
 
-    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high");
+    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null);
     private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
     private sealed record StagedRouteMetadata(string Path, RouteMetadata Metadata);
 }
