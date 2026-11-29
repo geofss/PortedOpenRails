@@ -1681,12 +1681,17 @@
             timetableLaunchError = $"Timetable train '{train.Train}' references path '{train.Path}', which was not found in this route's native .pat files.";
             return;
         }
-        if (string.IsNullOrWhiteSpace(train.Consist) ||
-            consistCatalog?.Consists.Any(consist => string.Equals(consist.Name, train.Consist, StringComparison.OrdinalIgnoreCase)) != true)
+        var consistResolution = new TimetableConsistResolver().Resolve(
+            train.Consist,
+            consistCatalog?.Consists ?? Array.Empty<ConsistMetadata>(),
+            consistCatalog?.CarAssets ?? Array.Empty<ConsistCarAssetReference>());
+        if (!consistResolution.IsRunnable || consistResolution.Consist is null)
         {
-            timetableLaunchError = $"Timetable train '{train.Train}' references consist '{train.Consist}', which is not present in the imported rolling-stock catalog.";
+            timetableLaunchError = $"Timetable train '{train.Train}' could not resolve its native #consist expression '{train.Consist}': {string.Join(" ", consistResolution.Diagnostics)}";
             return;
         }
+        selectedTimetableConsist = consistResolution.Consist;
+        selectedTimetableCarAssets = consistResolution.CarAssets;
         var trace = selectedTimetableRoutePath.TraceMainRoute();
         if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
         {
@@ -1801,9 +1806,10 @@
             .Select(pair => $"{pair.Key}:{pair.Value}")));
 
     private ConsistMetadata? SelectedConsist =>
-        (!isActivityMode && selectedTimetableTrainDefinition is not null ? selectedTimetableConsist : null) ??
-        consistCatalog?.Consists.FirstOrDefault(consist => consist.Name == selectedConsistName) ??
-        consistCatalog?.Consists.FirstOrDefault();
+        !isActivityMode && selectedTimetableTrainDefinition is not null
+            ? selectedTimetableConsist
+            : consistCatalog?.Consists.FirstOrDefault(consist => consist.Name == selectedConsistName) ??
+              consistCatalog?.Consists.FirstOrDefault();
     private IReadOnlyList<ConsistCarAssetReference> SelectedConsistCarAssets =>
         !isActivityMode && selectedTimetableTrainDefinition is not null
             ? selectedTimetableCarAssets
@@ -1843,6 +1849,7 @@
                   CanDriveLoadedRoute)
             : selectedTimetableTrainDefinition is not null &&
               selectedTimetableRoutePath is not null &&
+              selectedTimetableConsist is not null &&
               timetableStartTrackNodeIndex == selectedTrackNodeIndex &&
               timetableStartReversed == reverseRouteStart &&
               string.IsNullOrWhiteSpace(timetableLaunchError) &&
