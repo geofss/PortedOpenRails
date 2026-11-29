@@ -130,3 +130,45 @@ Additional timetable support completed after the previous checkpoint:
 - Timetable season/static-weather selection, profile persistence, seasonal terrain assets, approximate adhesion integration and departure-clock animation offset.
 
 Still open: full timetable dispatcher and multi-train AI lifecycle, pool placement, activation triggers, other native #start commands, scheduled weather-file changes, timetable direction/stop dwell semantics, and native day/night lighting.
+
+
+## 2026-11-29 scope update: multiplayer excluded
+
+Multiplayer is **not a required feature** for this browser port and is removed from the deployment blocker list. Do not spend porting effort on multiplayer or notifications as a blocker for the desktop-browser single-player release.
+
+The following requested systems remain release blockers until implemented, integrated, and validated against upstream behavior. They are not satisfied by UI controls, placeholders, approximate prototypes, or source-level assertions alone:
+
+### Timetable runtime parity
+- Dispatcher/service lifecycle and timetable event scheduling.
+- AI train control with route reservations, signals, speed limits, and conflict handling; avoid unsafe or contradictory movement.
+- Native activation/deactivation and pool semantics for timetable trains.
+- Station stop matching, arrival/departure timing, dwell, missed-stop handling, and timetable evaluation.
+- Weather-file/time progression and scene clock integration.
+- Tests for simultaneous services, conflicting routes, activation boundaries, pool re-entry, stop dwell, and end-of-service.
+
+### Activity resume parity
+- Snapshot the complete Activity execution/evaluation state (event triggers, station stop state, score/evaluation counters, timing, completion/failure flags, and applicable environment state).
+- Restore this state atomically with the train physics/controller snapshot; reject incompatible or corrupt snapshots with a clear user-visible reason.
+- Resume must not re-fire completed events, lose pending events, reset evaluation, or silently start a fresh Activity. Replay must intentionally clear all state.
+- Validate through save/resume at event boundaries and station dwell checkpoints.
+
+### Weather and lighting
+- Full precipitation effects (rain/snow rendering, surface/visibility effects, weather transitions) rather than only adhesion multipliers.
+- Time-of-day sun position, ambient/directional lighting, sky, shadows, and transitions; timetable start clock must drive the lighting clock.
+- Native season/weather file semantics and reproducible Activity/timetable overrides.
+
+### Options parity
+- Advanced graphics settings: native-equivalent detail/quality controls, terrain/world distance, shadows, shaders, and performance tradeoffs with actual renderer effects.
+- Physics/simulation options mapped to controller/runtime behavior, validated rather than cosmetic.
+- Dedicated RailDriver device discovery, calibration, mapping, input handling, and graceful unavailable-device behavior. Gamepad sensitivity is not RailDriver parity.
+- Native option defaults, persistence, and profile isolation.
+
+### Profile content-root isolation
+- Each browser installation profile must own its package/import registry and package stack, route/consist/activity/timetable catalogs, staged content, and persisted import state.
+- Switching profile must rehydrate only its packages, never leak or overwrite other profiles' content, and must invalidate route-bound state safely.
+- Import/export, remove/reorder package operations, and quota/error recovery must be profile-scoped.
+- Browser storage is not a filesystem; implementation must provide a durable, quota-aware storage abstraction and document browser limitations. Large route packages may require IndexedDB rather than localStorage.
+
+### Release validation rule
+
+No item above should be marked complete until the real code is integrated, automated tests cover key edge cases, the .NET build and tests run successfully, and authorized Demo Model 1 is exercised in a desktop browser. Multiplayer is excluded from this gate. Deployment/merge/branch cleanup remain separate explicit steps and must not be performed automatically.
