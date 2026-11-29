@@ -980,3 +980,12 @@ button:hover:not(:disabled),
     .or-mainform-command-groups { grid-template-columns: 1fr; }
     .or-options-tabs { gap: 3px; }
 }
+
+.or-cab-control-graphic {
+    display: block;
+    max-width: 100%;
+    background-repeat: no-repeat;
+    image-rendering: auto;
+    border: 1px solid #555;
+    background-color: #101010;
+}
