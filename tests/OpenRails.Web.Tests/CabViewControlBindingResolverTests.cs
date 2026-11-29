@@ -44,7 +44,7 @@ public sealed class CabViewControlBindingResolverTests
         new(kind, controlType, "", "", "", "", "",
             0, 0, 1, 1, 0, 100, 1, 0, 0, 0, 0, 0, 0,
             Array.Empty<int>(), Array.Empty<double>(), Array.Empty<int>(), "", false,
-            1, 1, 0, 0, false, false, true, null, -1, 0, 0, 0, 0, 360);
+            1, 1, 0, 0, false, false, true, null, -1, 0, 0, 0, 0, 360, 0);
 
     [Fact]
     public void DoesNotMapIndependentEngineBrakeToTrainBrake()
