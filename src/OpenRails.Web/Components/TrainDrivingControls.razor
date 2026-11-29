@@ -215,6 +215,7 @@
     private string FormatSpeed(double metersPerSecond) =>
         (metersPerSecond * (SpeedUnit == "mph" ? 2.2369362920544 : 3.6)).ToString("N1");
     [Parameter] public EventCallback<bool> SavedSnapshotAvailabilityChanged { get; set; }
+    [Parameter] public EventCallback<bool> SimulationRunningChanged { get; set; }
     [Parameter] public bool BrowserAutosaveEnabled { get; set; }
     [Parameter] public int BrowserAutosaveMinutes { get; set; } = 30;
     [Parameter] public IReadOnlyDictionary<string, string> KeyboardBindings { get; set; } =
@@ -730,7 +731,7 @@
         await StartAsync();
     }
 
-    private Task StartAsync()
+    private async Task StartAsync()
     {
         if (isRunning)
             return Task.CompletedTask;
@@ -743,7 +744,7 @@
         }
         isRunning = true;
         runTask = RunLoopAsync(runCancellation.Token);
-        return Task.CompletedTask;
+        await SimulationRunningChanged.InvokeAsync(true);
     }
 
     private void ToggleAiServiceMode(ChangeEventArgs args)
@@ -904,6 +905,7 @@
     {
         Controller.Pause();
         isRunning = false;
+        await SimulationRunningChanged.InvokeAsync(false);
         if (audioModule is not null)
         {
             try { await audioModule.InvokeVoidAsync("setEnabled", false); } catch (JSException) { }
