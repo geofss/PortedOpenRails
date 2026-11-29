@@ -705,6 +705,8 @@
     public async Task ReplayFromMainMenuAsync()
     {
         await ResetAsync();
+        if (hasSavedSnapshot)
+            await ClearSimulationSnapshotAsync();
         await StartAsync();
     }
 
