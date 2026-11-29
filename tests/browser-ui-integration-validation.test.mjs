@@ -17,7 +17,7 @@ assert.match(app, /GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"/,
   "MainForm Video Options must update the route renderer");
 assert.match(app, /KeyboardBindings="browserKeyboardBindings"/,
   "the MainForm keyboard preferences must be passed to the active driving controls");
-assert.match(app, /CaptureKeyboardBindingAsync[\\s\\S]*?ResetKeyboardBindingsAsync/,
+assert.match(app, /CaptureKeyboardBindingAsync[\s\S]*?ResetKeyboardBindingsAsync/,
   "the Keyboard Options page must capture keys, reject conflicts, and restore defaults");
 assert.match(app, /KeyboardBindings = null/,
   "saved browser preferences must include optional backward-compatible keyboard bindings");
