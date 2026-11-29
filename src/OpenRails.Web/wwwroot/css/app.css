@@ -1009,3 +1009,16 @@ button:hover:not(:disabled),
     object-fit: contain;
     pointer-events: none;
 }
+
+.or-cab-mouse-control {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.or-cab-mouse-control:focus-visible {
+    outline: 2px solid #1769aa;
+    outline-offset: 2px;
+}
