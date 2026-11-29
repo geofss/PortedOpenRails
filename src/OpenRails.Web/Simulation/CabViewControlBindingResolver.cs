@@ -13,6 +13,9 @@ public static class CabViewControlBindingResolver
         return type switch
         {
             "SPEEDOMETER" => CabViewControlBinding.Speedometer,
+            "ORTS_HOURDIAL" => CabViewControlBinding.ClockHours,
+            "ORTS_MINUTEDIAL" => CabViewControlBinding.ClockMinutes,
+            "ORTS_SECONDDIAL" => CabViewControlBinding.ClockSeconds,
             "THROTTLE" or "REGULATOR" => lever ? CabViewControlBinding.ThrottleLever : CabViewControlBinding.ThrottleDisplay,
             "THROTTLE_DISPLAY" => CabViewControlBinding.ThrottleDisplay,
             "TRAIN_BRAKE" => lever ? CabViewControlBinding.TrainBrakeLever : CabViewControlBinding.TrainBrakeDisplay,
@@ -33,5 +36,5 @@ public enum CabViewControlBinding
 {
     NotConnected, Speedometer, ThrottleLever, ThrottleDisplay, TrainBrakeLever,
     DirectionLever, DirectionDisplay, TrainBrakeDisplay, BrakePipe, BrakeCylinder, Doors, EmergencyBrake,
-    HandbrakeLever, HandbrakeDisplay, DoorControl
+    HandbrakeLever, HandbrakeDisplay, DoorControl, ClockHours, ClockMinutes, ClockSeconds
 }
