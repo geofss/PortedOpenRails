@@ -183,4 +183,6 @@ public sealed record TrainConsistSimulationSnapshot(
     TrainBrakePipeState? BrakePipeState = null,
     TrainBrakeCylinderState? BrakeCylinderState = null,
     TrainBrakeDistributorState? BrakeDistributorState = null,
-    IReadOnlyList<float>? AppliedTractionForceNewtonsByCar = null);
+    IReadOnlyList<float>? AppliedTractionForceNewtonsByCar = null,
+    IReadOnlyList<LocomotiveAxleDriveSnapshot?>? AxleDriveStatesByCar = null,
+    IReadOnlyList<LocomotiveWheelSlipSnapshot?>? WheelSlipStatesByCar = null);

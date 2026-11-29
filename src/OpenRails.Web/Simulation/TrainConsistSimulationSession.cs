@@ -15,6 +15,9 @@ public sealed class TrainConsistSimulationSession
     private readonly IReadOnlyList<LocomotiveTractionMetadata?> tractionMetadataByCar;
     private readonly IReadOnlyList<LocomotiveThrottleResponse> throttleResponses;
     private readonly float[] appliedTractionForceByCar;
+    private readonly LocomotiveAxleDriveConfiguration?[] axleDriveConfigurations;
+    private readonly LocomotiveAxleDriveSet?[] axleDriveSets;
+    private readonly LocomotiveWheelSlipController?[] wheelSlipControllers;
     private readonly TrainPneumaticBrakeSystem pneumaticBrakes;
     private static readonly TrainCarAdhesionModel AdhesionModel = new();
 
@@ -37,7 +40,8 @@ public sealed class TrainConsistSimulationSession
         double maximumFrameSeconds = 0.25d,
         int maximumStepsPerFrame = 8,
         double? routeLengthMeters = null,
-        IReadOnlyList<RollingStockBrakeProfile>? brakeProfilesByCar = null)
+        IReadOnlyList<RollingStockBrakeProfile>? brakeProfilesByCar = null,
+        IReadOnlyList<LocomotiveAxleDriveConfiguration?>? axleDriveConfigurationsByCar = null)
     {
         ArgumentNullException.ThrowIfNull(initialState);
         ArgumentNullException.ThrowIfNull(locomotiveMetadataByCar);
@@ -50,6 +54,21 @@ public sealed class TrainConsistSimulationSession
             .Select(metadata => metadata is null ? null : new LocomotiveTractionModel(metadata))
             .ToArray();
         appliedTractionForceByCar = new float[initialState.Cars.Count];
+        if (axleDriveConfigurationsByCar is not null && axleDriveConfigurationsByCar.Count != initialState.Cars.Count)
+            throw new ArgumentException("Each vehicle must have a matching optional axle-drive configuration.", nameof(axleDriveConfigurationsByCar));
+        axleDriveConfigurations = axleDriveConfigurationsByCar?.ToArray() ?? new LocomotiveAxleDriveConfiguration?[initialState.Cars.Count];
+        axleDriveSets = new LocomotiveAxleDriveSet?[initialState.Cars.Count];
+        wheelSlipControllers = new LocomotiveWheelSlipController?[initialState.Cars.Count];
+        for (var i = 0; i < axleDriveConfigurations.Length; i++)
+        {
+            var configuration = axleDriveConfigurations[i];
+            if (configuration is null) continue;
+            configuration.Validate();
+            if (tractionModels[i] is null)
+                throw new ArgumentException($"Vehicle {i} has axle-drive configuration but no locomotive traction metadata.", nameof(axleDriveConfigurationsByCar));
+            axleDriveSets[i] = new LocomotiveAxleDriveSet(configuration.TractiveForceFractions);
+            wheelSlipControllers[i] = new LocomotiveWheelSlipController(configuration.TractiveForceFractions.Count);
+        }
         this.throttleResponses = throttleResponses?.ToArray() ??
             Enumerable.Repeat(LocomotiveThrottleResponse.Linear, initialState.Cars.Count).ToArray();
         if (this.throttleResponses.Count != initialState.Cars.Count)
@@ -133,7 +152,9 @@ public sealed class TrainConsistSimulationSession
         Func<TrainConsistMotionState, IReadOnlyList<double>>? couplerForceProvider = null,
         int tractionDirection = 1,
         IReadOnlyList<double>? adhesionCoefficientByCar = null,
-        IReadOnlyList<double>? additionalBrakeForceNewtonsByCar = null)
+        IReadOnlyList<double>? additionalBrakeForceNewtonsByCar = null,
+        Func<int, TrainCarMotionState, IReadOnlyList<double>>? axleWheelSpeedProvider = null,
+        IReadOnlyList<bool>? sandingByCar = null)
     {
         ArgumentNullException.ThrowIfNull(throttlePercentByCar);
         ArgumentNullException.ThrowIfNull(brakePercentByCar);
@@ -152,7 +173,8 @@ public sealed class TrainConsistSimulationSession
         if (throttlePercentByCar.Count != carCount || brakePercentByCar.Count != carCount ||
             maximumBrakeForceNewtonsByCar.Count != carCount || couplerForcesNewtons.Count != carCount ||
             (averageForceByCar is not null && averageForceByCar.Count != carCount) ||
-            (additionalBrakeForceNewtonsByCar is not null && additionalBrakeForceNewtonsByCar.Count != carCount))
+            (additionalBrakeForceNewtonsByCar is not null && additionalBrakeForceNewtonsByCar.Count != carCount) ||
+            (sandingByCar is not null && sandingByCar.Count != carCount))
             throw new ArgumentException("All per-car brake, rating, throttle, average-force, and coupler inputs must match the consist size.");
         if (throttlePercentByCar.Any(value => !float.IsFinite(value)) ||
             brakePercentByCar.Any(value => !double.IsFinite(value) || value < 0 || value > 100) ||
@@ -169,6 +191,8 @@ public sealed class TrainConsistSimulationSession
         TrainBrakeCylinderState? previousCylinderState = null;
         TrainBrakeDistributorState? previousDistributorState = null;
         var previousTractionForces = new float[carCount];
+        var previousAxleStates = new LocomotiveAxleDriveSnapshot?[carCount];
+        var previousSlipStates = new LocomotiveWheelSlipSnapshot?[carCount];
 
         void CaptureAuxiliaryState()
         {
@@ -176,6 +200,11 @@ public sealed class TrainConsistSimulationSession
             previousCylinderState = pneumaticBrakes.CylinderState;
             previousDistributorState = pneumaticBrakes.DistributorState;
             Array.Copy(appliedTractionForceByCar, previousTractionForces, carCount);
+            for (var i = 0; i < carCount; i++)
+            {
+                previousAxleStates[i] = axleDriveSets[i]?.CaptureState();
+                previousSlipStates[i] = wheelSlipControllers[i]?.CaptureState();
+            }
         }
 
         void RollBackAuxiliaryState()
@@ -183,6 +212,11 @@ public sealed class TrainConsistSimulationSession
             if (previousPipeState is not null && previousCylinderState is not null)
                 pneumaticBrakes.RestoreState(previousPipeState, previousCylinderState, previousDistributorState);
             Array.Copy(previousTractionForces, appliedTractionForceByCar, carCount);
+            for (var i = 0; i < carCount; i++)
+            {
+                if (previousAxleStates[i] is not null) axleDriveSets[i]!.RestoreState(previousAxleStates[i]!);
+                if (previousSlipStates[i] is not null) wheelSlipControllers[i]!.RestoreState(previousSlipStates[i]!);
+            }
         }
 
         return loop.Advance(elapsedFrameSeconds, state =>
@@ -233,10 +267,47 @@ public sealed class TrainConsistSimulationSession
                         powerReduction,
                         averageForceByCar is null ? 0 : averageForceByCar[i]) ?? 0;
                 var metadata = tractionModels[i] is null ? null : tractionMetadataByCar[i];
-                appliedTractionForceByCar[i] = metadata is null
-                    ? 0
-                    : LocomotiveTractionRamp.Advance(
+                if (metadata is null)
+                {
+                    appliedTractionForceByCar[i] = 0;
+                    continue;
+                }
+
+                var axleDrive = axleDriveSets[i];
+                var slipController = wheelSlipControllers[i];
+                var configuration = axleDriveConfigurations[i];
+                if (axleDrive is null || slipController is null || configuration is null)
+                {
+                    appliedTractionForceByCar[i] = LocomotiveTractionRamp.Advance(
                         appliedTractionForceByCar[i], targetForce, stepSeconds, metadata);
+                    continue;
+                }
+
+                if (axleWheelSpeedProvider is null)
+                    throw new InvalidOperationException($"Vehicle {i} has configured driven axles but no axle wheel-speed provider was supplied.");
+                var wheelSpeeds = axleWheelSpeedProvider(i, currentState.Cars[i]);
+                if (wheelSpeeds is null || wheelSpeeds.Count != axleDrive.AxleCount)
+                    throw new InvalidOperationException($"Vehicle {i} wheel-speed provider must return one speed per configured driven axle.");
+                axleDrive.SetAxleSpeeds(wheelSpeeds);
+                var requestedAxleForces = configuration.TractiveForceFractions
+                    .Select(fraction => targetForce * fraction).ToArray();
+                var controlledAxleTargets = slipController.Advance(
+                    stepSeconds,
+                    currentState.Cars[i].SpeedMetersPerSecond,
+                    wheelSpeeds,
+                    configuration.AxleNormalLoadNewtons,
+                    configuration.AdhesionCoefficientByAxle,
+                    requestedAxleForces,
+                    sandingByCar is not null && sandingByCar[i]);
+                appliedTractionForceByCar[i] = (float)axleDrive.Advance(
+                    stepSeconds, targetForce, metadata.MaxForceNewtons,
+                    metadata.TractionForceRampUpNewtonsPerSecond,
+                    metadata.TractionForceRampDownNewtonsPerSecond,
+                    metadata.TractionForceRampDownToZeroNewtonsPerSecond,
+                    configuration.PowerRampUpWattsPerSecond,
+                    configuration.PowerRampDownWattsPerSecond,
+                    configuration.PowerRampDownToZeroWattsPerSecond,
+                    controlledAxleTargets);
             }
         }, RollBackAuxiliaryState);
     }
@@ -508,6 +579,8 @@ public sealed class TrainConsistSimulationSession
         return snapshot with
         {
             AppliedTractionForceNewtonsByCar = appliedTractionForceByCar.ToArray(),
+            AxleDriveStatesByCar = axleDriveSets.Select(set => set?.CaptureState()).ToArray(),
+            WheelSlipStatesByCar = wheelSlipControllers.Select(controller => controller?.CaptureState()).ToArray(),
             BrakePipeState = new TrainBrakePipeState(pneumaticBrakes.PipeState.PressuresKPa),
             BrakeCylinderState = new TrainBrakeCylinderState(pneumaticBrakes.CylinderState.PressuresKPa),
             BrakeDistributorState = new TrainBrakeDistributorState(
@@ -526,6 +599,27 @@ public sealed class TrainConsistSimulationSession
         if (snapshot.BrakePipeState is not null)
             pneumaticBrakes.ValidateSnapshot(snapshot.BrakePipeState, snapshot.BrakeCylinderState!, snapshot.BrakeDistributorState);
 
+        if (snapshot.AxleDriveStatesByCar is not null && snapshot.AxleDriveStatesByCar.Count != State.Cars.Count)
+            throw new ArgumentException("Axle-drive snapshot must contain one slot per vehicle.", nameof(snapshot));
+        if (snapshot.WheelSlipStatesByCar is not null && snapshot.WheelSlipStatesByCar.Count != State.Cars.Count)
+            throw new ArgumentException("Wheel-slip snapshot must contain one slot per vehicle.", nameof(snapshot));
+        for (var i = 0; i < State.Cars.Count; i++)
+        {
+            var axleSnapshot = snapshot.AxleDriveStatesByCar?[i];
+            var slipSnapshot = snapshot.WheelSlipStatesByCar?[i];
+            if ((axleSnapshot is null) != (axleDriveSets[i] is null) || (slipSnapshot is null) != (wheelSlipControllers[i] is null))
+                throw new ArgumentException($"Snapshot axle topology does not match vehicle {i}.", nameof(snapshot));
+            if (axleSnapshot is not null)
+            {
+                var validator = new LocomotiveAxleDriveSet(axleDriveConfigurations[i]!.TractiveForceFractions);
+                validator.RestoreState(axleSnapshot);
+            }
+            if (slipSnapshot is not null)
+            {
+                var validator = new LocomotiveWheelSlipController(axleDriveConfigurations[i]!.TractiveForceFractions.Count);
+                validator.RestoreState(slipSnapshot);
+            }
+        }
         if (snapshot.AppliedTractionForceNewtonsByCar is not null &&
             (snapshot.AppliedTractionForceNewtonsByCar.Count != State.Cars.Count ||
              snapshot.AppliedTractionForceNewtonsByCar.Any(value => !float.IsFinite(value))))
@@ -542,6 +636,13 @@ public sealed class TrainConsistSimulationSession
             pneumaticBrakes.Reset();
         else
             pneumaticBrakes.RestoreState(snapshot.BrakePipeState, snapshot.BrakeCylinderState!, snapshot.BrakeDistributorState);
+        for (var i = 0; i < State.Cars.Count; i++)
+        {
+            if (snapshot.AxleDriveStatesByCar?[i] is { } axleState) axleDriveSets[i]!.RestoreState(axleState);
+            else axleDriveSets[i]?.Reset();
+            if (snapshot.WheelSlipStatesByCar?[i] is { } slipState) wheelSlipControllers[i]!.RestoreState(slipState);
+            else wheelSlipControllers[i]?.Reset();
+        }
     }
 
     public void Pause() => loop.Pause();
@@ -551,5 +652,7 @@ public sealed class TrainConsistSimulationSession
         loop.Reset(initialState);
         Array.Clear(appliedTractionForceByCar);
         pneumaticBrakes.Reset();
+        foreach (var axleDrive in axleDriveSets) axleDrive?.Reset();
+        foreach (var slipController in wheelSlipControllers) slipController?.Reset();
     }
 }
