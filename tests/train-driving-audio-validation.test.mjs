@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { calculateSoundParameters } from "../src/OpenRails.Web/wwwroot/js/train-driving-audio.js";
+import {
+    calculateSoundParameters,
+    normalizeSamplePlaybackOptions,
+    playSample
+} from "../src/OpenRails.Web/wwwroot/js/train-driving-audio.js";
 
 const idle = calculateSoundParameters(0, 0, 0);
 assert.equal(idle.engineFrequencyHz, 38);
@@ -20,4 +24,12 @@ const invalid = calculateSoundParameters(Number.NaN, Number.NaN, Number.NaN);
 assert.equal(invalid.engineFrequencyHz, 38);
 assert.equal(invalid.brakeGain, 0);
 
-console.log("Browser driving audio parameter validation tests passed.");
+assert.deepEqual(normalizeSamplePlaybackOptions({ loop: true, playbackRate: 2.5, gain: 0.4 }),
+    { loop: true, playbackRate: 2.5, gain: 0.4 });
+assert.deepEqual(normalizeSamplePlaybackOptions({ loop: "yes", playbackRate: 99, gain: -3 }),
+    { loop: true, playbackRate: 4, gain: 0 });
+assert.deepEqual(normalizeSamplePlaybackOptions({ playbackRate: Number.NaN, gain: Number.NaN }),
+    { loop: false, playbackRate: 1, gain: 1 });
+assert.equal(playSample("not-loaded"), null, "sample playback is a no-op before audio is enabled");
+
+console.log("Browser driving audio parameter and sample API validation tests passed.");
