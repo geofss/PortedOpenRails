@@ -48,6 +48,19 @@
                 {
                     @foreach (var control in Definition.Controls.Where(IsControlVisible))
                     {
+                        var digitalBinding = CabViewControlBindingResolver.Resolve(control);
+                        @if (Controller is not null && control.Width > 0 && control.Height > 0 &&
+                            (control.Kind.Equals("digitalclock", StringComparison.OrdinalIgnoreCase) ||
+                             (control.Kind.Equals("digital", StringComparison.OrdinalIgnoreCase) &&
+                              digitalBinding != CabViewControlBinding.NotConnected)))
+                        {
+                            <output class="or-cab-positioned-digital" style="@GetDigitalStyle(control)">
+                                @GetLiveValue(control, digitalBinding)
+                            </output>
+                        }
+                    }
+                    @foreach (var control in Definition.Controls.Where(IsControlVisible))
+                    {
                         @if (graphicImages.TryGetValue(control.GraphicPath, out var overlayGraphic) &&
                              control.Width > 0 && control.Height > 0 &&
                              (control.Kind.Equals("dial", StringComparison.OrdinalIgnoreCase) ||
@@ -332,6 +345,20 @@
                $"background-image:url('{dataUri}');background-size:{columns * 100}% {rows * 100}%;" +
                $"background-position:{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}% {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
                (isDial ? $"transform:rotate({GetDialAngle(control, value).ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);transform-origin:50% {(control.Height > 0 ? control.Pivot / control.Height * 100d : 50d).ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" : "");
+    }
+
+    private string GetDigitalStyle(CabViewControlDefinition control)
+    {
+        if (cabImageWidth <= 0 || cabImageHeight <= 0) return "display:none;";
+        var left = control.X / cabImageWidth * 100d;
+        var top = control.Y / cabImageHeight * 100d;
+        var width = control.Width / cabImageWidth * 100d;
+        var height = control.Height / cabImageHeight * 100d;
+        return $"left:{left.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"top:{top.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"width:{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}%;" +
+               $"transform:rotate({control.Rotation.ToString(System.Globalization.CultureInfo.InvariantCulture)}deg);";
     }
 
     private static bool IsDialControl(CabViewControlDefinition control) =>
