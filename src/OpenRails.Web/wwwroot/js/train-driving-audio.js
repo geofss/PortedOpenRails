@@ -232,7 +232,12 @@ export function parseSoundScript(source) {
     const samples = [];
     const visit = (node, trigger, streamPath) => {
         const nodeName = node.name || "";
-        const nextTrigger = /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger;
+        const nestedEvent = node.children.find(child =>
+            /(?:^|_)trigger$/i.test(child.name || "") &&
+            !/^(?:discrete|variable|random|sequential|streaming)_trigger$/i.test(child.name || ""));
+        const isTriggerContainer = /^(?:discrete|variable|random|sequential|streaming)_trigger$/i.test(nodeName);
+        const nextTrigger = nestedEvent?.name ||
+            (isTriggerContainer ? trigger : /(?:^|_)trigger$/i.test(nodeName) ? nodeName : trigger);
         const nextStreamPath = /stream/i.test(nodeName) ? [...streamPath, nodeName] : streamPath;
         if (/^filename$/i.test(nodeName)) {
             for (const value of node.values) {
