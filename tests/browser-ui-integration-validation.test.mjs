@@ -160,3 +160,8 @@ assert.match(app, /SessionClockOffsetSeconds="[^"]*timetableStartClockSeconds/,
   "the timetable departure clock must be passed into the route viewer");
 
 console.log("Browser UI, cab instrument, and scene-animation integration tests passed.");
+
+assert.match(renderer, /export function getRendererDiagnostics[\s\S]*?terrainPatches[\s\S]*?lastGlError/,
+  "the renderer must expose compact diagnostics to the in-page error panel when devtools are unavailable");
+assert.match(routeViewer, /Renderer diagnostics unavailable[\s\S]*?uploaded textures[\s\S]*?GL error/,
+  "terrain render failures must report context, canvas, patch and texture health in the UI");
