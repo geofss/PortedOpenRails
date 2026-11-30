@@ -18,8 +18,12 @@ assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMa
 assert.match(app, /@ref="drivingControls"/,
   "the MainForm Start command must target the active driving controls component");
 
-assert.match(app, /@if \(!simulationStarted\)[\s\S]*?<main class="shell">[\s\S]*?<\/main>\s*}\s*@if \(loadedRoute is not null\)\s*{\s*<section class="simulation-screen" hidden="@\(!simulationStarted\)"/,
-  "the launcher must be removed from the DOM while a dedicated simulation screen is shown");
+assert.match(app, /@if \(!simulationStarted\)[\s\S]*?<main class="shell">[\s\S]*?<\/main>\s*}\s*@if \(loadedRoute is not null\)\s*{\s*<section class="simulation-screen[\s\S]*?hidden="@\(!simulationStarted && !simulationPreflight\)"/,
+  "the launcher must remain visible during renderer preflight and switch to the dedicated simulation after the first frame");
+assert.match(app, /simulationPreflight = true[\s\S]*?StartFromMainMenuAsync[\s\S]*?OnSimulationFirstFrameReady/,
+  "Start must show the launcher preflight state until the first 3D frame is ready");
+assert.match(viewer, /FirstFrameReady\.InvokeAsync\(\)/,
+  "the renderer must signal the launcher only after its first successful draw");
 assert.match(app, /<RouteTerrainViewer[\s\S]*?IsVisible="@simulationStarted"/,
   "the game viewport must receive explicit visibility state when the simulation screen opens");
 assert.match(routeViewer, /IsVisible && !lastIsVisible[\s\S]*?refreshViewport/,
