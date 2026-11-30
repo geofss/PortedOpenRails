@@ -178,6 +178,15 @@
 </section>
 
 @code {
+    private static int ReadDiagnosticInt(System.Text.Json.JsonElement element, string propertyName)
+    {
+        return element.ValueKind == System.Text.Json.JsonValueKind.Object &&
+            element.TryGetProperty(propertyName, out var value) &&
+            value.ValueKind == System.Text.Json.JsonValueKind.Number &&
+            value.TryGetInt32(out var result) ? result : 0;
+    }
+
+
     [Parameter, EditorRequired] public RouteLoadResult Route { get; set; } = default!;
     [Parameter] public bool IsVisible { get; set; }
     [Parameter] public EventCallback FirstFrameReady { get; set; }
@@ -726,14 +735,15 @@
         await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
                     null, shapeBatches, shapeTextures, rollingStockBatches);
                 var frameDiagnostics = await module.InvokeAsync<System.Text.Json.JsonElement>("getRendererDiagnostics");
-                var frameCanvas = frameDiagnostics.GetProperty("canvas");
-                var canvasWidth = frameCanvas.GetProperty("cssWidth").GetInt32();
-                var canvasHeight = frameCanvas.GetProperty("cssHeight").GetInt32();
-                var hasVisibleGeometry = frameDiagnostics.GetProperty("terrainPatches").GetInt32() > 0 ||
-                    frameDiagnostics.GetProperty("trackLinePoints").GetInt32() > 0 ||
-                    frameDiagnostics.GetProperty("trackMeshVertices").GetInt32() > 0 ||
-                    frameDiagnostics.GetProperty("sceneryBatches").GetInt32() > 0 ||
-                    frameDiagnostics.GetProperty("rollingStockBatches").GetInt32() > 0;
+                var frameCanvas = frameDiagnostics.TryGetProperty("canvas", out var canvasValue) &&
+                    canvasValue.ValueKind == System.Text.Json.JsonValueKind.Object ? canvasValue : default;
+                var canvasWidth = ReadDiagnosticInt(frameCanvas, "cssWidth");
+                var canvasHeight = ReadDiagnosticInt(frameCanvas, "cssHeight");
+                var hasVisibleGeometry = ReadDiagnosticInt(frameDiagnostics, "terrainPatches") > 0 ||
+                    ReadDiagnosticInt(frameDiagnostics, "trackLinePoints") > 0 ||
+                    ReadDiagnosticInt(frameDiagnostics, "trackMeshVertices") > 0 ||
+                    ReadDiagnosticInt(frameDiagnostics, "sceneryBatches") > 0 ||
+                    ReadDiagnosticInt(frameDiagnostics, "rollingStockBatches") > 0;
                 if (canvasWidth <= 0 || canvasHeight <= 0 || !hasVisibleGeometry)
                 {
                     hasDrawn = true;
