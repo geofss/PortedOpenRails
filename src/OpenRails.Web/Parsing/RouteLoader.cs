@@ -211,6 +211,5 @@ public sealed record RouteLoadOptions(
     public static RouteLoadOptions ViewportStreaming { get; } = new(
         LoadTerrainMeshes: false,
         LoadTerrainTextures: false,
-        LoadWorldScenery: false,
-        LoadTrackShapeMeshes: false);
+        LoadWorldScenery: false);
 }
