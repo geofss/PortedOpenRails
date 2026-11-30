@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger] = await Promise.all([
+const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, routeLoaderSource] = await Promise.all([
   read("../src/OpenRails.Web/App.razor"),
   read("../src/OpenRails.Web/Components/TrainDrivingControls.razor"),
   read("../src/OpenRails.Web/Components/RouteTerrainViewer.razor"),
   read("../src/OpenRails.Web/Components/CabViewPanel.razor"),
   read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js"),
   read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs"),
-  read("../src/OpenRails.Web/wwwroot/js/train-data-logger.js")
+  read("../src/OpenRails.Web/wwwroot/js/train-data-logger.js"),\n  read("../src/OpenRails.Web/Parsing/RouteLoader.cs")
 ]);
 
 assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
@@ -167,4 +167,4 @@ assert.match(routeViewer, /Renderer diagnostics unavailable[\s\S]*?uploaded text
   "terrain render failures must report context, canvas, patch and texture health in the UI");
 
 assert.match(routeLoaderSource, /LoadTrackShapeMeshes[\s\S]*LoadTrackShapeMeshes: false/, "viewport streaming should defer route-wide shape decoding");
-assert.match(appSource, /selectedRoute is null[\s\S]*content-packages/, "package manager should be hidden after route selection");
+assert.match(app, /selectedRoute is null[\s\S]*content-packages/, "package manager should be hidden after route selection");
