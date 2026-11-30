@@ -11,7 +11,7 @@
 {
 <main class="shell">
     <header class="or-mainform-heading">
-        <h1>Open Rails</h1>
+        <h1>Ported Open Rails- beta v7.5</h1>
         <span>Desktop browser edition</span>
     </header>
     <section class="or-mainform-workspace" aria-label="Open Rails main menu">
@@ -31,7 +31,7 @@
                     <button type="button" @onclick="CreateInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || string.IsNullOrWhiteSpace(newInstallationProfileName))">Create</button>
                     <button type="button" @onclick="DeleteInstallationProfileAsync" disabled="@(drivingControls?.IsRunning == true || activeProfileId == "default")">Delete</button>
                 </div>
-                <p class="hint">Profiles keep separate browser preferences and save-state namespaces. Switching profiles resets the selected session; imported content packages are isolated by installation profile.</p>
+                <p class="hint">Separate settings and saves for each profile.</p>
             </div>
             <div class="or-mainform-group">
                 <h2>Route</h2>
@@ -142,7 +142,7 @@
                                 <option value="1">Snow</option>
                                 <option value="2">Rain</option>
                             </select>
-                            <p class="hint">Season selects the route's original seasonal terrain textures. Weather also adjusts the browser prototype's available wheel-rail adhesion; it is not yet a full native Open Rails weather model.</p>
+                            <p class="hint">Choose season and weather.</p>
                         }
                         @if (selectedActivityStartTrackNodeIndex is { } activityStartNode)
                         {
@@ -167,7 +167,7 @@
                         }
                         else if (selectedActivityMetadata is null)
                         {
-                            <p class="hint">Select a route and activity. Activity-specific locomotive, consist, start location and environment values are resolved from its native definition.</p>
+                            <p class="hint">Choose a route and activity to load its settings.</p>
                         }
                     </div>
                 }
@@ -203,7 +203,7 @@
                             <option value="1">Snow</option>
                             <option value="2">Rain</option>
                         </select>
-                        <p class="hint">Season and static weather are selected independently of the timetable file. Scheduled weather-file changes are not yet implemented.</p>
+                        <p class="hint">Set the season and weather.</p>
                         <label for="or-timetable-train">Train</label>
                         <select id="or-timetable-train" value="@selectedTimetableTrain" @onchange="SelectTimetableTrain" disabled="@(selectedTimetable is null)">
                             <option value="">Select a train…</option>
@@ -246,7 +246,7 @@
                     <button type="button" @onclick="ResumeSelectedSessionAsync" disabled="@(!CanResumeSelectedSession || drivingControls is null)" title="Restore the saved state for this route and consist">Resume</button>
                     <button type="button" @onclick="ReplaySelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Restart the selected session from its native starting state">Replay</button>
                 </div>
-                <p class="hint">Start is enabled only when the selected route, connected track, consist and simulation session are ready.</p>
+                <p class="hint">Start when route, train and track are ready.</p>
                 @if (!CanStartSelectedMode)
                 {
                     <p class="error" role="status">@StartUnavailableReason</p>
@@ -261,13 +261,13 @@
                     <label>Host/port <input type="text" /></label>
                     <div class="or-action-row"><button type="button">Start MP</button><button type="button">Resume MP</button></div>
                 </fieldset>
-                <p class="hint">Unavailable: the browser-compatible multiplayer transport and session lifecycle have not been ported.</p>
+                <p class="hint">Multiplayer is not supported yet.</p>
             </div>
         </aside>
         <section class="or-mainform-details" aria-label="Main menu commands and details">
             <div class="or-mainform-command-groups">
                 <div class="or-mainform-group">
-                    <h2>Open Rails</h2>
+                    <h2>Menu</h2>
                     <div class="or-action-row">
                         <button type="button" @onclick="OpenOptionsDialog">Options</button>
                         <a class="or-menu-command" href="#content-packages">Content</a>
@@ -289,14 +289,25 @@
                         </details>
                     </div>
                     <label class="or-logging-toggle"><input type="checkbox" @bind="browserDataLoggerEnabled" @bind:after="SaveBrowserPreferencesAsync" /> Logging</label>
-                    <p class="hint">Controls the browser telemetry logger. Export the captured run as CSV from the driving panel.</p>
+                    <p class="hint">Record driving data; export CSV in the driving panel.</p>
                 </div>
                 <div class="or-mainform-group or-notifications">
                     <h2>Notifications</h2>
                     <span class="or-notification-indicator" aria-label="Notifications unavailable">—</span>
-                    <p class="hint">Open Rails notification feed is not yet connected in this browser build.</p>
+                    <p class="hint">Notifications are not available yet.</p>
                 </div>
             </div>
+            <section class="or-help-credits" aria-label="Quick tutorial and credits">
+                <h2>Quick start &amp; credits</h2>
+                <ol>
+                    <li>Import a route package, then select the route.</li>
+                    <li>Choose Activity or Explore, and select your train.</li>
+                    <li>Press Start to enter the simulation. Use the camera buttons to change views.</li>
+                </ol>
+                <p><strong>Credits:</strong> Open Rails is the original simulator. This browser port is independent and in beta.</p>
+                <p>Demo Model 1 © Making Tracks Ltd. Used and distributed with permission from the Open Rails Management Team.</p>
+                <p><a href="https://github.com/openrails/openrails" target="_blank" rel="noopener noreferrer">Original Open Rails source</a> · <a href="https://open-rails.readthedocs.io/en/latest/" target="_blank" rel="noopener noreferrer">Documentation</a></p>
+            </section>
             @if (showOptionsDialog)
             {
                 <section class="or-options-dialog" role="dialog" aria-modal="true" aria-labelledby="or-options-title" tabindex="-1" @onkeydown="HandleOptionsDialogKeyDown">
@@ -2340,9 +2351,9 @@
             if (indexedPackages.TryGetValue(package.Id, out var packageIndex) &&
                 packageIndex.TotalUncompressedBytes > BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes)
                 throw new InvalidDataException(
-                    $"Expanded archive size is {(packageIndex.TotalUncompressedBytes / (1024d * 1024)):N0} MiB; " +
-                    $"the current route-reader compatibility bridge is limited to " +
-                    $"{BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes / (1024d * 1024):N0} MiB.");
+                    $"This package is too large for the current browser loader (limit: " +
+                    $"{BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes / (1024d * 1024):N0} MiB). " +
+                    "Large-route support is still being improved.");
 
             var progress = new Progress<(int Completed, int Total)>(value =>
             {
