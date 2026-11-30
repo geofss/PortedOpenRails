@@ -9,7 +9,8 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, rou
   read("../src/OpenRails.Web/Components/CabViewPanel.razor"),
   read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js"),
   read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs"),
-  read("../src/OpenRails.Web/wwwroot/js/train-data-logger.js"),\n  read("../src/OpenRails.Web/Parsing/RouteLoader.cs")
+  read("../src/OpenRails.Web/wwwroot/js/train-data-logger.js"),
+  read("../src/OpenRails.Web/Parsing/RouteLoader.cs")
 ]);
 
 assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
