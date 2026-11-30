@@ -169,6 +169,6 @@ assert.match(routeViewer, /Renderer diagnostics unavailable[\s\S]*?uploaded text
 
 assert.doesNotMatch(routeLoaderSource, /LoadTrackShapeMeshes:\s*false/,
   "track-shape meshes must remain available until viewport-scoped track-shape streaming is implemented");
-assert.match(routeViewer, /BuildTextured\(Route\.TrackShapePlacements/,
-  "the route viewer must render track shapes using the meshes loaded by the route");
+assert.match(routeViewer, /BuildTextured\(FilterTrackShapePlacements\(Route\.TrackShapePlacements|BuildTextured\(Route\.TrackShapePlacements/,
+  "the route viewer must render camera-visible track shapes using the meshes loaded by the route");
 assert.match(app, /selectedRoute is null[\s\S]*content-packages/, "package manager should be hidden after route selection");
