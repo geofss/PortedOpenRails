@@ -773,9 +773,9 @@
     private bool browserAutosaveEnabled;
     private int browserAutosaveMinutes = 30;
     private int browserAudioVolume = 80;
-    private string browserGraphicsQuality = "high";
+    private string browserGraphicsQuality = "low";
     private string browserSpeedUnit = "kmh";
-    private int browserViewDistanceKm = 12;
+    private int browserViewDistanceKm = 6;
     private int browserAdhesionScalePercent = 100;
     private int browserGamepadSensitivity = 100;
     private bool browserDataLoggerEnabled;
@@ -3112,7 +3112,7 @@
             DisposePackageStore(layer.Store);
     }
 
-    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "high", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 12, int AdhesionScalePercent = 100, int GamepadSensitivity = 100, bool DataLoggerEnabled = false, int DataLoggerIntervalSeconds = 1, bool EvaluationDetailsEnabled = true, bool WeatherAdhesionEnabled = true, int TimetableSeasonSelection = 1, int TimetableWeatherSelection = 0, int? ActivitySeasonOverride = null, int? ActivityWeatherOverride = null);
+    private sealed record BrowserUiPreferences(bool LoggingEnabled, bool AutosaveEnabled, int AutosaveMinutes, int AudioVolume, bool ActivityMode, string GraphicsQuality = "low", Dictionary<string, string>? KeyboardBindings = null, string SpeedUnit = "kmh", int ViewDistanceKm = 6, int AdhesionScalePercent = 100, int GamepadSensitivity = 100, bool DataLoggerEnabled = false, int DataLoggerIntervalSeconds = 1, bool EvaluationDetailsEnabled = true, bool WeatherAdhesionEnabled = true, int TimetableSeasonSelection = 1, int TimetableWeatherSelection = 0, int? ActivitySeasonOverride = null, int? ActivityWeatherOverride = null);
     private sealed record BrowserInstallationProfile(string Id, string Name);
     private sealed record DemoModel1InstallState(bool Installed, bool FirstLaunch, bool RecoveryAvailable, bool Dismissed);
     private sealed record RouteChoice(RouteMetadata Metadata, string PackageName, string MetadataFile);
