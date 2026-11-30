@@ -554,22 +554,10 @@
                 // by the selected camera-visible terrain LODs, not every route texture.
                 var textures = terrainTexturePayloads;
                 var patches = terrainSelection.Patches;
-                var trackLines = new List<float>();
-                var tessellator = new TrackGeometryTessellator();
-                foreach (var path in Route.TrackNetwork.VectorPaths)
-                {
-                    if (trackLines.Count >= TrackLineFloatLimit) break;
-                    var points = tessellator.BuildPolyline(path, TrackSampleSpacingMeters, TrackPointLimit);
-                    for (var i = 0; i + 1 < points.Count; i++)
-                    {
-                        trackLines.Add((float)points[i].X); trackLines.Add((float)points[i].Y); trackLines.Add((float)points[i].Z);
-                        trackLines.Add((float)points[i + 1].X); trackLines.Add((float)points[i + 1].Y); trackLines.Add((float)points[i + 1].Z);
-                    }
-                }
-                routeTrackLines = trackLines.ToArray();
+                routeTrackLines = BuildViewportTrackLines(cameraPosition);
                 var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
                 var trackShapeGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
-                    .BuildTextured(Route.TrackShapePlacements, trackTextureAssets,
+                    .BuildTextured(FilterTrackShapePlacements(Route.TrackShapePlacements, cameraPosition), trackTextureAssets,
                         cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
                 var worldShapeGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
@@ -805,6 +793,49 @@
         }
     }
 
+    // Cull route-wide track overlays and track structures around the active camera.
+    // Routing/topology data remains complete; only the render payload is viewport-limited.
+    private float[] BuildViewportTrackLines(Vector3? camera)
+    {
+        var lines = new List<float>(Math.Min(TrackLineFloatLimit, 24_000));
+        var tessellator = new TrackGeometryTessellator();
+        var radius = Math.Clamp(ViewDistanceKm, 3, 30) * 1000d;
+        var radiusSquared = radius * radius;
+        foreach (var path in Route.TrackNetwork.VectorPaths)
+        {
+            if (lines.Count >= TrackLineFloatLimit) break;
+            var points = tessellator.BuildPolyline(path, TrackSampleSpacingMeters, TrackPointLimit);
+            for (var i = 0; i + 1 < points.Count && lines.Count + 6 <= TrackLineFloatLimit; i++)
+            {
+                var a = points[i]; var b = points[i + 1];
+                if (camera is { } center && DistanceSquared(a, center) > radiusSquared &&
+                    DistanceSquared(b, center) > radiusSquared) continue;
+                lines.Add((float)a.X); lines.Add((float)a.Y); lines.Add((float)a.Z);
+                lines.Add((float)b.X); lines.Add((float)b.Y); lines.Add((float)b.Z);
+            }
+        }
+        return lines.ToArray();
+    }
+
+    private static double DistanceSquared(Vector3 a, Vector3 b)
+    {
+        var dx = a.X - b.X; var dy = a.Y - b.Y; var dz = a.Z - b.Z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private IReadOnlyList<TrackShapePlacement> FilterTrackShapePlacements(
+        IReadOnlyList<TrackShapePlacement> placements, Vector3? camera)
+    {
+        if (camera is null) return placements;
+        var radius = Math.Clamp(ViewDistanceKm, 3, 30) * 1000d;
+        var radiusSquared = radius * radius;
+        return placements.Where(placement =>
+        {
+            var anchor = new Vector3((float)placement.Anchor.X, (float)placement.Anchor.Y, (float)placement.Anchor.Z);
+            return DistanceSquared(anchor, camera.Value) <= radiusSquared;
+        }).ToArray();
+    }
+
     private (List<object> Patches, int Tiles, int PatchCount, int Vertices) BuildTerrainPatches()
     {
         terrainTexturePayloads.Clear();
@@ -951,7 +982,7 @@
         var terrainSelection = BuildTerrainPatches();
         var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
         var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
-            .BuildTextured(Route.TrackShapePlacements, trackTextureAssets,
+            .BuildTextured(FilterTrackShapePlacements(Route.TrackShapePlacements, cameraPosition), trackTextureAssets,
                 cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
         var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
@@ -1036,7 +1067,7 @@
 
         var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
         var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
-            .BuildTextured(Route.TrackShapePlacements, trackTextureAssets,
+            .BuildTextured(FilterTrackShapePlacements(Route.TrackShapePlacements, cameraPosition), trackTextureAssets,
                 cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
         var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
