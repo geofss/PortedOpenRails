@@ -16,6 +16,7 @@
         <button type="button" class="secondary" aria-pressed="@(cameraPreset == "topdown")" @onclick='() => SetCameraPreset("topdown")'>Top-down</button>
     </div>
     <canvas @ref="canvas" class="route-world-canvas" aria-label="3D route terrain mesh rendered with WebGL"></canvas>
+    <p class="route-render-live-diagnostics" role="status" aria-live="polite">@rendererDiagnosticsSummary</p>
     <details class="route-world-advanced">
         <summary>Graphics, route validation and technical diagnostics</summary>
     <section class="route-validation-summary" aria-label="Route structural validation">
@@ -225,12 +226,13 @@
     private bool animatedSceneUpdatePending;
     private double lastSimulationTimeSeconds = double.NaN;
     private double lastAnimatedSceneTimeSeconds = double.NaN;
+    private string rendererDiagnosticsSummary = "Renderer diagnostics: waiting for the first simulation frame.";
 
     protected override async Task OnParametersSetAsync()
     {
         if (IsVisible && !lastIsVisible && initialized && module is not null)
         {
-            try { await module.InvokeVoidAsync("refreshViewport"); }
+            try { await module.InvokeVoidAsync("refreshViewport"); await RefreshRendererDiagnosticsAsync(); }
             catch (JSException) { renderError = "The 3D viewport could not resize when the simulation screen opened."; }
         }
         lastIsVisible = IsVisible;
@@ -485,6 +487,30 @@
         await InvokeAsync(StateHasChanged);
     }
 
+    private async Task RefreshRendererDiagnosticsAsync()
+    {
+        if (module is null) return;
+        try
+        {
+            var diagnostic = await module.InvokeAsync<System.Text.Json.JsonElement>("getRendererDiagnostics");
+            var context = diagnostic.TryGetProperty("context", out var contextValue) ? contextValue.ToString() : "unknown";
+            var canvasInfo = diagnostic.TryGetProperty("canvas", out var canvasValue) && canvasValue.ValueKind == System.Text.Json.JsonValueKind.Object
+                ? $"{canvasValue.GetProperty("width")}x{canvasValue.GetProperty("height")} backing / {canvasValue.GetProperty("cssWidth")}x{canvasValue.GetProperty("cssHeight")} CSS"
+                : "unavailable";
+            var patches = diagnostic.TryGetProperty("terrainPatches", out var patchValue) ? patchValue.ToString() : "?";
+            var textures = diagnostic.TryGetProperty("uploadedTerrainTextures", out var textureValue) ? textureValue.ToString() : "?";
+            var track = diagnostic.TryGetProperty("trackLinePoints", out var trackValue) ? trackValue.ToString() : "?";
+            var scenery = diagnostic.TryGetProperty("sceneryBatches", out var sceneryValue) ? sceneryValue.ToString() : "?";
+            var rolling = diagnostic.TryGetProperty("rollingStockBatches", out var rollingValue) ? rollingValue.ToString() : "?";
+            var glError = diagnostic.TryGetProperty("lastGlError", out var errorValue) ? errorValue.ToString() : "unknown";
+            rendererDiagnosticsSummary = $"3D renderer: {context} · canvas {canvasInfo} · terrain patches {patches} · uploaded terrain textures {textures} · track points {track} · scenery batches {scenery} · train batches {rolling} · WebGL error {glError}.";
+        }
+        catch (Exception ex)
+        {
+            rendererDiagnosticsSummary = $"3D renderer diagnostics unavailable: {ex.Message}";
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -707,6 +733,7 @@
                 if (camera is { Length: 3 } && camera.All(double.IsFinite))
                     cameraPosition = new Vector3((float)camera[0], (float)camera[1], (float)camera[2]);
                 hasDrawn = true;
+                await RefreshRendererDiagnosticsAsync();
                 motionUpdatePending = false;
                 animatedSceneUpdatePending = false;
                 lastAnimatedSceneTimeSeconds = SceneAnimationTimeSeconds;
