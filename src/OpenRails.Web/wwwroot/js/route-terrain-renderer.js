@@ -667,7 +667,8 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   if(!vao) return;
   gl.bindVertexArray(vao);
   const vb=gl.createBuffer();
-  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
+  const ib=gl.createBuffer();
+  if(!vb||!ib){gl.bindVertexArray(null);if(vb)gl.deleteBuffer(vb);if(ib)gl.deleteBuffer(ib);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const p=gl.getAttribLocation(terrainProgram,"position"),uv=gl.getAttribLocation(terrainProgram,"uv");
   const n=gl.getAttribLocation(terrainProgram,"normal");
@@ -694,8 +695,6 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     gl.vertexAttribPointer(p,3,gl.FLOAT,false,32,0);
     gl.vertexAttribPointer(uv,2,gl.FLOAT,false,32,12);
     gl.vertexAttribPointer(n,3,gl.FLOAT,false,32,20);
-    const ib=gl.createBuffer();
-    if(!ib) continue;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(patch.indices),gl.STREAM_DRAW);
     const valid=patch.textureIndex>=0&&terrainTextures[patch.textureIndex];
@@ -710,9 +709,9 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,terrainTextures[patch.overlayTextureIndex]);gl.uniform1i(overlaySampler,1);
     }
     gl.drawElements(gl.TRIANGLES,patch.indices.length,gl.UNSIGNED_INT,0);
-    gl.deleteBuffer(ib);
   }
   gl.bindVertexArray(null);
+  gl.deleteBuffer(ib);
   gl.deleteBuffer(vb);
   gl.deleteVertexArray(vao);
   if (waterPatches.length) {
