@@ -999,10 +999,14 @@
             selectedBranchTrackNodeIndices.Clear();
             await RebuildConnectedRouteAsync();
         }
-        catch (Exception exception) when (exception is IOException || exception is InvalidDataException ||
-            exception is ArgumentException)
+        catch (Exception exception)
         {
-            explorePathWarning = $"Could not resolve Explore path '{path.Name}': {exception.Message}";
+            // A route/path resolution failure must remain inside the launcher.
+            // Letting an unexpected exception escape this Blazor event handler
+            // disconnects the interactive circuit and leaves the old Activity
+            // selection rendered with the generic "Something went wrong" bar.
+            selectedExploreStartTrackNodeIndex = null;
+            explorePathWarning = $"Could not resolve Explore path '{path.Name}': {exception.GetType().Name}: {exception.Message}";
         }
     }
 
@@ -2086,6 +2090,15 @@
         try
         {
             BuildConnectedRoute();
+        }
+        catch (Exception exception)
+        {
+            // Route graph/profile/session setup can encounter malformed or
+            // incomplete route data beyond the parser's expected exception
+            // types. Keep the launcher alive and expose the failure there.
+            traversedRoute = null;
+            activityRouteProfile = null;
+            routeBuildMessage = $"Connected route rebuild failed: {exception.GetType().Name}: {exception.Message}";
         }
         finally
         {
