@@ -1261,3 +1261,11 @@ button:hover:not(:disabled),
     overflow: auto;
     margin: 0;
 }
+
+/* Tutorial and credits beneath the launcher notification area */
+.or-help-credits { margin-top: 28px; padding: 18px 20px; border: 1px solid #405666; border-radius: 12px; background: #101d26; color: #bdcbd4; }
+.or-help-credits h2 { color: #edf3f7; margin-bottom: 10px; }
+.or-help-credits ol { padding-left: 22px; margin: 8px 0 14px; }
+.or-help-credits li { margin: 6px 0; }
+.or-help-credits p { line-height: 1.5; margin: 8px 0; }
+.or-help-credits a { color: #a8d9e5; }
