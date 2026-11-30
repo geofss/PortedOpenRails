@@ -61,6 +61,25 @@ export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
 // (camera orbit/zoom and train motion) reuse the route's indices rather than
 // allocating and converting a new Uint32Array for every patch/batch each frame.
 const indexBufferCache = new WeakMap();
+let gpuIndexBufferCache = new WeakMap();
+const gpuIndexBuffers = new Set();
+function getCachedGpuIndexBuffer(indices) {
+  if (!gl || !indices || (typeof indices !== "object" && typeof indices !== "function")) return null;
+  let buffer = gpuIndexBufferCache.get(indices);
+  if (buffer) return buffer;
+  buffer = gl.createBuffer();
+  if (!buffer) return null;
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, getCachedIndexBuffer(indices), gl.STATIC_DRAW);
+  gpuIndexBufferCache.set(indices, buffer);
+  gpuIndexBuffers.add(buffer);
+  return buffer;
+}
+function releaseCachedGpuIndexBuffers() {
+  if (gl) for (const buffer of gpuIndexBuffers) gl.deleteBuffer(buffer);
+  gpuIndexBuffers.clear();
+  gpuIndexBufferCache = new WeakMap();
+}
 function getCachedIndexBuffer(indices) {
   if (!indices || (typeof indices !== "object" && typeof indices !== "function")) return null;
   let cached = indexBufferCache.get(indices);
@@ -361,6 +380,7 @@ export function initialize(canvas) {
   createBaseProgram();
   contextLostHandler = event => {
     event.preventDefault();
+    releaseCachedGpuIndexBuffers();
     gl = null;
     program = terrainProgram = waterProgram = shapeProgram = null;
     terrainTextures = [];
@@ -370,6 +390,8 @@ export function initialize(canvas) {
   contextRestoredHandler = () => {
     gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
     if (!gl) return;
+    gpuIndexBufferCache = new WeakMap();
+    gpuIndexBuffers.clear();
     createBaseProgram();
     terrainProgram = waterProgram = shapeProgram = null;
     terrainTextures = [];
@@ -393,6 +415,7 @@ export function cleanup() {
   if (canvasRef && contextRestoredHandler) canvasRef.removeEventListener('webglcontextrestored', contextRestoredHandler);
   if (resizeObserver) resizeObserver.disconnect();
   if (gl) {
+    releaseCachedGpuIndexBuffers();
     for (const texture of terrainTextures) gl.deleteTexture(texture);
     for (const texture of shapeTextures) gl.deleteTexture(texture);
     if (program) gl.deleteProgram(program);
@@ -681,8 +704,7 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   if(!vao) return;
   gl.bindVertexArray(vao);
   const vb=gl.createBuffer();
-  const ib=gl.createBuffer();
-  if(!vb||!ib){gl.bindVertexArray(null);if(vb)gl.deleteBuffer(vb);if(ib)gl.deleteBuffer(ib);gl.deleteVertexArray(vao);return;}
+  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const p=gl.getAttribLocation(terrainProgram,"position"),uv=gl.getAttribLocation(terrainProgram,"uv");
   const n=gl.getAttribLocation(terrainProgram,"normal");
@@ -709,8 +731,9 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     gl.vertexAttribPointer(p,3,gl.FLOAT,false,32,0);
     gl.vertexAttribPointer(uv,2,gl.FLOAT,false,32,12);
     gl.vertexAttribPointer(n,3,gl.FLOAT,false,32,20);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,getCachedIndexBuffer(patch.indices),gl.STREAM_DRAW);
+    const terrainIndexBuffer = getCachedGpuIndexBuffer(patch.indices);
+    if (!terrainIndexBuffer) continue;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, terrainIndexBuffer);
     const valid=patch.textureIndex>=0&&terrainTextures[patch.textureIndex];
     const overlayValid=patch.overlayTextureIndex>=0&&terrainTextures[patch.overlayTextureIndex];
     gl.uniform1i(hasTexture,valid?1:0);
@@ -725,7 +748,6 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     gl.drawElements(gl.TRIANGLES,patch.indices.length,gl.UNSIGNED_INT,0);
   }
   gl.bindVertexArray(null);
-  gl.deleteBuffer(ib);
   gl.deleteBuffer(vb);
   gl.deleteVertexArray(vao);
   if (waterPatches.length) {
@@ -865,8 +887,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   if(!vao) return;
   gl.bindVertexArray(vao);
   const vb=gl.createBuffer();
-  const ib=gl.createBuffer();
-  if(!vb||!ib){gl.bindVertexArray(null);if(vb)gl.deleteBuffer(vb);if(ib)gl.deleteBuffer(ib);gl.deleteVertexArray(vao);return;}
+  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const attributeNames=["position","uv0","uv1","uv2","uv3"];
   const attributeLocations=attributeNames.map(name=>gl.getAttribLocation(shapeProgram,name));
@@ -926,8 +947,9 @@ function drawTrackShapeBatches(batches,pixels,project){
     const stride=56;
     for(let index=0;index<attributeLocations.length;index++)
       gl.vertexAttribPointer(attributeLocations[index],index===0||index===5?3:2,gl.FLOAT,false,stride,index===0?0:index===5?44:12+(index-1)*8);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,getCachedIndexBuffer(batch.indices),gl.STREAM_DRAW);
+    const batchIndexBuffer = getCachedGpuIndexBuffer(batch.indices);
+    if (!batchIndexBuffer) continue;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, batchIndexBuffer);
 
     const indexes=batch.textureIndexes ?? batch.TextureIndexes ?? [batch.textureIndex];
     const operations=material.uvOperations ?? material.UvOperations ?? [];
@@ -959,7 +981,7 @@ function drawTrackShapeBatches(batches,pixels,project){
     gl.drawElements(gl.TRIANGLES,batch.indices.length,gl.UNSIGNED_INT,0);
     gl.depthMask(true);
   }
-  gl.bindVertexArray(null);gl.deleteBuffer(ib);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);
+  gl.bindVertexArray(null);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);
   gl.disable(gl.BLEND);
 }
 
@@ -1003,10 +1025,9 @@ function drawTrackTriangles(mesh,project){
   const p=gl.getAttribLocation(program,"position"),color=gl.getAttribLocation(program,"color");
   gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);
   gl.enableVertexAttribArray(color);gl.vertexAttribPointer(color,3,gl.FLOAT,false,24,12);
-  const ib=gl.createBuffer();
-  if(!ib){gl.bindVertexArray(null);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);return;}
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,getCachedIndexBuffer(mesh.indices),gl.STREAM_DRAW);
+  const trackIndexBuffer = getCachedGpuIndexBuffer(mesh.indices);
+  if(!trackIndexBuffer){gl.bindVertexArray(null);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);return;}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,trackIndexBuffer);
   gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0);
-  gl.deleteBuffer(vb);gl.deleteBuffer(ib);gl.deleteVertexArray(vao);gl.bindVertexArray(null);
+  gl.deleteBuffer(vb);gl.deleteVertexArray(vao);gl.bindVertexArray(null);
 }
