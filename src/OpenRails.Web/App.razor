@@ -2642,9 +2642,9 @@
             if (indexedPackages.TryGetValue(package.Id, out var packageIndex) &&
                 packageIndex.TotalUncompressedBytes > BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes)
                 throw new InvalidDataException(
-                    $"Expanded archive size is {(packageIndex.TotalUncompressedBytes / (1024d * 1024 * 1024)):N2} GiB; " +
+                    $"Expanded archive size is {(packageIndex.TotalUncompressedBytes / (1024d * 1024)):N0} MiB; " +
                     $"the current route-reader compatibility bridge is limited to " +
-                    $"{BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes / (1024d * 1024 * 1024):N0} GiB.");
+                    $"{BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes / (1024d * 1024):N0} MiB.");
 
             var progress = new Progress<(int Completed, int Total)>(value =>
             {
