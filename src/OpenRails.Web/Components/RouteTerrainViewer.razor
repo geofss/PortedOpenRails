@@ -295,10 +295,15 @@
             if (hasDrawn)
                 motionUpdatePending = true;
         }
+        // Open Rails also has a distinct Summer season folder. Unknown activity
+        // values must fall back safely instead of crashing the simulation component.
         if (TerrainSeasonFolder is not null &&
-            !new[] { "Snow", "Spring", "Autumn", "Winter", "SpringSnow", "AutumnSnow", "WinterSnow" }
+            !new[] { "Snow", "Spring", "Summer", "Autumn", "Winter", "SpringSnow", "SummerSnow", "AutumnSnow", "WinterSnow" }
                 .Contains(TerrainSeasonFolder, StringComparer.OrdinalIgnoreCase))
-            throw new ArgumentException("Unsupported terrain season folder.", nameof(TerrainSeasonFolder));
+        {
+            renderError = $"Unsupported terrain season folder '{TerrainSeasonFolder}'; using route-default terrain.";
+            TerrainSeasonFolder = null;
+        }
         if (!double.IsFinite(SimulationTimeSeconds) || SimulationTimeSeconds < 0)
             throw new ArgumentOutOfRangeException(nameof(SimulationTimeSeconds));
         if (!double.IsFinite(SessionClockOffsetSeconds) || SessionClockOffsetSeconds is < 0 or >= 86400)
