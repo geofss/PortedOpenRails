@@ -187,8 +187,8 @@ export function saveQualityPreset(value) {
 
 let pinchStartDistance = 0, pinchStartZoom = 1;
 const cameraPresets = {
-  overview: { rotation: 0, pitch: 0.72, zoom: 1 },
-  trackside: { rotation: 0.35, pitch: 0.32, zoom: 1.65 },
+  overview: { rotation: 0, pitch: 0.88, zoom: 1.45 },
+  trackside: { rotation: 0.35, pitch: 0.58, zoom: 2.35 },
   topdown: { rotation: 0, pitch: 1.42, zoom: 0.9 }
 };
 const cameraStorageKey = "ported-openrails-camera-preset";
