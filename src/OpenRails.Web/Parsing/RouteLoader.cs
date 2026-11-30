@@ -38,7 +38,19 @@ public sealed class RouteLoader
         var trackItemPlacements = new RouteTrackItemPlacementBuilder().Build(network);
         var terrainTiles = new RouteTerrainTileLocator().Locate(store, assets.RouteRoot, network);
         var trackShapeAssets = new TrackShapeAssetLocator().Locate(store, assets.RouteRoot, network);
-        var trackShapeMeshes = new RouteTrackShapeMeshLoader().Load(store, assets.RouteRoot, trackShapeAssets, options.MaximumTrackShapeTextureBytes);
+        var trackShapeMeshes = options.LoadTrackShapeMeshes
+            ? new RouteTrackShapeMeshLoader().Load(store, assets.RouteRoot, trackShapeAssets, options.MaximumTrackShapeTextureBytes)
+            : new RouteTrackShapeMeshLoadResult(
+                Array.Empty<TrackShapeAssetMesh>(),
+                trackShapeAssets.Missing,
+                Array.Empty<RouteTrackShapeMeshIssue>(),
+                new TrackShapeTextureAssetDiscovery(
+                    Array.Empty<TrackShapeTextureAssetReference>(),
+                    Array.Empty<TrackShapeTextureAssetIssue>()),
+                new TrackShapeTextureAssetLoadResult(
+                    Array.Empty<LoadedTrackShapeTexture>(),
+                    Array.Empty<TrackShapeTextureAssetIssue>(),
+                    Array.Empty<TrackShapeTextureLoadIssue>()));
         var trackShapePlacements = new TrackShapePlacementBuilder().Build(network, trackShapeMeshes.LoadedMeshes);
         var worldTiles = new RouteWorldTileLocator().Locate(store, assets.RouteRoot, network);
         var terrainMeshes = options.LoadTerrainMeshes
@@ -189,7 +201,8 @@ public sealed class RouteTrackShapeMeshLoadResult
 public sealed record RouteLoadOptions(
     bool LoadTerrainMeshes = true,
     bool LoadTerrainTextures = true,
-    bool LoadWorldScenery = true)
+    bool LoadWorldScenery = true,
+    bool LoadTrackShapeMeshes = true)
 {
     /// <summary>Maximum decoded route track-shape texture bytes retained by the route load.</summary>
     public long MaximumTrackShapeTextureBytes { get; init; } = 512L * 1024 * 1024;
@@ -198,5 +211,6 @@ public sealed record RouteLoadOptions(
     public static RouteLoadOptions ViewportStreaming { get; } = new(
         LoadTerrainMeshes: false,
         LoadTerrainTextures: false,
-        LoadWorldScenery: false);
+        LoadWorldScenery: false,
+        LoadTrackShapeMeshes: false);
 }
