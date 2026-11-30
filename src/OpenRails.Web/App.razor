@@ -542,7 +542,9 @@
 
         @if (selectedRoute is not null)
         {
-            <div class="route-details">
+            <details class="route-detail-toggle">
+                <summary><strong>@selectedRoute.Metadata.Name</strong> · Show route details</summary>
+                <div class="route-details">
                 <h3>@selectedRoute.Metadata.Name</h3>
                 <p>@selectedRoute.Metadata.Description</p>
                 <dl>
@@ -588,7 +590,8 @@
                     }
 
                 }
-            </div>
+                </div>
+            </details>
         }
     </section>
 
