@@ -24,7 +24,7 @@ assert.match(app, /private async Task StartSelectedSessionAsync\(\)[\s\S]*?simul
   "Start must show the launcher preflight state before starting the driving session");
 assert.match(app, /private Task OnSimulationFirstFrameReady\(\)[\s\S]*?simulationPreflight = false;[\s\S]*?simulationStarted = true;/,
   "the launcher must switch to full simulation only after the first 3D frame is ready");
-assert.match(viewer, /FirstFrameReady\.InvokeAsync\(\)/,
+assert.match(routeViewer, /FirstFrameReady\.InvokeAsync\(\)/,
   "the renderer must signal the launcher only after its first successful draw");
 assert.match(app, /<RouteTerrainViewer[\s\S]*?IsVisible="@simulationStarted"/,
   "the game viewport must receive explicit visibility state when the simulation screen opens");
