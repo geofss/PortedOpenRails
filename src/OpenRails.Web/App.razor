@@ -293,17 +293,22 @@
                 </div>
                 <div class="or-mainform-group or-notifications">
                     <h2>Notifications</h2>
-                    <span class="or-notification-indicator" aria-label="Notifications unavailable">—</span>
-                    <p class="hint">Notifications are not available yet.</p>
+                    <div class="or-notification-feed" role="region" aria-label="Open Rails update notifications">
+                        <article class="or-notification-item">
+                            <div class="or-notification-title"><strong>Open Rails 1.6.1 · Stable</strong><span>14 Jan 2026</span></div>
+                            <p>Maintenance update with fixes for camera/F9 crashes, Activity shutdown delays, map and sound-debug window exit exceptions, Content menu offline behavior, and startup initialization.</p>
+                            <a href="https://github.com/openrails/openrails/releases" target="_blank" rel="noopener noreferrer">Release notes</a>
+                        </article>
+                        <article class="or-notification-item">
+                            <div class="or-notification-title"><strong>Testing Version · Latest upstream changes</strong><span>27 Nov 2026</span></div>
+                            <p>Recent upstream work includes performance improvements for the Help/FPS window, smaller Activity Editor resources, and other testing-branch fixes.</p>
+                            <a href="https://www.openrails.org/download/changes/" target="_blank" rel="noopener noreferrer">What's new · Full change list</a>
+                        </article>
+                        <p class="or-notification-source">Upstream Open Rails updates · This feed is informational; browser-port features may not include these changes yet.</p>
+                    </div>
                 </div>
             </div>
-            <section class="or-help-credits" aria-label="Quick tutorial and credits">
-                <h2>Quick start &amp; credits</h2>
-                <ol>
-                    <li>Import a route package, then select the route.</li>
-                    <li>Choose Activity or Explore, and select your train.</li>
-                    <li>Press Start to enter the simulation. Use the camera buttons to change views.</li>
-                </ol>
+            <section class="or-help-credits" aria-label="Credits">
                 <p><strong>Credits:</strong> Open Rails is the original simulator. This browser port is independent and in beta.</p>
                 <p>Demo Model 1 © Making Tracks Ltd. Used and distributed with permission from the Open Rails Management Team.</p>
                 <p><a href="https://github.com/openrails/openrails" target="_blank" rel="noopener noreferrer">Original Open Rails source</a> · <a href="https://open-rails.readthedocs.io/en/latest/" target="_blank" rel="noopener noreferrer">Documentation</a></p>
@@ -601,8 +606,8 @@
         <h2 id="import-heading">Content packages</h2>
         <p class="note">Import additional ZIP packages to create a layered virtual content namespace. Earlier packages have higher priority.</p>
         <InputFile OnChange="HandleFilesSelected" accept=".zip,application/zip" multiple disabled="@isLoading" />
-        <p class="hint">ZIP only · Up to @(ZipContentStore.DefaultMaxBrowserArchiveBytes / (1024 * 1024)) MiB uses in-memory import; larger packages stream to browser disk (30 GB maximum) · First selected package gets highest priority</p>
-        <p class="note" role="note"><strong>⚠️ Compatibility warning:</strong> Route packages are temporarily limited to 512 MiB expanded (uncompressed) to prevent browser memory exhaustion; larger packages can be indexed/staged but are not loaded by the synchronous route-reader bridge. Packages above this limit will be rejected.</p>
+        <p class="hint">ZIP only · Up to 64 MiB imports in memory; larger ZIPs stream to browser storage (30 GB max). First package has priority.</p>
+        <p class="note" role="note"><strong>⚠️ Route limit:</strong> 512 MiB expanded. Larger packages can be staged, but not loaded yet.</p>
 
         @if (layers.Count > 0)
         {
