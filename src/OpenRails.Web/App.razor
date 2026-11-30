@@ -890,7 +890,7 @@
         <p class="note">Import additional ZIP packages to create a layered virtual content namespace. Earlier packages have higher priority.</p>
         <InputFile OnChange="HandleFilesSelected" accept=".zip,application/zip" multiple disabled="@isLoading" />
         <p class="hint">ZIP only · Up to @(ZipContentStore.DefaultMaxBrowserArchiveBytes / (1024 * 1024)) MiB uses in-memory import; larger packages stream to browser disk (30 GB maximum) · First selected package gets highest priority</p>
-        <p class="note" role="note"><strong>⚠️ Compatibility warning:</strong> Imported packages are limited to 2 GiB of expanded (uncompressed) data each. Packages above this limit will be rejected.</p>
+        <p class="note" role="note"><strong>⚠️ Compatibility warning:</strong> Route packages are temporarily limited to 512 MiB expanded (uncompressed) to prevent browser memory exhaustion; larger packages can be indexed/staged but are not loaded by the synchronous route-reader bridge. Packages above this limit will be rejected.</p>
 
         @if (layers.Count > 0)
         {
