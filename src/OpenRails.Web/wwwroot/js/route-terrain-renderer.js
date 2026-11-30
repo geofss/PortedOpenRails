@@ -232,6 +232,26 @@ export function setCameraFocus(x, y, z) {
   return cameraFocus !== null;
 }
 
+// Expose compact, in-page renderer health information for debugging on devices
+// where developer tools are unavailable. This is intentionally read-only.
+export function getRendererDiagnostics() {
+  const glError = gl ? gl.getError() : null;
+  return {
+    context: gl ? "WebGL2" : "unavailable",
+    canvas: canvasRef ? { width: canvasRef.width, height: canvasRef.height,
+      cssWidth: canvasRef.clientWidth, cssHeight: canvasRef.clientHeight } : null,
+    terrainPatches: storedTerrainPatches?.length ?? 0,
+    terrainTextures: storedTerrainPixels?.length ?? 0,
+    uploadedTerrainTextures: terrainTextures.filter(Boolean).length,
+    trackLinePoints: storedTerrainLines?.length / 3 ?? 0,
+    trackMeshVertices: storedTrackMesh?.vertices?.length / 3 ?? 0,
+    sceneryBatches: storedShapeBatches?.length ?? 0,
+    sceneryTextures: shapeTextures.filter(Boolean).length,
+    rollingStockBatches: storedRollingStockBatches?.length ?? 0,
+    lastGlError: glError === null ? "not available" : glError === gl.NO_ERROR ? "none" : `0x${glError.toString(16)}`
+  };
+}
+
 export function getCameraWorldPosition() {
   return lastSceneCameraPosition ? [...lastSceneCameraPosition] : null;
 }
