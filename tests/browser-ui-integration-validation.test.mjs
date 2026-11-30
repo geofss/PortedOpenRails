@@ -26,6 +26,12 @@ assert.match(app, /private Task OnSimulationFirstFrameReady\(\)[\s\S]*?simulatio
   "the launcher must switch to full simulation only after the first 3D frame is ready");
 assert.match(routeViewer, /FirstFrameReady\.InvokeAsync\(\)/,
   "the renderer must signal the launcher only after its first successful draw");
+assert.match(app, /SessionTerrainSeasonFolder="@ActivityTerrainSeasonFolder"/,
+  "the selected activity/timetable terrain season must be passed as a bound value, not a literal parameter name");
+assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?canvasWidth <= 0 \|\| canvasHeight <= 0/,
+  "the launcher must not enter a blank simulation when the canvas has no size or the route has no renderable geometry");
+assert.match(renderer, /function redraw\(\)[\s\S]*?resizeCanvas\(\)[\s\S]*?if\(storedTerrainPatches\)/,
+  "every redraw must refresh the canvas backing size after a hidden-to-visible layout transition");
 assert.match(app, /<RouteTerrainViewer[\s\S]*?IsVisible="@simulationStarted"/,
   "the game viewport must receive explicit visibility state when the simulation screen opens");
 assert.match(routeViewer, /IsVisible && !lastIsVisible[\s\S]*?refreshViewport/,
