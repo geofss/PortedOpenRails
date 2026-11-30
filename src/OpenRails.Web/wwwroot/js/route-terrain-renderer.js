@@ -537,8 +537,9 @@ function resizeCanvas(){
   }
 }
 function redraw(){
-  if(storedTerrainPatches){drawTerrainTextured(storedTerrainPatches,storedTerrainPixels,storedTerrainLines,storedTrackMesh,storedShapeBatches,storedShapePixels,storedRollingStockBatches);return;}
+  // Recompute the backing store after hidden/preflight layout transitions.
   resizeCanvas();
+  if(storedTerrainPatches){drawTerrainTextured(storedTerrainPatches,storedTerrainPixels,storedTerrainLines,storedTrackMesh,storedShapeBatches,storedShapePixels,storedRollingStockBatches);return;}
   const vertices=storedVertices,indices=storedIndices,trackLines=storedTrackLines||[];
   if(!gl || !vertices || !vertices.length || !indices || !indices.length) return;
   const count=vertices.length/3;
