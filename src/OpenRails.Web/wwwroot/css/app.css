@@ -1262,15 +1262,18 @@ button:hover:not(:disabled),
     margin: 0;
 }
 
-/* Notifications: original Open Rails MainForm-like list, occupying the former help panel. */
-.or-help-credits { margin-top: 10px; padding: 8px 10px; border: 1px solid #aaa; border-radius: 0; background: #fff; color: #333; }
-.or-help-credits p { margin: 5px 0; line-height: 1.35; font-size: 12px; }
-.or-help-credits a { color: #245a91; }
-.or-notification-feed { border: 1px solid #aaa; background: #fff; padding: 8px; }
-.or-notification-item { padding: 10px 8px; border-bottom: 1px solid #c8c8c8; font-size: 14px; color: #202020; }
+/* Main-menu notification list and retained tutorial/credits: use the launcher typography and palette. */
+.or-help-credits { margin-top: 12px; padding: 12px 14px; border: 1px solid #405666; border-radius: 3px; background: #17232c; color: #edf3f7; font-size: inherit; }
+.or-help-credits h2 { margin: 0 0 8px; color: inherit; font-size: 1.15em; }
+.or-help-credits ol { margin: 8px 0 14px; padding-left: 24px; }
+.or-help-credits li { margin: 6px 0; font-size: inherit; }
+.or-help-credits p { margin: 8px 0; line-height: 1.45; font-size: inherit; }
+.or-help-credits a { color: #a8d9e5; }
+.or-notification-feed { border: 1px solid #405666; border-radius: 3px; background: #17232c; padding: 10px 14px; }
+.or-notification-item { padding: 10px 0; border-bottom: 1px solid #405666; font-size: inherit; color: #edf3f7; }
 .or-notification-item:last-of-type { border-bottom: 0; }
-.or-notification-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 15px; }
-.or-notification-title span { font-size: 12px; color: #555; }
-.or-notification-item p { margin: 7px 0; line-height: 1.45; }
-.or-notification-item a { color: #245a91; font-weight: 600; }
-.or-notification-source { margin: 8px 4px 2px; padding-top: 7px; border-top: 1px solid #ddd; color: #555; font-size: 12px; }
+.or-notification-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: inherit; }
+.or-notification-title span { font-size: inherit; color: #bdcbd4; }
+.or-notification-item p { margin: 7px 0; line-height: 1.45; font-size: inherit; }
+.or-notification-item a { color: #a8d9e5; }
+.or-notification-source { margin: 8px 0 2px; padding-top: 7px; border-top: 1px solid #405666; color: #bdcbd4; font-size: inherit; }
