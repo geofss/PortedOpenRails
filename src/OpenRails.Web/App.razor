@@ -720,10 +720,10 @@
 
 @if (loadedRoute is not null)
 {
-    <section class="simulation-screen" hidden="@(!simulationStarted)" aria-label="Open Rails running simulation">
+    <section class="simulation-screen @(simulationPreflight ? "simulation-preflight" : "")" hidden="@(!simulationStarted && !simulationPreflight)" aria-label="Open Rails running simulation">
         <ErrorBoundary>
             <ChildContent>
-                <RouteTerrainViewer Route="loadedRoute" Store="composite"
+                <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" Route="loadedRoute" Store="composite"
                     IsVisible="@simulationStarted"
                     GraphicsQuality="@browserGraphicsQuality"
                     GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
@@ -778,6 +778,7 @@
 @code {
     private TrainDrivingControls? drivingControls;
     private bool simulationStarted;
+    private bool simulationPreflight;
     private bool isActivityMode = true;
     private bool isExploreMode;
     private bool showOptionsDialog;
@@ -1036,16 +1037,29 @@
 
     private Task OnSimulationRunningChanged(bool running)
     {
+        if (simulationPreflight && running)
+            return InvokeAsync(StateHasChanged);
         simulationStarted = running;
+        if (!running) simulationPreflight = false;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private Task OnSimulationFirstFrameReady()
+    {
+        if (!simulationPreflight) return Task.CompletedTask;
+        simulationPreflight = false;
+        simulationStarted = true;
         return InvokeAsync(StateHasChanged);
     }
 
     private async Task StartSelectedSessionAsync()
     {
-        if (!CanStartSelectedMode || drivingControls is null)
-            return;
+        if (!CanStartSelectedMode || drivingControls is null) return;
+        simulationPreflight = true;
+        simulationStarted = false;
+        await InvokeAsync(StateHasChanged);
         await drivingControls.StartFromMainMenuAsync();
-        simulationStarted = drivingControls.IsRunning;
+        if (!drivingControls.IsRunning) simulationPreflight = false;
         await InvokeAsync(StateHasChanged);
     }
 
