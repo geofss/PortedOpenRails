@@ -451,10 +451,14 @@ function createLinkedProgram(vertexSource,fragmentSource){
 
 export function setRenderScale(scale){ renderScale=Math.max(0.5,Math.min(1,Number(scale)||1)); if(canvasRef) redraw(); }
 export function refreshViewport(){
-  requestAnimationFrame(() => {
-    if (!canvasRef || !gl) return;
-    resizeCanvas();
-    redraw();
+  return new Promise(resolve => {
+    requestAnimationFrame(() => {
+      if (canvasRef && gl) {
+        resizeCanvas();
+        redraw();
+      }
+      resolve(getRendererDiagnostics());
+    });
   });
 }
 export function drawTerrain(vertices, indices, trackLines = []) {
