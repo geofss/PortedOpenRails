@@ -16,7 +16,7 @@ Remaining: multiple isolated installation profiles; exact upstream activity sele
 
 Remaining:
 - Complete browser ZIP-picker import and large-archive end-to-end validation on target desktop browsers.
-- Remove/replace the staged ZIP compatibility materialization bottleneck (2 GiB aggregate / 512 MiB per entry) so large uncompressed route packages can be read without expanding the whole route into WASM memory.
+- Remove/replace the staged ZIP compatibility materialization bottleneck (512 MiB aggregate / 256 MiB per entry) so large uncompressed route packages can be read without expanding the whole route into WASM memory.
 - Finish category-aware content resolution to match upstream MSTSPath semantics. Current first-package-wins overlay is explicitly not equivalent to upstream route/trainset/sound lookup.
 - Parse TDB `TrItemTable`: signals, platforms, sidings, speed posts, sound regions, and their native position/direction metadata.
 - Add road database (`.rdb`) support and route object families not yet covered.
