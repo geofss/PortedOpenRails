@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, routeLoaderSource] = await Promise.all([
+const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, routeLoaderSource, css] = await Promise.all([
   read("../src/OpenRails.Web/App.razor"),
   read("../src/OpenRails.Web/Components/TrainDrivingControls.razor"),
   read("../src/OpenRails.Web/Components/RouteTerrainViewer.razor"),
@@ -10,7 +10,8 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, rou
   read("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js"),
   read("../src/OpenRails.Web/Simulation/CabViewSpriteFrameSelector.cs"),
   read("../src/OpenRails.Web/wwwroot/js/train-data-logger.js"),
-  read("../src/OpenRails.Web/Parsing/RouteLoader.cs")
+  read("../src/OpenRails.Web/Parsing/RouteLoader.cs"),
+  read("../src/OpenRails.Web/wwwroot/css/app.css")
 ]);
 
 assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
