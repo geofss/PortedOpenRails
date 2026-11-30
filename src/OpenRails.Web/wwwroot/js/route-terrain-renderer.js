@@ -851,7 +851,8 @@ function drawTrackShapeBatches(batches,pixels,project){
   if(!vao) return;
   gl.bindVertexArray(vao);
   const vb=gl.createBuffer();
-  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
+  const ib=gl.createBuffer();
+  if(!vb||!ib){gl.bindVertexArray(null);if(vb)gl.deleteBuffer(vb);if(ib)gl.deleteBuffer(ib);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const attributeNames=["position","uv0","uv1","uv2","uv3"];
   const attributeLocations=attributeNames.map(name=>gl.getAttribLocation(shapeProgram,name));
@@ -911,8 +912,6 @@ function drawTrackShapeBatches(batches,pixels,project){
     const stride=56;
     for(let index=0;index<attributeLocations.length;index++)
       gl.vertexAttribPointer(attributeLocations[index],index===0||index===5?3:2,gl.FLOAT,false,stride,index===0?0:index===5?44:12+(index-1)*8);
-    const ib=gl.createBuffer();
-    if(!ib) continue;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(batch.indices),gl.STREAM_DRAW);
 
@@ -945,9 +944,8 @@ function drawTrackShapeBatches(batches,pixels,project){
     gl.depthMask(renderState.zWrite);
     gl.drawElements(gl.TRIANGLES,batch.indices.length,gl.UNSIGNED_INT,0);
     gl.depthMask(true);
-    gl.deleteBuffer(ib);
   }
-  gl.bindVertexArray(null);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);
+  gl.bindVertexArray(null);gl.deleteBuffer(ib);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);
   gl.disable(gl.BLEND);
 }
 
