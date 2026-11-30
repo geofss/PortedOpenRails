@@ -732,7 +732,7 @@
                     MotionRoute="traversedRoute"
                     MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
                     SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
-                    SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
+                    SessionTerrainSeasonFolder="@ActivityTerrainSeasonFolder"
                     SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
                     SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
                     ViewDistanceKm="@browserViewDistanceKm" />
