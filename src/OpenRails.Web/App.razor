@@ -467,7 +467,7 @@
                 <InputFile OnChange="HandleRouteZip" accept=".zip,application/zip" disabled="@isLoading" />
             </label>
         </div>
-        <p class="note" role="note"><strong>⚠️ Current browser limit:</strong> Route packages above 512 MiB expanded are indexed/staged only; loading them into the synchronous browser-reader memory bridge is blocked to protect the tab from crashing.</p>
+        <p class="note" role="note"><strong>⚠️ Large routes:</strong> Some packages are too large to load yet. This limit helps prevent browser crashes.</p>
 
         @if (isLoading)
         {
@@ -2347,7 +2347,7 @@
                 return;
             }
 
-            largePackageMessage = $"Loading {package.FileName} entry-by-entry from OPFS. The current synchronous Open Rails readers require a bounded expanded-content compatibility store (maximum 512 MiB).";
+            largePackageMessage = $"Loading {package.FileName}…";
             if (indexedPackages.TryGetValue(package.Id, out var packageIndex) &&
                 packageIndex.TotalUncompressedBytes > BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes)
                 throw new InvalidDataException(
