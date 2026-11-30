@@ -721,19 +721,31 @@
 @if (loadedRoute is not null)
 {
     <section class="simulation-screen" hidden="@(!simulationStarted)" aria-label="Open Rails running simulation">
-        <RouteTerrainViewer Route="loadedRoute" Store="composite"
-            IsVisible="@simulationStarted"
-            GraphicsQuality="@browserGraphicsQuality"
-            GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
-            Consist="SelectedConsist"
-            CarAssets="SelectedConsistCarAssets"
-            MotionRoute="traversedRoute"
-            MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
-            SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
-            SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
-            SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
-            SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
-            ViewDistanceKm="@browserViewDistanceKm" />
+        <ErrorBoundary>
+            <ChildContent>
+                <RouteTerrainViewer Route="loadedRoute" Store="composite"
+                    IsVisible="@simulationStarted"
+                    GraphicsQuality="@browserGraphicsQuality"
+                    GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
+                    Consist="SelectedConsist"
+                    CarAssets="SelectedConsistCarAssets"
+                    MotionRoute="traversedRoute"
+                    MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
+                    SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
+                    SessionTerrainSeasonFolder="ActivityTerrainSeasonFolder"
+                    SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
+                    SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
+                    ViewDistanceKm="@browserViewDistanceKm" />
+            </ChildContent>
+            <ErrorContent Context="routeViewerException">
+                <section class="route-world-view route-viewer-fatal-error" role="alert">
+                    <h2>Open Rails simulation renderer stopped</h2>
+                    <p>The route loaded, but the 3D viewer encountered an unhandled error. The launcher remains available after reloading.</p>
+                    <pre>@routeViewerException.Message</pre>
+                    <button type="button" @onclick="() => simulationStarted = false">Return to launcher</button>
+                </section>
+            </ErrorContent>
+        </ErrorBoundary>
         @if (CanDriveLoadedRoute)
         {
             <div id="driving-controls">
