@@ -1291,3 +1291,11 @@ button:hover:not(:disabled),
   .or-mainform-command-groups > .or-mainform-group:first-child { flex: 1; }
   .or-mainform-command-groups > .or-mainform-group.or-notifications { flex: 0 0 38%; }
 }
+
+/* Preflight keeps the launcher visible until the renderer completes its first frame. */
+.simulation-screen.simulation-preflight:not([hidden]){position:relative;inset:auto;z-index:1;display:block;width:100%;height:auto;min-height:0;overflow:visible;margin:12px 0 0;padding:10px;box-sizing:border-box;border:1px solid #888;background:#f4f4f4;color:#202020}
+.simulation-preflight .route-world-view{position:relative;inset:auto;width:100%;height:auto;min-height:0;background:#080d12}
+.simulation-preflight .route-world-view>h3,.simulation-preflight .route-world-view>p.hint,.simulation-preflight .route-world-advanced{display:block}
+.simulation-preflight .route-world-canvas{display:block;width:100%;height:min(42vh,380px);min-height:260px}
+.simulation-preflight .route-camera-presets,.simulation-preflight #driving-controls{display:none}
+.simulation-preflight .route-render-live-diagnostics,.simulation-preflight .route-world-view>.error{display:block;margin:8px 0 0;padding:8px;border:1px solid #999;background:#fff;color:#202020;overflow-wrap:anywhere}
