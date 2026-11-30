@@ -577,7 +577,7 @@
                         </div>
                     }
                     <details class="route-details">
-                        <summary>Session options and technical diagnostics</summary>
+                        <summary>Advanced session diagnostics</summary>
                     @if (serviceChoices.Count > 0)
                     {
                         <div class="route-details">
@@ -883,6 +883,8 @@
         }
     </section>
 
+    @if (selectedRoute is null)
+    {
     <section id="content-packages" class="import-panel" aria-labelledby="import-heading">
         <h2 id="import-heading">Content packages</h2>
         <p class="note">Import additional ZIP packages to create a layered virtual content namespace. Earlier packages have higher priority.</p>
@@ -984,6 +986,7 @@
             }
         }
     </section>
+    }
     <footer class="or-mainform-footer">
         <strong>Open Rails</strong>
         <span>© Open Rails project · GPL source distribution</span>
