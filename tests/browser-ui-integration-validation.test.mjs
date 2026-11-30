@@ -28,6 +28,10 @@ assert.match(routeViewer, /FirstFrameReady\.InvokeAsync\(\)/,
   "the renderer must signal the launcher only after its first successful draw");
 assert.match(app, /SessionTerrainSeasonFolder="@ActivityTerrainSeasonFolder"/,
   "the selected activity/timetable terrain season must be passed as a bound value, not a literal parameter name");
+assert.match(routeViewer, /ReadDiagnosticInt\(frameDiagnostics, "terrainPatches"\)/,
+  "missing or null WebGL diagnostic fields must not throw while validating the first frame");
+assert.match(css, /simulation-screen\.simulation-preflight:not\(\[hidden\]\)\{position:fixed;left:16px;right:16px;bottom:16px/,
+  "preflight must have a viewport-anchored layout so the canvas receives a non-zero CSS size outside the launcher grid");
 assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?canvasWidth <= 0 \|\| canvasHeight <= 0/,
   "the launcher must not enter a blank simulation when the canvas has no size or the route has no renderable geometry");
 assert.match(renderer, /function redraw\(\)[\s\S]*?resizeCanvas\(\)[\s\S]*?if\(storedTerrainPatches\)/,
