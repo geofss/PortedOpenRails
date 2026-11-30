@@ -10,8 +10,8 @@ namespace OpenRails.Web.Content;
 /// </summary>
 public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, IDisposable
 {
-    public const long MaximumExpandedPackageBytes = 2L * 1024 * 1024 * 1024;
-    public const long MaximumEntryBytes = 512L * 1024 * 1024;
+    public const long MaximumExpandedPackageBytes = 512L * 1024 * 1024;
+    public const long MaximumEntryBytes = 256L * 1024 * 1024;
 
     private readonly Dictionary<string, (byte[] Buffer, int Length)> entries;
     private bool disposed;
