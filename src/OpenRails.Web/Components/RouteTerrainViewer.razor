@@ -554,11 +554,25 @@
                 if (initialCamera is { Length: 3 } && initialCamera.All(double.IsFinite))
                 {
                     cameraPosition = new Vector3((float)initialCamera[0], (float)initialCamera[1], (float)initialCamera[2]);
-                    if (Store is not null)
-                        await Task.WhenAll(
-                            UpdateTerrainViewportAsync(cameraPosition.Value),
-                            UpdateWorldViewportAsync(cameraPosition.Value));
                 }
+                else if (Route.TerrainTiles.Found.FirstOrDefault() is { } firstTerrainTile)
+                {
+                    // ViewportStreaming deliberately defers terrain mesh loading. On a
+                    // fresh renderer there is no camera position until the first draw,
+                    // so seed the viewport from a real discovered route tile rather than
+                    // building an empty scene and declaring the first frame ready.
+                    cameraPosition = new Vector3(
+                        firstTerrainTile.TileX * 2048f + 1024f,
+                        0,
+                        firstTerrainTile.TileZ * 2048f + 1024f);
+                    await module.InvokeVoidAsync("setCameraFocus",
+                        cameraPosition.Value.X, cameraPosition.Value.Y, cameraPosition.Value.Z);
+                }
+                if (Store is not null && cameraPosition is { } initialPosition)
+                    await Task.WhenAll(
+                        UpdateTerrainViewportAsync(initialPosition),
+                        UpdateWorldViewportAsync(initialPosition));
+
                 var terrainSelection = BuildTerrainPatches();
                 // BuildTerrainPatches now materializes only the textures referenced
                 // by the selected camera-visible terrain LODs, not every route texture.
