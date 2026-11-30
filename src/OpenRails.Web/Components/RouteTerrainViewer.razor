@@ -180,6 +180,7 @@
 @code {
     [Parameter, EditorRequired] public RouteLoadResult Route { get; set; } = default!;
     [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public EventCallback FirstFrameReady { get; set; }
     [Parameter] public IVirtualContentStore? Store { get; set; }
     [Parameter] public ConsistMetadata? Consist { get; set; }
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
@@ -729,6 +730,7 @@
                     cameraPosition = new Vector3((float)camera[0], (float)camera[1], (float)camera[2]);
                 hasDrawn = true;
                 await RefreshRendererDiagnosticsAsync();
+                await FirstFrameReady.InvokeAsync();
                 motionUpdatePending = false;
                 animatedSceneUpdatePending = false;
                 lastAnimatedSceneTimeSeconds = SceneAnimationTimeSeconds;
