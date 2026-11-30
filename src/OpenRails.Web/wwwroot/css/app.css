@@ -1262,10 +1262,15 @@ button:hover:not(:disabled),
     margin: 0;
 }
 
-/* Tutorial and credits beneath the launcher notification area */
-.or-help-credits { margin-top: 28px; padding: 18px 20px; border: 1px solid #405666; border-radius: 12px; background: #101d26; color: #bdcbd4; }
-.or-help-credits h2 { color: #edf3f7; margin-bottom: 10px; }
-.or-help-credits ol { padding-left: 22px; margin: 8px 0 14px; }
-.or-help-credits li { margin: 6px 0; }
-.or-help-credits p { line-height: 1.5; margin: 8px 0; }
-.or-help-credits a { color: #a8d9e5; }
+/* Notifications: original Open Rails MainForm-like list, occupying the former help panel. */
+.or-help-credits { margin-top: 10px; padding: 8px 10px; border: 1px solid #aaa; border-radius: 0; background: #fff; color: #333; }
+.or-help-credits p { margin: 5px 0; line-height: 1.35; font-size: 12px; }
+.or-help-credits a { color: #245a91; }
+.or-notification-feed { border: 1px solid #aaa; background: #fff; padding: 8px; }
+.or-notification-item { padding: 10px 8px; border-bottom: 1px solid #c8c8c8; font-size: 14px; color: #202020; }
+.or-notification-item:last-of-type { border-bottom: 0; }
+.or-notification-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 15px; }
+.or-notification-title span { font-size: 12px; color: #555; }
+.or-notification-item p { margin: 7px 0; line-height: 1.45; }
+.or-notification-item a { color: #245a91; font-weight: 600; }
+.or-notification-source { margin: 8px 4px 2px; padding-top: 7px; border-top: 1px solid #ddd; color: #555; font-size: 12px; }
