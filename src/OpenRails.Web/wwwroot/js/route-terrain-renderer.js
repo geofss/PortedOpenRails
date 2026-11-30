@@ -57,6 +57,20 @@ export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
   return true;
 }
 
+// Cache GPU index-format conversions against source index arrays. Scene redraws
+// (camera orbit/zoom and train motion) reuse the route's indices rather than
+// allocating and converting a new Uint32Array for every patch/batch each frame.
+const indexBufferCache = new WeakMap();
+function getCachedIndexBuffer(indices) {
+  if (!indices || (typeof indices !== "object" && typeof indices !== "function")) return null;
+  let cached = indexBufferCache.get(indices);
+  if (!cached) {
+    cached = indices instanceof Uint32Array ? indices : new Uint32Array(indices);
+    indexBufferCache.set(indices, cached);
+  }
+  return cached;
+}
+
 function isNumericBuffer(value) {
   return Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
 }
@@ -696,7 +710,7 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     gl.vertexAttribPointer(uv,2,gl.FLOAT,false,32,12);
     gl.vertexAttribPointer(n,3,gl.FLOAT,false,32,20);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(patch.indices),gl.STREAM_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,getCachedIndexBuffer(patch.indices),gl.STREAM_DRAW);
     const valid=patch.textureIndex>=0&&terrainTextures[patch.textureIndex];
     const overlayValid=patch.overlayTextureIndex>=0&&terrainTextures[patch.overlayTextureIndex];
     gl.uniform1i(hasTexture,valid?1:0);
@@ -913,7 +927,7 @@ function drawTrackShapeBatches(batches,pixels,project){
     for(let index=0;index<attributeLocations.length;index++)
       gl.vertexAttribPointer(attributeLocations[index],index===0||index===5?3:2,gl.FLOAT,false,stride,index===0?0:index===5?44:12+(index-1)*8);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(batch.indices),gl.STREAM_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,getCachedIndexBuffer(batch.indices),gl.STREAM_DRAW);
 
     const indexes=batch.textureIndexes ?? batch.TextureIndexes ?? [batch.textureIndex];
     const operations=material.uvOperations ?? material.UvOperations ?? [];
@@ -992,7 +1006,7 @@ function drawTrackTriangles(mesh,project){
   const ib=gl.createBuffer();
   if(!ib){gl.bindVertexArray(null);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mesh.indices),gl.STREAM_DRAW);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,getCachedIndexBuffer(mesh.indices),gl.STREAM_DRAW);
   gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0);
   gl.deleteBuffer(vb);gl.deleteBuffer(ib);gl.deleteVertexArray(vao);gl.bindVertexArray(null);
 }
