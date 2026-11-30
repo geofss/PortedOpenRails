@@ -804,6 +804,11 @@
         foreach (var path in Route.TrackNetwork.VectorPaths)
         {
             if (lines.Count >= TrackLineFloatLimit) break;
+            // Avoid tessellating entire remote vector paths just to discard their
+            // overlay segments. Section start + section length gives a conservative
+            // proximity bound that still includes long curved sections near camera.
+            if (camera is { } pathCamera && !PathMayIntersectViewport(path, pathCamera, radius))
+                continue;
             var points = tessellator.BuildPolyline(path, TrackSampleSpacingMeters, TrackPointLimit);
             for (var i = 0; i + 1 < points.Count && lines.Count + 6 <= TrackLineFloatLimit; i++)
             {
@@ -815,6 +820,20 @@
             }
         }
         return lines.ToArray();
+    }
+
+    private static bool PathMayIntersectViewport(TrackVectorPath path, Vector3 camera, double radius)
+    {
+        var radiusSquared = radius * radius;
+        foreach (var section in path.Sections)
+        {
+            var reach = radius + Math.Max(0, section.LengthMeters);
+            if (DistanceSquared(section.Start, camera) <= reach * reach)
+                return true;
+        }
+        if (path.EndPosition is { } end && DistanceSquared(end, camera) <= radiusSquared)
+            return true;
+        return false;
     }
 
     private static double DistanceSquared(TrackWorldPosition a, Vector3 b)
