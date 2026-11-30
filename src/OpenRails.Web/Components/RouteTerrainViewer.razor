@@ -349,7 +349,7 @@
         if (Store is null) return;
         var (tiles, cpuBytes, gpuBytes, concurrentLoads) = qualityPreset switch
         {
-            "low" => (16, 256L * 1024 * 1024, 128L * 1024 * 1024, 1),
+            "low" => (4, 64L * 1024 * 1024, 48L * 1024 * 1024, 1),
             "medium" => (32, 512L * 1024 * 1024, 256L * 1024 * 1024, 2),
             _ => (64, 1024L * 1024 * 1024, 384L * 1024 * 1024, 2)
         };
@@ -369,7 +369,7 @@
         if (Store is null) return;
         var (tiles, cpuBytes, concurrentLoads) = qualityPreset switch
         {
-            "low" => (12, 192L * 1024 * 1024, 1),
+            "low" => (4, 64L * 1024 * 1024, 1),
             "medium" => (24, 384L * 1024 * 1024, 2),
             _ => (48, 768L * 1024 * 1024, 2)
         };
