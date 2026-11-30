@@ -716,7 +716,19 @@
                     await InvokeAsync(StateHasChanged);
                 }
             }
-            catch (Exception ex) { hasDrawn = true; renderError = $"Terrain rendering failed: {ex.Message}"; await InvokeAsync(StateHasChanged); }
+            catch (Exception ex) {
+                hasDrawn = true;
+                var details = "Renderer diagnostics unavailable.";
+                try {
+                    var diagnostic = await module.InvokeAsync<System.Text.Json.JsonElement>("getRendererDiagnostics");
+                    details = $"Renderer: {diagnostic.GetProperty("context").GetString()}; " +
+                        $"canvas {diagnostic.GetProperty("canvas").GetProperty("width")}x{diagnostic.GetProperty("canvas").GetProperty("height")}; " +
+                        $"terrain patches {diagnostic.GetProperty("terrainPatches")}; texture sources {diagnostic.GetProperty("terrainTextures")}; " +
+                        $"uploaded textures {diagnostic.GetProperty("uploadedTerrainTextures")}; GL error {diagnostic.GetProperty("lastGlError")}.";
+                } catch { }
+                renderError = $"Terrain rendering failed: {ex.Message} ({details})";
+                await InvokeAsync(StateHasChanged);
+            }
         }
         else if (initialized && module is not null && sceneGeometryUpdatePending)
         {
