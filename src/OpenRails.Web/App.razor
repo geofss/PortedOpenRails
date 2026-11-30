@@ -2858,7 +2858,7 @@
             var weather = hasActivityEnvironment
                 ? activityWeatherOverride ?? selectedActivityMetadata!.Weather
                 : timetableWeatherSelection;
-            var seasonFolder = season switch { 0 => "Spring", 1 => null, 2 => "Autumn", 3 => "Winter", _ => null };
+            var seasonFolder = season switch { 0 => "Spring", 1 => "Summer", 2 => "Autumn", 3 => "Winter", _ => null };
             if (weather != 1)
                 return seasonFolder;
             return seasonFolder is null ? "Snow" : seasonFolder + "Snow";
