@@ -32,7 +32,7 @@ For archives above 64 MiB, the app now:
 4. Offers a **Load route into simulator** action. The current synchronous route pipeline is fed by
    a bounded compatibility store populated entry-by-entry from OPFS, with per-entry progress.
 
-The compatibility store currently has a **2 GiB aggregate expanded-content ceiling** and a
+The compatibility store currently has a **512 MiB aggregate expanded-content ceiling** and a
 **512 MiB per-entry ceiling**. It materializes expanded files in WebAssembly memory before invoking
 the existing synchronous route readers. This is an integration bridge, not a genuinely lazy,
 disk-backed runtime content store. Large archives whose expanded size exceeds the ceiling can be
