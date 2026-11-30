@@ -817,7 +817,13 @@
         return lines.ToArray();
     }
 
-    private static double DistanceSquared(Vector3 a, Vector3 b)
+    private static double DistanceSquared(TrackWorldPosition a, Vector3 b)
+    {
+        var dx = a.X - b.X; var dy = a.Y - b.Y; var dz = a.Z - b.Z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private static double DistanceSquared(TrackWorldPosition a, TrackWorldPosition b)
     {
         var dx = a.X - b.X; var dy = a.Y - b.Y; var dz = a.Z - b.Z;
         return dx * dx + dy * dy + dz * dz;
@@ -831,8 +837,7 @@
         var radiusSquared = radius * radius;
         return placements.Where(placement =>
         {
-            var anchor = new Vector3((float)placement.Anchor.X, (float)placement.Anchor.Y, (float)placement.Anchor.Z);
-            return DistanceSquared(anchor, camera.Value) <= radiusSquared;
+            return DistanceSquared(placement.Anchor, camera.Value) <= radiusSquared;
         }).ToArray();
     }
 
