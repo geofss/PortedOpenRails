@@ -1262,18 +1262,32 @@ button:hover:not(:disabled),
     margin: 0;
 }
 
-/* Main-menu notification list and retained tutorial/credits: use the launcher typography and palette. */
-.or-help-credits { margin-top: 12px; padding: 12px 14px; border: 1px solid #405666; border-radius: 3px; background: #17232c; color: #edf3f7; font-size: inherit; }
+/* Notifications, tutorial and credits use the same original Open Rails launcher light palette. */
+.or-help-credits { margin-top: 12px; padding: 12px 14px; border: 1px solid #aaa; border-radius: 0; background: #f4f4f4; color: #202020; font-size: inherit; }
 .or-help-credits h2 { margin: 0 0 8px; color: inherit; font-size: 1.15em; }
 .or-help-credits ol { margin: 8px 0 14px; padding-left: 24px; }
 .or-help-credits li { margin: 6px 0; font-size: inherit; }
 .or-help-credits p { margin: 8px 0; line-height: 1.45; font-size: inherit; }
-.or-help-credits a { color: #a8d9e5; }
-.or-notification-feed { border: 1px solid #405666; border-radius: 3px; background: #17232c; padding: 10px 14px; }
-.or-notification-item { padding: 10px 0; border-bottom: 1px solid #405666; font-size: inherit; color: #edf3f7; }
+.or-help-credits a { color: #245a91; }
+.or-notification-feed { border: 1px solid #aaa; border-radius: 0; background: #f4f4f4; padding: 10px 14px; color: #202020; }
+.or-notification-item { padding: 10px 0; border-bottom: 1px solid #c4c4c4; font-size: inherit; color: #202020; }
 .or-notification-item:last-of-type { border-bottom: 0; }
 .or-notification-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: inherit; }
-.or-notification-title span { font-size: inherit; color: #bdcbd4; }
+.or-notification-title span { font-size: inherit; color: #555; }
 .or-notification-item p { margin: 7px 0; line-height: 1.45; font-size: inherit; }
-.or-notification-item a { color: #a8d9e5; }
-.or-notification-source { margin: 8px 0 2px; padding-top: 7px; border-top: 1px solid #405666; color: #bdcbd4; font-size: inherit; }
+.or-notification-item a { color: #245a91; }
+.or-notification-source { margin: 8px 0 2px; padding-top: 7px; border-top: 1px solid #c4c4c4; color: #555; font-size: inherit; }
+/* Stretch the launcher details column and notification feed into the unused space. */
+.or-mainform-command-groups { grid-template-columns: minmax(0, 1fr) minmax(280px, 38%); align-items: stretch; }
+.or-mainform-details { min-height: 0; }
+.or-mainform-details .or-mainform-group { min-height: 0; }
+.or-mainform-details .or-notifications { height: 100%; }
+.or-notifications .or-notification-feed { height: calc(100% - 24px); overflow: auto; }
+.or-help-credits { width: 100%; }
+@media (min-width: 781px) {
+  .or-mainform-workspace { min-height: calc(100vh - 190px); }
+  .or-mainform-details { display: flex; flex-direction: column; }
+  .or-mainform-command-groups { flex: 1; }
+  .or-mainform-command-groups > .or-mainform-group:first-child { flex: 1; }
+  .or-mainform-command-groups > .or-mainform-group.or-notifications { flex: 0 0 38%; }
+}
