@@ -165,3 +165,6 @@ assert.match(renderer, /export function getRendererDiagnostics[\s\S]*?terrainPat
   "the renderer must expose compact diagnostics to the in-page error panel when devtools are unavailable");
 assert.match(routeViewer, /Renderer diagnostics unavailable[\s\S]*?uploaded textures[\s\S]*?GL error/,
   "terrain render failures must report context, canvas, patch and texture health in the UI");
+
+assert.match(routeLoaderSource, /LoadTrackShapeMeshes[\s\S]*LoadTrackShapeMeshes: false/, "viewport streaming should defer route-wide shape decoding");
+assert.match(appSource, /selectedRoute is null[\s\S]*content-packages/, "package manager should be hidden after route selection");
