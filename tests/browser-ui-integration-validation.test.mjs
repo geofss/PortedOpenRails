@@ -125,6 +125,10 @@ assert.match(app, /selectedExploreStartReversed == reverseRouteStart/,
   "Explore Start must be gated by the path-resolved direction");
 assert.match(app, /Explore path .*25 m alignment limit was exceeded/,
   "Explore must reject path starts that do not align closely with the TDB");
+assert.match(app, /catch \(Exception exception\)[\s\S]*?Could not resolve Explore path/,
+  "unexpected Explore path resolution errors must be shown in the launcher instead of disconnecting the Blazor circuit");
+assert.match(app, /private async Task RebuildConnectedRouteAsync\(\)[\s\S]*?catch \(Exception exception\)[\s\S]*?Connected route rebuild failed/,
+  "unexpected connected-route rebuild errors must be contained and reported without taking down the launcher");
 assert.match(app, /RestoreExplorePathStartAsync/,
   "Explore must provide a restore action when the route start is changed");
 
