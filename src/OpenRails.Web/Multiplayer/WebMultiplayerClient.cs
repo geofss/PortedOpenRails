@@ -16,6 +16,7 @@ public sealed class WebMultiplayerClient : IAsyncDisposable
 
     public event Action<string>? MessageReceived;
     public event Action<OpenRailsProtocolMessage>? NativeMessageReceived;
+    public event Action<IReadOnlyList<OpenRailsMovementRecord>>? MovementReceived;
     public event Action<string>? StatusChanged;
     public bool IsConnected => socket.State == WebSocketState.Open;
 
@@ -94,6 +95,8 @@ public sealed class WebMultiplayerClient : IAsyncDisposable
                     {
                         var parsed = OpenRailsProtocol.Parse(nativeMessage);
                         NativeMessageReceived?.Invoke(parsed);
+                        if (parsed.Command == "MOVE")
+                            MovementReceived?.Invoke(OpenRailsMovementMessage.Parse(parsed.Payload));
                         MessageReceived?.Invoke(nativeMessage);
                     }
                 }
