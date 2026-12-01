@@ -34,8 +34,8 @@ def main(zip_path, output_path):
             name_len = int.from_bytes(header[26:28], "little")
             extra_len = int.from_bytes(header[28:30], "little")
             data_offset = item.header_offset + 30 + name_len + extra_len
-            if data_offset + item.compress_size > item.header_offset + item.compress_size + 1000000000:
-                raise ValueError(f"invalid data bounds: {path}")
+            if data_offset + item.compress_size > archive.start_dir:
+                raise ValueError(f"entry data overlaps central directory: {path}")
             entries.append({
                 "path": path, "uncompressedSize": item.file_size,
                 "compressedSize": item.compress_size, "compressionMethod": item.compress_type,
