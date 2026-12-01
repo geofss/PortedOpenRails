@@ -326,6 +326,10 @@
                     <p>Matched the native leading-space UTF-16LE frame format and UTF-16 code-unit length, added recognition for all 31 upstream Message.Decode commands, parsed native 13-field MOVE train records, and added an authenticated WebSocket-to-TCP relay for a configured desktop Open Rails server. Simulation handlers, session roles, applying remote train state, and end-to-end desktop interoperability remain in progress.</p>
                 </article>
                 <article class="or-notification-item">
+                    <div class="or-notification-title"><strong>3D renderer performance upgrade</strong><span>1 Dec 2026</span></div>
+                    <p>Moved terrain and scenery perspective projection into WebGL2 vertex shaders, cached static terrain vertex buffers on the GPU, and bounded the terrain buffer cache for long-distance route streaming. Animated scenery and rolling-stock geometry retain dynamic uploads to avoid stale poses and unbounded per-frame buffer growth. Headless Chromium smoke coverage now exercises both terrain and scenery shader paths.</p>
+                </article>
+                <article class="or-notification-item">
                     <div class="or-notification-title"><strong>Route and simulation pipeline</strong><span>Browser port</span></div>
                     <p>Browser route loading, original terrain and track-shape parsing, WORLD scenery loading, rolling-stock placement, and prototype multi-car driving are integrated. Full Open Rails simulation and activity parity remain incomplete.</p>
                 </article>
