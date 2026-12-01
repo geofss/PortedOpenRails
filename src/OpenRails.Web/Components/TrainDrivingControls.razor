@@ -41,6 +41,27 @@
                 }
             </div>
         }
+        <section class="or-driving-instrument-strip" aria-label="Live train driving instruments">
+            <div class="or-driving-speedometer">
+                <span>Speed</span>
+                <strong>@FormatSpeed(DisplayState.Cars.Count == 0 ? 0 : DisplayState.Cars[0].SpeedMetersPerSecond)</strong>
+                <small>@SpeedUnitLabel</small>
+            </div>
+            <div class="or-driving-instrument-values">
+                <div><span>Throttle</span><strong>@Controller.ThrottlePercent.ToString("N0")%</strong></div>
+                <div><span>Train brake</span><strong>@Controller.BrakePercent.ToString("N0")%</strong></div>
+                <div><span>Reverser</span><strong>@Controller.ReverserPosition</strong></div>
+                <div><span>Handbrake</span><strong>@Controller.HandbrakePercent.ToString("N0")%</strong></div>
+            </div>
+        </section>
+        @if (Controller.IsEmergencyStopApplied || Controller.LeftDoorsOpen || Controller.RightDoorsOpen || Controller.IsPaused)
+        {
+            <div class="or-driving-alerts" role="status" aria-live="polite">
+                @if (Controller.IsEmergencyStopApplied) { <strong class="or-driving-alert-critical">EMERGENCY BRAKE APPLIED</strong> }
+                @if (Controller.LeftDoorsOpen || Controller.RightDoorsOpen) { <strong>Passenger doors open · traction inhibited</strong> }
+                @if (Controller.IsPaused) { <strong>Simulation paused</strong> }
+            </div>
+        }
         <table class="or-train-driving-status">
             <tbody>
                 <tr>
