@@ -28,7 +28,7 @@ def main(zip_path, output_path):
             with open(zip_path, "rb") as raw:
                 raw.seek(item.header_offset)
                 header = raw.read(30)
-            if len(header) != 30 or header[:4] != b"PK\\x03\\x04":
+            if len(header) != 30 or header[:4] != b"PK\x03\x04":
                 raise ValueError(f"invalid local header: {path}")
             name_len = int.from_bytes(header[26:28], "little")
             extra_len = int.from_bytes(header[28:30], "little")
