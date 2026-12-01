@@ -63,6 +63,38 @@ export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
 const indexBufferCache = new WeakMap();
 let gpuIndexBufferCache = new WeakMap();
 const gpuIndexBuffers = new Set();
+let gpuVertexBufferCache = new Map();
+const gpuVertexBuffers = new Set();
+function getCachedGpuVertexBuffer(owner, buildPacked) {
+  if (!gl || !owner || (typeof owner !== "object" && typeof owner !== "function")) return null;
+  let buffer = gpuVertexBufferCache.get(owner);
+  if (buffer) {
+    gpuVertexBufferCache.delete(owner);
+    gpuVertexBufferCache.set(owner, buffer);
+    return buffer;
+  }
+  const packed = buildPacked();
+  buffer = gl.createBuffer();
+  if (!buffer) return null;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
+  gpuVertexBufferCache.set(owner, buffer);
+  gpuVertexBuffers.add(buffer);
+  // Streamed routes can visit thousands of terrain tiles. Bound GPU residency.
+  while (gpuVertexBufferCache.size > 256) {
+    const oldest = gpuVertexBufferCache.entries().next().value;
+    if (!oldest) break;
+    gpuVertexBufferCache.delete(oldest[0]);
+    gl.deleteBuffer(oldest[1]);
+    gpuVertexBuffers.delete(oldest[1]);
+  }
+  return buffer;
+}
+function releaseCachedGpuVertexBuffers() {
+  if (gl) for (const buffer of gpuVertexBuffers) gl.deleteBuffer(buffer);
+  gpuVertexBuffers.clear();
+  gpuVertexBufferCache = new Map();
+}
 function getCachedGpuIndexBuffer(indices) {
   if (!gl || !indices || (typeof indices !== "object" && typeof indices !== "function")) return null;
   let buffer = gpuIndexBufferCache.get(indices);
@@ -79,6 +111,7 @@ function releaseCachedGpuIndexBuffers() {
   if (gl) for (const buffer of gpuIndexBuffers) gl.deleteBuffer(buffer);
   gpuIndexBuffers.clear();
   gpuIndexBufferCache = new WeakMap();
+  releaseCachedGpuVertexBuffers();
 }
 function getCachedIndexBuffer(indices) {
   if (!indices || (typeof indices !== "object" && typeof indices !== "function")) return null;
