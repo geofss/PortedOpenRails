@@ -1410,3 +1410,47 @@ button:hover:not(:disabled),
     color: #9c1717;
     font-weight: 800;
 }
+
+
+.or-track-monitor {
+    margin: 0 0 1rem;
+    padding: .7rem .85rem;
+    border: 1px solid #68717b;
+    border-radius: 3px;
+    background: #20252b;
+    color: #e8edf2;
+    font-size: .9rem;
+}
+.or-track-monitor-heading, .or-track-monitor-current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+}
+.or-track-monitor-heading {
+    padding-bottom: .45rem;
+    border-bottom: 1px solid #56616c;
+}
+.or-track-monitor-heading span, .or-track-monitor-current span {
+    color: #b8c2cc;
+    font-size: .78rem;
+}
+.or-track-monitor-current { padding: .45rem 0; }
+.or-track-monitor ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: .35rem .8rem;
+    margin: .2rem 0 .5rem;
+    padding: 0;
+    list-style: none;
+}
+.or-track-monitor li {
+    display: flex;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .35rem .45rem;
+    border-left: 3px solid #d6a84b;
+    background: #303840;
+}
+.or-track-monitor li strong { font-variant-numeric: tabular-nums; }
+.or-track-monitor .hint { margin: .35rem 0 0; font-size: .76rem; color: #c0c9d2; }
