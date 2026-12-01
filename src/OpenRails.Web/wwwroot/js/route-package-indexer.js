@@ -4,12 +4,12 @@ function profileDirectoryName(profileId) {
         throw new Error("Invalid installation profile identifier.");
     return profileId;
 }
-async function getProfileDirectory(root, profileId) {
-    const packages = await root.getDirectoryHandle(DIRECTORY_NAME);
+async function getProfileDirectory(root, profileId, create = false) {
+    const packages = await root.getDirectoryHandle(DIRECTORY_NAME, { create });
     if (typeof packages.getDirectoryHandle !== "function") return packages;
-    const profiles = await packages.getDirectoryHandle("profiles");
+    const profiles = await packages.getDirectoryHandle("profiles", { create });
     if (typeof profiles.getDirectoryHandle !== "function") return profiles;
-    return profiles.getDirectoryHandle(profileDirectoryName(profileId));
+    return profiles.getDirectoryHandle(profileDirectoryName(profileId), { create });
 }
 const MAX_ENTRIES = 100_000;
 const MAX_CENTRAL_DIRECTORY_BYTES = 256 * 1024 * 1024;
