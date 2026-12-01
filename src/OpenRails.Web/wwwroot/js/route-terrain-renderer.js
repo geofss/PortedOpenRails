@@ -755,9 +755,6 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   const vao=gl.createVertexArray();
   if(!vao) return;
   gl.bindVertexArray(vao);
-  const vb=gl.createBuffer();
-  if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
-  gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   const p=gl.getAttribLocation(terrainProgram,"position"),uv=gl.getAttribLocation(terrainProgram,"uv");
   const n=gl.getAttribLocation(terrainProgram,"normal");
   gl.enableVertexAttribArray(p);gl.enableVertexAttribArray(uv);gl.enableVertexAttribArray(n);
@@ -804,7 +801,6 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     gl.drawElements(gl.TRIANGLES,patch.indices.length,gl.UNSIGNED_INT,0);
   }
   gl.bindVertexArray(null);
-  gl.deleteBuffer(vb);
   gl.deleteVertexArray(vao);
   if (waterPatches.length) {
     if (!waterProgram) {
@@ -910,7 +906,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   if(!shapeProgram){
     shapeProgram=createLinkedProgram(`#version 300 es
       in vec3 position; in vec2 uv0; in vec2 uv1; in vec2 uv2; in vec2 uv3; in vec3 worldPosition;
-      uniform vec3 cameraCenter; uniform vec4 cameraBasis; uniform vec4 cameraProjection; uniform float cameraAspect; uniform vec2 cameraDepth;
+      uniform vec3 cameraCenter; uniform vec4 cameraBasis; uniform vec4 cameraProjection; uniform float cameraAspect; uniform vec2 cameraDepth; uniform float depthBias;
       out vec2 vUv0; out vec2 vUv1; out vec2 vUv2; out vec2 vUv3; out vec3 vWorldPosition;
       vec4 projectWorld(vec3 world){
         vec3 d=world-cameraCenter;
@@ -927,6 +923,7 @@ function drawTrackShapeBatches(batches,pixels,project){
       }
       void main(){
         gl_Position=projectWorld(position);
+        gl_Position.z-=depthBias;
         vUv0=uv0; vUv1=uv1; vUv2=uv2; vUv3=uv3; vWorldPosition=worldPosition;
       }`,`#version 300 es
       precision highp float;
@@ -981,6 +978,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   const uvScales=[0,1,2,3].map(index=>gl.getUniformLocation(shapeProgram,`uvScale${index}`));
   const alphaTest=gl.getUniformLocation(shapeProgram,"alphaTest");
   const diffuseLighting=gl.getUniformLocation(shapeProgram,"diffuseLighting");
+  const depthBias=gl.getUniformLocation(shapeProgram,"depthBias");
   applyProjectionUniforms(shapeProgram,project.camera);
   const textureParameter=(texture,slot,operation,binding,batch)=>{
     gl.activeTexture(gl.TEXTURE0+slot);
@@ -1060,6 +1058,7 @@ function drawTrackShapeBatches(batches,pixels,project){
     }
     gl.uniform1i(alphaTest,renderState.alphaTest?1:0);
     gl.uniform1i(diffuseLighting,renderState.diffuse?1:0);
+    gl.uniform1f(depthBias,(Number(batch.zBias)||0.0002)*0.0001);
     gl.depthMask(renderState.zWrite);
     gl.drawElements(gl.TRIANGLES,batch.indices.length,gl.UNSIGNED_INT,0);
     gl.depthMask(true);
