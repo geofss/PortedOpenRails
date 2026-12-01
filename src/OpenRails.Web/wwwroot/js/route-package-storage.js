@@ -1,4 +1,4 @@
-import { releaseArchiveContext } from "./route-package-indexer.js";
+import { releaseArchiveContext, validateStoredIndex } from "./route-package-indexer.js";
 
 const DIRECTORY_NAME = "portedopenrails-packages";
 function profileDirectoryName(profileId) {
@@ -196,6 +196,7 @@ export async function deleteArchive(id, profileId = "default") {
 }
 
 const DEMO_MODEL1_URL = new URL("../DemoModel1.zip", import.meta.url).href;
+const DEMO_MODEL1_INDEX_URL = new URL("../DemoModel1.index.json", import.meta.url).href;
 const DEMO_MODEL1_SHA256 = "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b";
 const DEMO_MODEL1_COOKIE = "portedopenrails_demo_model1_seen";
 
@@ -274,6 +275,24 @@ export async function installDemoModel1(profileId = "default", progress = null) 
             .map(value => value.toString(16).padStart(2, "0")).join("");
         if (digest !== DEMO_MODEL1_SHA256)
             throw new Error("Demo Model 1 checksum verification failed. The incomplete archive was discarded.");
+
+        // Fetch the CI-generated, ZIP-verified file index and bind it to this
+        // newly installed archive ID. This avoids the first-run 4k-entry scan.
+        const indexResponse = await fetch(DEMO_MODEL1_INDEX_URL, { mode: "cors", credentials: "omit", cache: "no-cache" });
+        if (!indexResponse.ok)
+            throw new Error("Demo Model 1 prebuilt index download failed (HTTP " + indexResponse.status + ").");
+        const prebuilt = await indexResponse.json();
+        const installedIndex = { version: 1, id, entries: prebuilt.entries };
+        validateStoredIndex(installedIndex, id, transferred);
+        const indexHandle = await directory.getFileHandle(id + ".index.json", { create: true });
+        const indexWriter = await indexHandle.createWritable();
+        try {
+            await indexWriter.write(JSON.stringify(installedIndex));
+            await indexWriter.close();
+        } catch (error) {
+            try { await indexWriter.abort(); } catch { /* preserve original */ }
+            throw error;
+        }
 
         const metadata = {
             id, fileName: "DemoModel1.zip", archiveName, sizeBytes: transferred,
