@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Orts.IO/Orts.IO.csproj" />
+    <Compile Include="../../src/OpenRails.Web/Multiplayer/OpenRailsMessageFrameCodec.cs" Link="Multiplayer/OpenRailsMessageFrameCodec.cs" />
     <Compile Include="../../src/OpenRails.Web/Simulation/AccelerationController.cs" Link="Upstream/AccelerationController.cs" />
     <Compile Include="../../src/OpenRails.Web/Content/VirtualPath.cs" Link="Content/VirtualPath.cs" />
     <Compile Include="../../src/OpenRails.Web/Content/BrowserPackageArchiveLimits.cs" Link="Content/BrowserPackageArchiveLimits.cs" />
