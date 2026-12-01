@@ -41,6 +41,27 @@
                 }
             </div>
         }
+        @if (Route is not null && MotionRoute is not null && MotionRoute.Segments.Count > 0)
+        {
+            <section class="or-track-monitor" aria-label="Track monitor">
+                <div class="or-track-monitor-heading"><strong>Track Monitor</strong><span>Route signals</span></div>
+                @if (TrackMonitorSignals.Count == 0)
+                {
+                    <p class="hint">No signal heads are mapped onto the selected traversed route.</p>
+                }
+                else
+                {
+                    <div class="or-track-monitor-current"><span>Route distance</span><strong>@LeadRouteDistance.ToString("N0") m</strong></div>
+                    <ol>
+                        @foreach (var signal in TrackMonitorSignals)
+                        {
+                            <li><span>@signal.Label</span><strong>@signal.DistanceAhead.ToString("N0") m</strong></li>
+                        }
+                    </ol>
+                    <p class="hint">Signal locations are taken from the route TDB and mapped onto the selected route. Live aspects and speed limits are withheld until the train's interlocking occupancy and native signal-script state are connected.</p>
+                }
+            </section>
+        }
         <section class="or-driving-instrument-strip" aria-label="Live train driving instruments">
             <div class="or-driving-speedometer">
                 <span>Speed</span>
@@ -230,6 +251,8 @@
 
 @code {
     [Parameter, EditorRequired] public BrowserTrainDrivingController Controller { get; set; } = default!;
+    [Parameter] public RouteLoadResult? Route { get; set; }
+    [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
     [Parameter] public ConsistMetadata? Consist { get; set; }
     [Parameter] public CabViewDefinition? CabView { get; set; }
     [Parameter] public IVirtualContentStore? ContentStore { get; set; }
@@ -315,6 +338,36 @@
 
     // Keep cab/driver telemetry on the same render-only interpolation as the 3D consist.
     // Physics, snapshots and discrete route-state evaluation continue to use Controller.State.
+    private double LeadRouteDistance => DisplayState.Cars.Count ==  0 ? 0 :
+        Math.Clamp(DisplayState.Cars[0].DistanceMeters, 0, MotionRoute?.LengthMeters ?? 0);
+    private IReadOnlyList<(string Label, double DistanceAhead)> TrackMonitorSignals
+    {
+        get
+        {
+            if (Route is null || MotionRoute is null || MotionRoute.Segments.Count == 0)
+                return Array.Empty<(string, double)>();
+            try
+            {
+                var profile = TrackNetworkRouteProfile.Build(MotionRoute);
+                var currentDistance = LeadRouteDistance;
+                return Route.Signalling.TrackCircuits
+                    .SelectMany(circuit => circuit.Signals)
+                    .Select(signal => profile.TryGetRouteDistanceForTrackNode(signal.TrackNodeIndex,
+                        signal.DistanceMeters, out var distance)
+                        ? (Signal: signal, Distance: distance)
+                        : (Signal: (RouteSignalHead?)null, Distance: 0d))
+                    .Where(item => item.Signal is not null && item.Distance >= currentDistance - 1)
+                    .OrderBy(item => item.Distance)
+                    .Take(8)
+                    .Select((item, index) => ($"Signal {item.Signal!.TrackItemIndex}", Math.Max(0, item.Distance - currentDistance)))
+                    .ToArray();
+            }
+            catch (ArgumentException)
+            {
+                return Array.Empty<(string, double)>();
+            }
+        }
+    }
     private TrainConsistMotionState DisplayState => Controller.InterpolatedState;
     private double speedKmh => DisplayState.Cars.Count == 0
         ? 0
