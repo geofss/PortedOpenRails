@@ -7,12 +7,9 @@
 @inject IJSRuntime JS
 
 <section class="route-world-view">
-    <h3>Open Rails · 3D Simulation</h3>
-    <p class="hint">Original route terrain, track geometry, scenery and rolling stock are rendered in this 3D simulation view. Drag to orbit and tilt, scroll to zoom.</p>
-    <div class="route-camera-presets" role="group" aria-label="Route preview camera presets">
-        <button type="button" class="secondary" @onclick="ToggleFullscreenAsync">@(isFullscreen ? "Exit fullscreen" : "Fullscreen")</button>
-        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "overview")" @onclick='() => SetCameraPreset("overview")'>Overview</button>
-        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "trackside")" @onclick='() => SetCameraPreset("trackside")'>Trackside</button>
+    <div class="route-camera-presets" role="group" aria-label="3D train camera views">
+        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "trackside")" @onclick='() => SetCameraPreset("trackside")'>Drive view</button>
+        <button type="button" class="secondary" aria-pressed="@(cameraPreset == "overview")" @onclick='() => SetCameraPreset("overview")'>Route overview</button>
         <button type="button" class="secondary" aria-pressed="@(cameraPreset == "topdown")" @onclick='() => SetCameraPreset("topdown")'>Top-down</button>
     </div>
     <canvas @ref="canvas" class="route-world-canvas" aria-label="3D route terrain mesh rendered with WebGL"></canvas>
