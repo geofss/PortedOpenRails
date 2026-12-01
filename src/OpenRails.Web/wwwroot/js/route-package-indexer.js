@@ -104,6 +104,40 @@ export async function inspectArchive(id, profileId = "default") {
     if (archiveFile.size !== metadata.sizeBytes) throw new Error("Staged archive size does not match its metadata.");
     if (archiveFile.size < 22) throw new Error("The staged file is too small to be a ZIP archive.");
 
+    // Reuse a persisted index from the earlier successful scan. Validate every
+    // descriptor against the current archive bounds and path rules before use.
+    // Entry CRCs and decompressed lengths are still checked when individual files
+    // are read, so this avoids repeatedly scanning all ZIP local headers.
+    try {
+        const savedHandle = await directory.getFileHandle(id + ".index.json");
+        const savedIndex = JSON.parse(await (await savedHandle.getFile()).text());
+        const entriesByPath = validateStoredIndex(savedIndex, id, archiveFile.size);
+        const entries = savedIndex.entries;
+        const totalUncompressedBytes = entries.reduce((sum, entry) => sum + entry.uncompressedSize, 0);
+        if (!Number.isSafeInteger(totalUncompressedBytes)) throw new Error("Stored index total size is invalid.");
+        archiveContextCache.delete(profileDirectoryName(profileId) + ":" + id);
+        const context = { index: savedIndex, entriesByPath, archiveFile };
+        archiveContextCache.set(profileDirectoryName(profileId) + ":" + id, context);
+        while (archiveContextCache.size > MAX_CACHED_ARCHIVE_CONTEXTS) {
+            const oldestId = archiveContextCache.keys().next().value;
+            if (oldestId === undefined) break;
+            archiveContextCache.delete(oldestId);
+        }
+        return {
+            id,
+            fileName: metadata.fileName,
+            archiveSizeBytes: archiveFile.size,
+            entryCount: entries.length,
+            totalUncompressedBytes,
+            routeFiles: entries.filter(entry => entry.path.toLowerCase().endsWith(".trk")).map(entry => entry.path)
+        };
+    } catch (error) {
+        // Missing or invalid persisted indexes are rebuilt from the archive below.
+        if (error?.name !== "NotFoundError" && !(error instanceof SyntaxError)) {
+            // A corrupted descriptor file is not trusted; rebuilding is safe.
+        }
+    }
+
     const tailStart = Math.max(0, archiveFile.size - 65_557);
     const tail = new Uint8Array(await archiveFile.slice(tailStart).arrayBuffer());
     const eocdOffset = findEocd(tail);
