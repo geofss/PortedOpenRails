@@ -628,8 +628,22 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   if (!terrainProgram) {
     terrainProgram=createLinkedProgram(`#version 300 es
       in vec3 position; in vec2 uv; in vec3 normal;
+      uniform vec3 cameraCenter; uniform vec4 cameraBasis; uniform vec4 cameraProjection; uniform float cameraAspect; uniform vec2 cameraDepth;
       out vec2 vUv; out vec3 vNormal;
-      void main(){ gl_Position=vec4(position,1.0); vUv=uv; vNormal=normal; }`,`#version 300 es
+      vec4 projectWorld(vec3 world){
+        vec3 d=world-cameraCenter;
+        float rx=d.x*cameraBasis.x-d.z*cameraBasis.y;
+        float rz=d.x*cameraBasis.y+d.z*cameraBasis.x;
+        float depth=max(cameraProjection.z,cameraProjection.x+rz*cameraBasis.z-d.y*cameraBasis.w);
+        float vertical=d.y*cameraBasis.z+rz*cameraBasis.w;
+        float px=rx*cameraProjection.y/depth*2.0/cameraProjection.w;
+        float py=vertical*cameraProjection.y/depth*2.0/cameraProjection.w;
+        if(cameraAspect>1.0) py/=cameraAspect; else px*=cameraAspect;
+        float ndc=(cameraDepth.y+cameraDepth.x)/(cameraDepth.y-cameraDepth.x)
+          -(2.0*cameraDepth.y*cameraDepth.x)/((cameraDepth.y-cameraDepth.x)*depth);
+        return vec4(px,py,ndc,1.0);
+      }
+      void main(){ gl_Position=projectWorld(position); vUv=uv; vNormal=normal; }`,`#version 300 es
       precision highp float; in vec2 vUv; in vec3 vNormal;
       uniform sampler2D terrainTexture; uniform sampler2D overlayTexture;
       uniform bool hasTexture; uniform bool hasOverlay; uniform float overlayScale; out vec4 outColor;
@@ -698,6 +712,10 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
     const depthNdc=(far+near)/(far-near)-(2*far*near)/((far-near)*safeDepth);
     return [px,py,depthNdc];
   };
+  project.camera = {
+    center: [centerX, centerY, centerZ], basis: [cos, sin, Math.cos(pitch), Math.sin(pitch)],
+    projection: [cameraDistance, focal, near, viewSpan], aspect, depth: [near, far]
+  };
   resizeCanvas(); gl.viewport(0,0,canvasRef.width,canvasRef.height);
   gl.clearColor(0.07,0.09,0.12,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.useProgram(terrainProgram);
@@ -715,20 +733,24 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   const hasTexture=gl.getUniformLocation(terrainProgram,"hasTexture");
   const hasOverlay=gl.getUniformLocation(terrainProgram,"hasOverlay");
   const overlayScale=gl.getUniformLocation(terrainProgram,"overlayScale");
+  applyProjectionUniforms(terrainProgram,project.camera);
   for(const patch of all){
     const vertexCount=patch.vertices.length/5;
     const hasNormals=isValidNormalBuffer(patch.normals,vertexCount);
-    const packed=new Float32Array(vertexCount*8);
-    for(let vertex=0;vertex<vertexCount;vertex++){
-      const source=vertex*5,target=vertex*8;
-      const q=project(patch.vertices[source],patch.vertices[source+2],patch.vertices[source+1]);
-      packed[target]=q[0];packed[target+1]=q[1];packed[target+2]=q[2];
-      packed[target+3]=patch.vertices[source+3];packed[target+4]=patch.vertices[source+4];
-      packed[target+5]=hasNormals?patch.normals[vertex*3]:0;
-      packed[target+6]=hasNormals?patch.normals[vertex*3+1]:1;
-      packed[target+7]=hasNormals?patch.normals[vertex*3+2]:0;
-    }
-    gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
+    const terrainVertexBuffer=getCachedGpuVertexBuffer(patch,()=>{
+      const packed=new Float32Array(vertexCount*8);
+      for(let vertex=0;vertex<vertexCount;vertex++){
+        const source=vertex*5,target=vertex*8;
+        packed[target]=patch.vertices[source];packed[target+1]=patch.vertices[source+1];packed[target+2]=patch.vertices[source+2];
+        packed[target+3]=patch.vertices[source+3];packed[target+4]=patch.vertices[source+4];
+        packed[target+5]=hasNormals?patch.normals[vertex*3]:0;
+        packed[target+6]=hasNormals?patch.normals[vertex*3+1]:1;
+        packed[target+7]=hasNormals?patch.normals[vertex*3+2]:0;
+      }
+      return packed;
+    });
+    if(!terrainVertexBuffer) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER,terrainVertexBuffer);
     gl.vertexAttribPointer(p,3,gl.FLOAT,false,32,0);
     gl.vertexAttribPointer(uv,2,gl.FLOAT,false,32,12);
     gl.vertexAttribPointer(n,3,gl.FLOAT,false,32,20);
@@ -837,14 +859,41 @@ export function getShapeMaterialRenderState(material = {}, batch = {}) {
   };
 }
 
+function applyProjectionUniforms(targetProgram,camera){
+  const center=gl.getUniformLocation(targetProgram,"cameraCenter");
+  const basis=gl.getUniformLocation(targetProgram,"cameraBasis");
+  const projection=gl.getUniformLocation(targetProgram,"cameraProjection");
+  const aspect=gl.getUniformLocation(targetProgram,"cameraAspect");
+  const depth=gl.getUniformLocation(targetProgram,"cameraDepth");
+  gl.uniform3fv(center,camera.center);
+  gl.uniform4fv(basis,camera.basis);
+  gl.uniform4fv(projection,camera.projection);
+  gl.uniform1f(aspect,camera.aspect);
+  gl.uniform2fv(depth,camera.depth);
+}
+
 function drawTrackShapeBatches(batches,pixels,project){
   if(!batches.length) return;
   if(!shapeProgram){
     shapeProgram=createLinkedProgram(`#version 300 es
       in vec3 position; in vec2 uv0; in vec2 uv1; in vec2 uv2; in vec2 uv3; in vec3 worldPosition;
+      uniform vec3 cameraCenter; uniform vec4 cameraBasis; uniform vec4 cameraProjection; uniform float cameraAspect; uniform vec2 cameraDepth;
       out vec2 vUv0; out vec2 vUv1; out vec2 vUv2; out vec2 vUv3; out vec3 vWorldPosition;
+      vec4 projectWorld(vec3 world){
+        vec3 d=world-cameraCenter;
+        float rx=d.x*cameraBasis.x-d.z*cameraBasis.y;
+        float rz=d.x*cameraBasis.y+d.z*cameraBasis.x;
+        float depth=max(cameraProjection.z,cameraProjection.x+rz*cameraBasis.z-d.y*cameraBasis.w);
+        float vertical=d.y*cameraBasis.z+rz*cameraBasis.w;
+        float px=rx*cameraProjection.y/depth*2.0/cameraProjection.w;
+        float py=vertical*cameraProjection.y/depth*2.0/cameraProjection.w;
+        if(cameraAspect>1.0) py/=cameraAspect; else px*=cameraAspect;
+        float ndc=(cameraDepth.y+cameraDepth.x)/(cameraDepth.y-cameraDepth.x)
+          -(2.0*cameraDepth.y*cameraDepth.x)/((cameraDepth.y-cameraDepth.x)*depth);
+        return vec4(px,py,ndc,1.0);
+      }
       void main(){
-        gl_Position=vec4(position,1.0);
+        gl_Position=projectWorld(position);
         vUv0=uv0; vUv1=uv1; vUv2=uv2; vUv3=uv3; vWorldPosition=worldPosition;
       }`,`#version 300 es
       precision highp float;
@@ -899,6 +948,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   const uvScales=[0,1,2,3].map(index=>gl.getUniformLocation(shapeProgram,`uvScale${index}`));
   const alphaTest=gl.getUniformLocation(shapeProgram,"alphaTest");
   const diffuseLighting=gl.getUniformLocation(shapeProgram,"diffuseLighting");
+  applyProjectionUniforms(shapeProgram,project.camera);
   const textureParameter=(texture,slot,operation,binding,batch)=>{
     gl.activeTexture(gl.TEXTURE0+slot);
     gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -931,20 +981,23 @@ function drawTrackShapeBatches(batches,pixels,project){
       if(entry===undefined||entry===null) return 0;
       return Number(Array.isArray(entry)?entry[axis]:(axis===0?entry.x:entry.y))||0;
     };
-    const packed=new Float32Array(vertexCount*14);
-    for(let vertex=0;vertex<vertexCount;vertex++){
-      const sourceOffset=vertex*5,targetOffset=vertex*14;
-      const worldX=batch.vertices[sourceOffset],worldY=batch.vertices[sourceOffset+1],worldZ=batch.vertices[sourceOffset+2];
-      const q=project(worldX,worldZ,worldY);
-      packed[targetOffset]=q[0];packed[targetOffset+1]=q[1];packed[targetOffset+2]=q[2]-(Number(batch.zBias)||0.0002)*0.0001;
-      packed[targetOffset+3]=batch.vertices[sourceOffset+3];packed[targetOffset+4]=batch.vertices[sourceOffset+4];
-      for(let channel=1;channel<4;channel++){
-        packed[targetOffset+3+channel*2]=channelValue(channel,vertex,0);
-        packed[targetOffset+4+channel*2]=channelValue(channel,vertex,1);
+    const shapeVertexBuffer=getCachedGpuVertexBuffer(batch,()=>{
+      const packed=new Float32Array(vertexCount*14);
+      for(let vertex=0;vertex<vertexCount;vertex++){
+        const sourceOffset=vertex*5,targetOffset=vertex*14;
+        const worldX=batch.vertices[sourceOffset],worldY=batch.vertices[sourceOffset+1],worldZ=batch.vertices[sourceOffset+2];
+        packed[targetOffset]=worldX;packed[targetOffset+1]=worldY;packed[targetOffset+2]=worldZ;
+        packed[targetOffset+3]=batch.vertices[sourceOffset+3];packed[targetOffset+4]=batch.vertices[sourceOffset+4];
+        for(let channel=1;channel<4;channel++){
+          packed[targetOffset+3+channel*2]=channelValue(channel,vertex,0);
+          packed[targetOffset+4+channel*2]=channelValue(channel,vertex,1);
+        }
+        packed[targetOffset+11]=worldX;packed[targetOffset+12]=worldY;packed[targetOffset+13]=worldZ;
       }
-      packed[targetOffset+11]=worldX;packed[targetOffset+12]=worldY;packed[targetOffset+13]=worldZ;
-    }
-    gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
+      return packed;
+    });
+    if(!shapeVertexBuffer) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER,shapeVertexBuffer);
     const stride=56;
     for(let index=0;index<attributeLocations.length;index++)
       gl.vertexAttribPointer(attributeLocations[index],index===0||index===5?3:2,gl.FLOAT,false,stride,index===0?0:index===5?44:12+(index-1)*8);
