@@ -322,8 +322,8 @@
             <section class="or-browser-implementation-log" aria-label="Browser implementation update log">
                 <h2>Browser Implementations · Update Log</h2>
                 <article class="or-notification-item">
-                    <div class="or-notification-title"><strong>Multiplayer protocol foundation</strong><span>1 Dec 2026</span></div>
-                    <p>Added browser WebSocket transport integration for native framed-message experiments, plus a bounded incremental UTF-16LE frame codec and regression tests. Full command parity, server/relay, lobby, synchronization and desktop interoperability are still in progress.</p>
+                    <div class="or-notification-title"><strong>Native multiplayer transport foundation</strong><span>1 Dec 2026</span></div>
+                    <p>Corrected native UTF-16LE frame lengths to count UTF-16 code units, added a parser for all 31 upstream Message.Decode command keywords, and added an authenticated WebSocket-to-TCP relay service for a configured desktop Open Rails server. Typed command handlers, session roles, train/state synchronization and end-to-end desktop interoperability remain in progress.</p>
                 </article>
                 <article class="or-notification-item">
                     <div class="or-notification-title"><strong>Route and simulation pipeline</strong><span>Browser port</span></div>
