@@ -68,8 +68,10 @@ assert.match(app, /private void OpenOptionsDialog\(\)[\s\S]*?selectedOptionsTab 
   "opening Options must reset the active page to a valid default tab");
 assert.ok(app.includes('or-options-backdrop" aria-hidden="true"></div>') && app.includes('<section class="or-options-dialog"'),
   "the decorative Options backdrop must not capture clicks meant for the modal");
-assert.match(css, /\.or-options-backdrop[\s\S]*?pointer-events:none[\s\S]*?\.or-options-dialog[\s\S]*?pointer-events:auto/,
-  "Options must explicitly allow clicks through the backdrop and into the dialog controls");
+assert.match(css, /\.or-options-backdrop\s*\{[^}]*pointer-events:\s*none\s*;/,
+  "the Options backdrop must not intercept clicks");
+assert.match(css, /\.or-options-dialog\s*\{[^}]*pointer-events:\s*auto\s*;/,
+  "the Options dialog must accept pointer interaction");
 
 assert.match(app, /or-options-backdrop[\s\S]*?or-options-dialog/,
   "Options must render an explicit interactive backdrop beneath the modal");
