@@ -29,7 +29,7 @@ public sealed class OpenRailsMessageFrameCodec
         if (payload.Length > maximumFrameBytes)
             throw new InvalidDataException($"Multiplayer frame exceeds {maximumFrameBytes} bytes.");
         // Native Message.ToString() prefixes string.Length; in .NET this is UTF-16 code units.
-        var prefix = Encoding.ASCII.GetBytes(message.Length.ToString(CultureInfo.InvariantCulture) + ": ");
+        var prefix = Encoding.ASCII.GetBytes(" " + message.Length.ToString(CultureInfo.InvariantCulture) + ": ");
         var frame = new byte[prefix.Length + payload.Length];
         Buffer.BlockCopy(prefix, 0, frame, 0, prefix.Length);
         Buffer.BlockCopy(payload, 0, frame, prefix.Length, payload.Length);
@@ -48,16 +48,19 @@ public sealed class OpenRailsMessageFrameCodec
             var delimiter = FindDelimiter();
             if (delimiter < 0)
             {
-                var prefixLength = pending.Count > 0 && pending[^1] == (byte)':' ? pending.Count - 1 : pending.Count;
-                if (pending.Count > 12 || pending.Take(prefixLength).Any(value => value < (byte)'0' || value > (byte)'9')
-                    || pending.Take(prefixLength).Contains((byte)':'))
+                var prefixStart = pending.Count > 0 && pending[0] == (byte)' ' ? 1 : 0;
+                var prefixEnd = pending.Count > 0 && pending[^1] == (byte)':' ? pending.Count - 1 : pending.Count;
+                var prefixDigits = pending.Skip(prefixStart).Take(Math.Max(0, prefixEnd - prefixStart));
+                if (pending.Count > 13 || prefixDigits.Any(value => value < (byte)'0' || value > (byte)'9')
+                    || prefixDigits.Contains((byte)':'))
                     throw new InvalidDataException("Invalid or oversized multiplayer frame length prefix.");
                 break;
             }
 
-            if (delimiter == 0 || delimiter > 10)
+            var prefixStart = pending.Count > 0 && pending[0] == (byte)' ' ? 1 : 0;
+            if (delimiter - prefixStart is < 1 or > 10)
                 throw new InvalidDataException("Invalid multiplayer frame length prefix.");
-            var lengthText = Encoding.ASCII.GetString(pending.Take(delimiter).ToArray());
+            var lengthText = Encoding.ASCII.GetString(pending.Skip(prefixStart).Take(delimiter - prefixStart).ToArray());
             if (!int.TryParse(lengthText, NumberStyles.None, CultureInfo.InvariantCulture, out var characterLength)
                 || characterLength < 0 || characterLength > maximumFrameBytes / 2)
                 throw new InvalidDataException("Invalid multiplayer frame character length.");
