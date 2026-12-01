@@ -47,6 +47,7 @@ jobs:
         run: |
           curl --fail --location --retry 3 --output artifacts/publish/wwwroot/DemoModel1.zip https://static.openrails.org/files/DemoModel1.zip
           echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  artifacts/publish/wwwroot/DemoModel1.zip" | sha256sum --check
+          python3 tools/build_demo_model_1_index.py artifacts/publish/wwwroot/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.index.json
 
       - name: Set GitHub Pages base path
         run: sed -i 's|<base href="/" />|<base href="/PortedOpenRails/" />|' artifacts/publish/wwwroot/index.html
