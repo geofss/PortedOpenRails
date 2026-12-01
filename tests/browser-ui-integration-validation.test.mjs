@@ -39,7 +39,7 @@ assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?canvasWidth <= 0 \|\| canva
   "the launcher must not enter a blank simulation when the canvas has no size or the route has no renderable geometry");
 assert.match(renderer, /function redraw\(\)[\s\S]*?resizeCanvas\(\)[\s\S]*?if\(storedTerrainPatches\)/,
   "every redraw must refresh the canvas backing size after a hidden-to-visible layout transition");
-assert.match(app, /<RouteTerrainViewer[\s\S]*?IsVisible="@simulationStarted"/,
+assert.match(app, /<RouteTerrainViewer[\s\S]*?IsVisible="\@\(simulationStarted \|\| simulationPreflight\)"/,
   "the game viewport must receive explicit visibility state when the simulation screen opens");
 assert.match(routeViewer, /IsVisible && !lastIsVisible[\s\S]*?refreshViewport/,
   "the renderer must resize and redraw after the hidden game viewport becomes visible");
