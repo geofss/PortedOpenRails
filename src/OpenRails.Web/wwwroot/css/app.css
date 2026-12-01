@@ -1351,3 +1351,62 @@ button:hover:not(:disabled),
 .simulation-screen #driving-controls .or-cab-live-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .simulation-screen #driving-controls button,
 .simulation-screen #driving-controls select { font: inherit; }
+
+.simulation-screen #driving-controls .or-driving-instrument-strip {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 7px;
+    padding: 6px;
+    margin: 5px 0 8px;
+    border: 1px solid #888;
+    background: #d6d6d6;
+}
+.simulation-screen #driving-controls .or-driving-speedometer {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    min-height: 66px;
+    border: 1px solid #555;
+    background: #171b1d;
+    color: #f4f4f4;
+    line-height: 1.1;
+}
+.simulation-screen #driving-controls .or-driving-speedometer span,
+.simulation-screen #driving-controls .or-driving-speedometer small { color: #c5cdd0; font-size: 10px; }
+.simulation-screen #driving-controls .or-driving-speedometer strong {
+    color: #fff;
+    font: 700 29px/1.1 Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+}
+.simulation-screen #driving-controls .or-driving-instrument-values {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+}
+.simulation-screen #driving-controls .or-driving-instrument-values div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    padding: 4px 5px;
+    border: 1px solid #aaa;
+    background: #eee;
+}
+.simulation-screen #driving-controls .or-driving-instrument-values span { color: #333; }
+.simulation-screen #driving-controls .or-driving-instrument-values strong {
+    font-family: Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+}
+.simulation-screen #driving-controls .or-driving-alerts {
+    display: grid;
+    gap: 3px;
+    padding: 5px 7px;
+    margin: 5px 0;
+    border: 1px solid #9a7200;
+    background: #fff2c7;
+    color: #332600;
+}
+.simulation-screen #driving-controls .or-driving-alerts .or-driving-alert-critical {
+    color: #9c1717;
+    font-weight: 800;
+}
