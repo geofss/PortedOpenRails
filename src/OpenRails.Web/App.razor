@@ -744,7 +744,7 @@
         <ErrorBoundary>
             <ChildContent>
                 <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" Route="loadedRoute" Store="composite"
-                    IsVisible="@simulationStarted"
+                    IsVisible="@(simulationStarted || simulationPreflight)"
                     GraphicsQuality="@browserGraphicsQuality"
                     GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
                     Consist="SelectedConsist"
