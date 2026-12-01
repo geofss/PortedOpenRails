@@ -97,7 +97,8 @@ See [Milestone 3D Traction and Consist Simulation Sessions](MILESTONE_3D_TRACTIO
 ## Milestone 6 — Full simulator integration
 - [ ] Run a real supported activity from loaded content
 - [ ] Integrate weather, AI traffic, dispatching, and advanced train systems
-- [x] Add browser WebSocket multiplayer transport foundation (connect/send/receive/disconnect, UTF-8/JSON helper, bounded message size; see [browser multiplayer transport](BROWSER_MULTIPLAYER_TRANSPORT.md))\n- [ ] Port Open Rails multiplayer protocol, relay/server, lobby, player/train replication, synchronization and desktop interoperability
+- [x] Add browser WebSocket multiplayer transport foundation (connect/send/receive/disconnect, UTF-8/JSON helper, bounded message size; see [browser multiplayer transport](BROWSER_MULTIPLAYER_TRANSPORT.md))
+- [x] Add incremental UTF-16LE length-prefixed multiplayer frame codec with bounded parsing and regression tests (upstream byte-for-byte fixture verification remains pending)\n- [ ] Port Open Rails multiplayer protocol, relay/server, lobby, player/train replication, synchronization and desktop interoperability
 - [ ] Validate desktop and mobile browser performance
 - [x] Publish documented supported-content and browser compatibility (requirements, supported-content subset, and unverified browser/device matrix in [WEB_SUPPORT_MATRIX.md](WEB_SUPPORT_MATRIX.md))
 
