@@ -228,7 +228,7 @@ const cameraStorageKey = "ported-openrails-camera-preset";
 export function getSavedCameraPreset() {
   try {
     const value = globalThis.localStorage?.getItem(cameraStorageKey);
-    return Object.hasOwn(cameraPresets, value) ? value : "trackside";
+    return Object.hasOwn(cameraPresets, value) && value !== "overview" ? value : "trackside";
   } catch {
     return "trackside";
   }
@@ -244,7 +244,7 @@ export function saveCameraPreset(name) {
     return false;
   }
 }
-let activeCameraPreset = "overview";
+let activeCameraPreset = "trackside";
 export function setCameraPreset(name) {
   const preset = cameraPresets[name];
   if (!preset) return false;
