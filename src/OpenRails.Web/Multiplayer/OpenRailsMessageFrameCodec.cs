@@ -4,8 +4,9 @@ using System.Text;
 namespace OpenRails.Web.Multiplayer;
 
 /// <summary>
-/// Incremental codec for the Open Rails multiplayer UTF-16LE length-prefixed
-/// message envelope. Isolated from transport for reuse by a TCP relay adapter.
+/// Incremental codec for the native Open Rails multiplayer envelope.
+/// The prefix length is a UTF-16 character count, not a byte count.
+/// Payload bytes are UTF-16 little-endian, matching Encoding.Unicode upstream.
 /// </summary>
 public sealed class OpenRailsMessageFrameCodec
 {
@@ -27,7 +28,8 @@ public sealed class OpenRailsMessageFrameCodec
         var payload = WireEncoding.GetBytes(message);
         if (payload.Length > maximumFrameBytes)
             throw new InvalidDataException($"Multiplayer frame exceeds {maximumFrameBytes} bytes.");
-        var prefix = Encoding.ASCII.GetBytes(payload.Length.ToString(CultureInfo.InvariantCulture) + ": ");
+        // Native Message.ToString() prefixes string.Length; in .NET this is UTF-16 code units.
+        var prefix = Encoding.ASCII.GetBytes(message.Length.ToString(CultureInfo.InvariantCulture) + ": ");
         var frame = new byte[prefix.Length + payload.Length];
         Buffer.BlockCopy(prefix, 0, frame, 0, prefix.Length);
         Buffer.BlockCopy(payload, 0, frame, prefix.Length, payload.Length);
@@ -56,15 +58,16 @@ public sealed class OpenRailsMessageFrameCodec
             if (delimiter == 0 || delimiter > 10)
                 throw new InvalidDataException("Invalid multiplayer frame length prefix.");
             var lengthText = Encoding.ASCII.GetString(pending.Take(delimiter).ToArray());
-            if (!int.TryParse(lengthText, NumberStyles.None, CultureInfo.InvariantCulture, out var length)
-                || length < 0 || length > maximumFrameBytes || (length & 1) != 0)
-                throw new InvalidDataException("Invalid multiplayer frame payload length.");
+            if (!int.TryParse(lengthText, NumberStyles.None, CultureInfo.InvariantCulture, out var characterLength)
+                || characterLength < 0 || characterLength > maximumFrameBytes / 2)
+                throw new InvalidDataException("Invalid multiplayer frame character length.");
 
+            var payloadBytes = checked(characterLength * 2);
             var frameStart = delimiter + 2;
-            if (pending.Count - frameStart < length) break;
-            var payload = pending.GetRange(frameStart, length).ToArray();
+            if (pending.Count - frameStart < payloadBytes) break;
+            var payload = pending.GetRange(frameStart, payloadBytes).ToArray();
             messages.Add(WireEncoding.GetString(payload));
-            pending.RemoveRange(0, frameStart + length);
+            pending.RemoveRange(0, frameStart + payloadBytes);
         }
         return messages;
     }
