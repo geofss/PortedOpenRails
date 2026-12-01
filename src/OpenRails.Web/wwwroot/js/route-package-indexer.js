@@ -94,7 +94,9 @@ export async function inspectArchive(id, profileId = "default") {
     validateId(id);
     if (!navigator.storage?.getDirectory) throw new Error("OPFS is unavailable in this browser.");
     const root = await navigator.storage.getDirectory();
-    const directory = await getProfileDirectory(root, profileId);
+    // Ensure profile directories exist; missing OPFS directories otherwise surface as
+    // opaque NotFoundError failures during bundled-route indexing.
+    const directory = await getProfileDirectory(root, profileId, true);
     const metadataFile = await (await directory.getFileHandle(id + ".json")).getFile();
     const metadata = JSON.parse(await metadataFile.text());
     if (validateId(metadata.id) !== id) throw new Error("Staged archive metadata does not match its identifier.");
