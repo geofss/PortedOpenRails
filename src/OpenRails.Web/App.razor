@@ -319,6 +319,21 @@
                 <p>Demo Model 1 © Making Tracks Ltd. Used and distributed with permission from the Open Rails Management Team.</p>
                 <p><a href="https://github.com/openrails/openrails" target="_blank" rel="noopener noreferrer">Original Open Rails source</a> · <a href="https://open-rails.readthedocs.io/en/latest/" target="_blank" rel="noopener noreferrer">Documentation</a></p>
             </section>
+            <section class="or-browser-implementation-log" aria-label="Browser implementation update log">
+                <h2>Browser Implementations · Update Log</h2>
+                <article class="or-notification-item">
+                    <div class="or-notification-title"><strong>Multiplayer protocol foundation</strong><span>1 Dec 2026</span></div>
+                    <p>Added browser WebSocket transport integration for native framed-message experiments, plus a bounded incremental UTF-16LE frame codec and regression tests. Full command parity, server/relay, lobby, synchronization and desktop interoperability are still in progress.</p>
+                </article>
+                <article class="or-notification-item">
+                    <div class="or-notification-title"><strong>Route and simulation pipeline</strong><span>Browser port</span></div>
+                    <p>Browser route loading, original terrain and track-shape parsing, WORLD scenery loading, rolling-stock placement, and prototype multi-car driving are integrated. Full Open Rails simulation and activity parity remain incomplete.</p>
+                </article>
+                <article class="or-notification-item">
+                    <div class="or-notification-title"><strong>Original simulator interface</strong><span>Browser port</span></div>
+                    <p>Launcher and driving interface parity work continues using the original Open Rails layout and behavior as the reference; this panel records browser-port changes rather than upstream release announcements.</p>
+                </article>
+            </section>
             @if (showOptionsDialog)
             {
                 <section class="or-options-dialog" role="dialog" aria-modal="true" aria-labelledby="or-options-title" tabindex="-1" @onkeydown="HandleOptionsDialogKeyDown">
