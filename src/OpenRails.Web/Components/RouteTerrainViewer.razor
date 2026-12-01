@@ -758,8 +758,9 @@
                     canvasValue.ValueKind == System.Text.Json.JsonValueKind.Object ? canvasValue : default;
                 var canvasWidth = ReadDiagnosticInt(frameCanvas, "cssWidth");
                 var canvasHeight = ReadDiagnosticInt(frameCanvas, "cssHeight");
+                // Track centerline overlays are navigation aids, not a playable
+                // 3D scene. Never accept a map-only frame as a successful simulation.
                 var hasVisibleGeometry = ReadDiagnosticInt(frameDiagnostics, "terrainPatches") > 0 ||
-                    ReadDiagnosticInt(frameDiagnostics, "trackLinePoints") > 0 ||
                     ReadDiagnosticInt(frameDiagnostics, "trackMeshVertices") > 0 ||
                     ReadDiagnosticInt(frameDiagnostics, "sceneryBatches") > 0 ||
                     ReadDiagnosticInt(frameDiagnostics, "rollingStockBatches") > 0;
@@ -774,7 +775,7 @@
                 if (!hasVisibleGeometry)
                 {
                     hasDrawn = true;
-                    renderError = "The 3D renderer initialized, but no route geometry reached the first frame. Check route terrain, track and asset diagnostics; the launcher will remain open.";
+                    renderError = "Only the track-map overlay is available; no terrain, original track mesh, scenery or rolling stock reached the 3D frame. Simulation launch is blocked until real scene geometry is loaded.";
                     await RefreshRendererDiagnosticsAsync();
                     await InvokeAsync(StateHasChanged);
                     return;
