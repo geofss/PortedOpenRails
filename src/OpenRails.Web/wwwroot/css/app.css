@@ -1454,3 +1454,10 @@ button:hover:not(:disabled),
 }
 .or-track-monitor li strong { font-variant-numeric: tabular-nums; }
 .or-track-monitor .hint { margin: .35rem 0 0; font-size: .76rem; color: #c0c9d2; }
+
+
+.or-track-monitor-signal { display: grid; grid-template-columns: minmax(95px, 1fr) auto auto; align-items: center; gap: .2rem .65rem; }
+.or-track-monitor-signal > span:first-child { display: flex; flex-direction: column; gap: .1rem; }
+.or-track-monitor-signal > span:first-child small { color: #f2c66d; font-weight: 700; letter-spacing: .04em; }
+.or-track-monitor-signal > small { color: #d8e0e8; white-space: nowrap; }
+.or-track-monitor-detail { grid-column: 1 / -1; color: #c0c9d2; font-size: .72rem; line-height: 1.3; }
