@@ -340,6 +340,8 @@
     // Physics, snapshots and discrete route-state evaluation continue to use Controller.State.
     private double LeadRouteDistance => DisplayState.Cars.Count ==  0 ? 0 :
         Math.Clamp(DisplayState.Cars[0].DistanceMeters, 0, MotionRoute?.LengthMeters ?? 0);
+    private TrackNetworkRoute? trackMonitorProfileRoute;
+    private TrackNetworkRouteProfile? trackMonitorProfile;
     private IReadOnlyList<(string Label, double DistanceAhead)> TrackMonitorSignals
     {
         get
@@ -348,7 +350,14 @@
                 return Array.Empty<(string, double)>();
             try
             {
-                var profile = TrackNetworkRouteProfile.Build(MotionRoute);
+                if (!ReferenceEquals(trackMonitorProfileRoute, MotionRoute))
+                {
+                    trackMonitorProfileRoute = MotionRoute;
+                    trackMonitorProfile = TrackNetworkRouteProfile.Build(MotionRoute);
+                }
+                var profile = trackMonitorProfile;
+                if (profile is null)
+                    return Array.Empty<(string, double)>();
                 var currentDistance = LeadRouteDistance;
                 return Route.Signalling.TrackCircuits
                     .SelectMany(circuit => circuit.Signals)
@@ -362,8 +371,10 @@
                     .Select((item, index) => ($"Signal {item.Signal!.TrackItemIndex}", Math.Max(0, item.Distance - currentDistance)))
                     .ToArray();
             }
-            catch (ArgumentException)
+            catch (Exception)
             {
+                trackMonitorProfileRoute = null;
+                trackMonitorProfile = null;
                 return Array.Empty<(string, double)>();
             }
         }
