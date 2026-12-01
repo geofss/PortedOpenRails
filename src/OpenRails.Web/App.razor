@@ -351,7 +351,7 @@
                             <button type="button" role="tab" id="@($"or-options-tab-{tab.Replace(" ", "-").ToLowerInvariant()}")" aria-controls="or-options-page" aria-selected="@(selectedOptionsTab == tab)" @onclick="() => SelectOptionsTab(tab)">@tab</button>
                         }
                     </nav>
-                    <div class="or-options-page" id="or-options-page" role="tabpanel" aria-labelledby="@($"or-options-tab-{selectedOptionsTab.Replace(" ", "-").ToLowerInvariant()}")">
+                    <div @key="selectedOptionsTab" class="or-options-page" id="or-options-page" role="tabpanel" aria-labelledby="@($"or-options-tab-{selectedOptionsTab.Replace(" ", "-").ToLowerInvariant()}")">
                         @switch (selectedOptionsTab)
                         {
                             case "General":
@@ -1345,6 +1345,9 @@
 
     private void OpenOptionsDialog()
     {
+        selectedOptionsTab = "General";
+        capturingKeyboardAction = null;
+        keyboardBindingMessage = null;
         optionsSnapshotLogging = loggingEnabled;
         optionsSnapshotAutosave = browserAutosaveEnabled;
         optionsSnapshotAutosaveMinutes = browserAutosaveMinutes;
@@ -3086,18 +3089,64 @@
                     {
                         var selector = new RouteStartVectorSelector();
                         var pathStart = trace.Points[0];
-                        var nearestVector = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
-                        var offset = nearestVector is null ? double.PositiveInfinity : selector.DistanceToStart(nearestVector, pathStart);
-                        if (nearestVector is null || !double.IsFinite(offset) || offset > 25)
+                        var candidates = selector.SelectNearest(
+                                loadedRoute.TrackNetwork, pathStart, maximumResults: 16)
+                            .Select(candidate => new
+                            {
+                                Vector = candidate,
+                                Offset = selector.DistanceToStart(candidate, pathStart),
+                                Reversed = selector.IsStartReversed(candidate, pathStart)
+                            })
+                            .Where(candidate => double.IsFinite(candidate.Offset) && candidate.Offset <= 25)
+                            .OrderBy(candidate => candidate.Offset)
+                            .ToArray();
+
+                        TrackNetworkRoute? resolvedActivityRoute = null;
+                        string? candidateFailure = null;
+                        foreach (var candidate in candidates)
                         {
-                            activityPathWarning = $"Activity path '{activityPath.Name}' begins {offset:N1} m from the nearest TDB vector endpoint; the 25 m alignment limit was exceeded, so Start is withheld.";
+                            try
+                            {
+                                var candidateRoute = new TrackNetworkRouteBuilder().Build(
+                                    loadedRoute.TrackNetwork,
+                                    candidate.Vector.TrackNodeIndex,
+                                    startReversed: candidate.Reversed,
+                                    autoResolveGeometricJunctionTies: true);
+                                if (!candidateRoute.IsDriveReady)
+                                {
+                                    candidateFailure = candidateRoute.Diagnostics.Count > 0
+                                        ? string.Join(" ", candidateRoute.Diagnostics)
+                                        : "The candidate did not produce a drive-ready connected route.";
+                                    continue;
+                                }
+
+                                selectedTrackNodeIndex = candidate.Vector.TrackNodeIndex;
+                                reverseRouteStart = candidate.Reversed;
+                                selectedActivityStartTrackNodeIndex = selectedTrackNodeIndex;
+                                selectedActivityStartReversed = reverseRouteStart;
+                                resolvedActivityRoute = candidateRoute;
+                                break;
+                            }
+                            catch (Exception exception) when (
+                                exception is ArgumentException or InvalidDataException)
+                            {
+                                candidateFailure = exception.Message;
+                            }
+                        }
+
+                        if (resolvedActivityRoute is null)
+                        {
+                            var nearestOffset = selector.SelectNearest(
+                                    loadedRoute.TrackNetwork, pathStart, maximumResults: 1)
+                                .FirstOrDefault() is { } nearest
+                                    ? selector.DistanceToStart(nearest, pathStart)
+                                    : double.PositiveInfinity;
+                            activityPathWarning = candidates.Length == 0
+                                ? $"Activity path '{activityPath.Name}' begins {nearestOffset:N1} m from the nearest TDB vector endpoint; no candidate is within the 25 m alignment limit."
+                                : $"Activity path '{activityPath.Name}' aligns with nearby TDB vectors, but none produced a drive-ready route. {candidateFailure}";
                         }
                         else
                         {
-                            selectedTrackNodeIndex = nearestVector.TrackNodeIndex;
-                            reverseRouteStart = selector.IsStartReversed(nearestVector, pathStart);
-                            selectedActivityStartTrackNodeIndex = selectedTrackNodeIndex;
-                            selectedActivityStartReversed = reverseRouteStart;
                             selectedBranchTrackNodeIndices.Clear();
                             await RebuildConnectedRouteAsync();
                         }
