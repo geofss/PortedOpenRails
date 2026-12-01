@@ -27,7 +27,16 @@ try {
       ]),
       indices: new Uint32Array([0, 1, 2]),
       textureIndex: -1
-    }], [], new Float32Array([-1, .01, -1, 1, .01, -1]));
+    }], [], new Float32Array([-1, .01, -1, 1, .01, -1]), null, [{
+      vertices: new Float32Array([
+        -0.5, 0.1, -0.5, 0, 0,
+         0.5, 0.1, -0.5, 1, 0,
+         0, 0.8, 0.5, 0.5, 1
+      ]),
+      indices: new Uint32Array([0, 1, 2]),
+      textureIndexes: [-1, -1, -1, -1],
+      textureCoordinateChannels: []
+    }]);
     const diagnostics = renderer.getRendererDiagnostics();
     const gl = canvas.getContext("webgl2");
     const error = gl ? gl.getError() : -1;
