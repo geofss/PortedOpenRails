@@ -15,6 +15,7 @@ public sealed class WebMultiplayerClient : IAsyncDisposable
     private Task? receiveTask;
 
     public event Action<string>? MessageReceived;
+    public event Action<OpenRailsProtocolMessage>? NativeMessageReceived;
     public event Action<string>? StatusChanged;
     public bool IsConnected => socket.State == WebSocketState.Open;
 
@@ -48,6 +49,7 @@ public sealed class WebMultiplayerClient : IAsyncDisposable
     public async Task SendOpenRailsMessageAsync(string message, CancellationToken cancellationToken = default)
     {
         if (!IsConnected) throw new InvalidOperationException("Multiplayer is not connected.");
+        _ = OpenRailsProtocol.Parse(message);
         var payload = OpenRailsMessageFrameCodec.Encode(message);
         await sendLock.WaitAsync(cancellationToken);
         try { await socket.SendAsync(payload, WebSocketMessageType.Binary, true, cancellationToken); }
@@ -74,7 +76,14 @@ public sealed class WebMultiplayerClient : IAsyncDisposable
                 if (result.MessageType == WebSocketMessageType.Text)
                     MessageReceived?.Invoke(Encoding.UTF8.GetString(received));
                 else
-                    foreach (var nativeMessage in openRailsDecoder.Append(received)) MessageReceived?.Invoke(nativeMessage);
+                {
+                    foreach (var nativeMessage in openRailsDecoder.Append(received))
+                    {
+                        var parsed = OpenRailsProtocol.Parse(nativeMessage);
+                        NativeMessageReceived?.Invoke(parsed);
+                        MessageReceived?.Invoke(nativeMessage);
+                    }
+                }
                 message.SetLength(0);
             }
         }
