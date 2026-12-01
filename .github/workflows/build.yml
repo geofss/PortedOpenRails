@@ -53,6 +53,9 @@ jobs:
       - name: Run controller regression tests
         run: dotnet test tests/OpenRails.Web.Tests/OpenRails.Web.Tests.csproj --configuration Release --no-restore
 
+      - name: Build secured multiplayer relay
+        run: dotnet build src/OpenRails.MultiplayerRelay/OpenRails.MultiplayerRelay.csproj --configuration Release
+
       - name: Restore WebAssembly app
         run: dotnet restore src/OpenRails.Web/OpenRails.Web.csproj
 
