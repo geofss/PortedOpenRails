@@ -66,7 +66,7 @@ assert.match(app, /optionsSnapshotKeyboardBindings[\s\S]*?CancelOptionsDialog[\s
   "cancelling Options must restore the keyboard assignments captured when the dialog opened");
 assert.match(app, /private void OpenOptionsDialog\(\)[\s\S]*?selectedOptionsTab = "General"/,
   "opening Options must reset the active page to a valid default tab");
-assert.match(app, /or-options-backdrop" aria-hidden="true"\/><section class="or-options-dialog"/,
+assert.match(app, /or-options-backdrop" aria-hidden="true"><\\/div>\\s*<section class="or-options-dialog"/,
   "the decorative Options backdrop must not capture clicks meant for the modal");
 assert.match(css, /\.or-options-backdrop[\s\S]*?pointer-events:none[\s\S]*?\.or-options-dialog[\s\S]*?pointer-events:auto/,
   "Options must explicitly allow clicks through the backdrop and into the dialog controls");
