@@ -48,9 +48,9 @@ public sealed class OpenRailsMessageFrameCodec
             var delimiter = FindDelimiter();
             if (delimiter < 0)
             {
-                var prefixStart = pending.Count > 0 && pending[0] == (byte)' ' ? 1 : 0;
+                var pendingPrefixStart = pending.Count > 0 && pending[0] == (byte)' ' ? 1 : 0;
                 var prefixEnd = pending.Count > 0 && pending[^1] == (byte)':' ? pending.Count - 1 : pending.Count;
-                var prefixDigits = pending.Skip(prefixStart).Take(Math.Max(0, prefixEnd - prefixStart));
+                var prefixDigits = pending.Skip(pendingPrefixStart).Take(Math.Max(0, prefixEnd - pendingPrefixStart));
                 if (pending.Count > 13 || prefixDigits.Any(value => value < (byte)'0' || value > (byte)'9')
                     || prefixDigits.Contains((byte)':'))
                     throw new InvalidDataException("Invalid or oversized multiplayer frame length prefix.");
