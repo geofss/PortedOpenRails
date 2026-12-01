@@ -3,7 +3,6 @@
 import json
 import sys
 import zipfile
-from pathlib import PurePosixPath
 
 def main(zip_path, output_path):
     entries = []
