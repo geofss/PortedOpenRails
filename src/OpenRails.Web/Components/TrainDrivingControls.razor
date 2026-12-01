@@ -47,7 +47,7 @@
                 <div class="or-track-monitor-heading"><strong>Track Monitor</strong><span>Route signals</span></div>
                 @if (TrackMonitorSignals.Count == 0)
                 {
-                    <p class="hint">No signal heads are mapped onto the selected traversed route.</p>
+                    <p class="hint">No signal indications are currently available for this route section.</p>
                 }
                 else
                 {
@@ -55,12 +55,19 @@
                     <ol>
                         @foreach (var signal in TrackMonitorSignals)
                         {
-                            <li><span>@signal.Label</span><strong>@signal.DistanceAhead.ToString("N0") m</strong></li>
+                            <li class="or-track-monitor-signal">
+                                <span><strong>@signal.Label</strong><small>@signal.Aspect</small></span>
+                                <strong>@signal.DistanceAhead.ToString("N0") m</strong>
+                                @if (signal.SpeedLimitKmh.HasValue)
+                                {
+                                    <small>@signal.SpeedLimitKmh.Value.ToString("N0") km/h</small>
+                                }
+                                <span class="or-track-monitor-detail">@signal.Detail</span>
+                            </li>
                         }
                     </ol>
-                    <p class="hint">Signal locations are taken from the route TDB and mapped onto the selected route. Live aspects and speed limits are withheld until the train's interlocking occupancy and native signal-script state are connected.</p>
-                }
-            </section>
+                    <p class="hint">Aspects use route occupancy, selected junctions, SIGCFG and supported native SIGSCR logic. Unsupported or unresolved states default restrictive.</p>
+                }            </section>
         }
         <section class="or-driving-instrument-strip" aria-label="Live train driving instruments">
             <div class="or-driving-speedometer">
@@ -342,12 +349,42 @@
         Math.Clamp(DisplayState.Cars[0].DistanceMeters, 0, MotionRoute?.LengthMeters ?? 0);
     private TrackNetworkRoute? trackMonitorProfileRoute;
     private TrackNetworkRouteProfile? trackMonitorProfile;
-    private IReadOnlyList<(string Label, double DistanceAhead)> TrackMonitorSignals
+    private RouteLoadResult? trackMonitorRuntimeRoute;
+    private SignalInterlockingController? trackMonitorInterlocking;
+    private const string PlayerSignalTrainId = "PLAYER";
+    private sealed record TrackMonitorSignal(string Label, double DistanceAhead, string Aspect, string Detail, double? SpeedLimitKmh);
+    private void EnsureTrackMonitorInterlocking()
+    {
+        if (Route is null || MotionRoute is null || ReferenceEquals(trackMonitorRuntimeRoute, Route))
+            return;
+        trackMonitorRuntimeRoute = Route;
+        trackMonitorInterlocking = null;
+        try
+        {
+            var interlocking = Route.Signalling.CreateInterlockingController();
+            var routeCircuits = MotionRoute.Segments.Select(segment => segment.Path.TrackNodeIndex).Distinct().ToArray();
+            var selectedBranches = new Dictionary<uint, uint>();
+            for (var index = 0; index + 1 < MotionRoute.Segments.Count; index++)
+            {
+                var junctionId = MotionRoute.Segments[index].ExitNodeIndex;
+                if (Route.TrackDatabase.TryGetNode(junctionId, out var node) &&
+                    node?.Kind == TrackNodeKind.Junction)
+                    selectedBranches[(uint)junctionId] = MotionRoute.Segments[index + 1].Path.TrackNodeIndex;
+            }
+            interlocking.TryReserveRoute(PlayerSignalTrainId, routeCircuits, selectedBranches);
+            trackMonitorInterlocking = interlocking;
+        }
+        catch (Exception)
+        {
+            trackMonitorInterlocking = null;
+        }
+    }
+    private IReadOnlyList<TrackMonitorSignal> TrackMonitorSignals
     {
         get
         {
             if (Route is null || MotionRoute is null || MotionRoute.Segments.Count == 0)
-                return Array.Empty<(string, double)>();
+                return Array.Empty<TrackMonitorSignal>();
             try
             {
                 if (!ReferenceEquals(trackMonitorProfileRoute, MotionRoute))
@@ -357,25 +394,45 @@
                 }
                 var profile = trackMonitorProfile;
                 if (profile is null)
-                    return Array.Empty<(string, double)>();
+                    return Array.Empty<TrackMonitorSignal>();
+                EnsureTrackMonitorInterlocking();
+                if (trackMonitorInterlocking is null)
+                    return Array.Empty<TrackMonitorSignal>();
+                var cars = DisplayState.Cars.Select((car, index) =>
+                {
+                    var length = index < CarAssets.Count ? CarAssets[index].Metadata?.LengthM ?? 20f : 20f;
+                    return new TrainCarRouteOccupancy(car.DistanceMeters,
+                        float.IsFinite(length) && length > 0 ? length : 20d);
+                }).ToArray();
+                var occupied = SignalOccupancyResolver.Resolve(MotionRoute, cars);
+                trackMonitorInterlocking.SetOccupiedCircuits(PlayerSignalTrainId, occupied);
+                var indications = Route.Signalling.Evaluate(
+                    trackMonitorInterlocking.Snapshot(), Route.SignalScripts, PlayerSignalTrainId);
                 var currentDistance = LeadRouteDistance;
-                return Route.Signalling.TrackCircuits
-                    .SelectMany(circuit => circuit.Signals)
-                    .Select(signal => profile.TryGetRouteDistanceForTrackNode(signal.TrackNodeIndex,
-                        signal.DistanceMeters, out var distance)
-                        ? (Signal: signal, Distance: distance)
-                        : (Signal: (RouteSignalHead?)null, Distance: 0d))
-                    .Where(item => item.Signal is not null && item.Distance >= currentDistance - 1)
+                return indications
+                    .Select(indication => profile.TryGetRouteDistanceForTrackNode(
+                        indication.Signal.TrackNodeIndex, indication.Signal.DistanceMeters, out var distance)
+                        ? (Indication: indication, Distance: distance)
+                        : (Indication: (RouteSignalIndication?)null, Distance: 0d))
+                    .Where(item => item.Indication is not null && item.Distance >= currentDistance - 1)
                     .OrderBy(item => item.Distance)
                     .Take(8)
-                    .Select((item, index) => ($"Signal {item.Signal!.TrackItemIndex}", Math.Max(0, item.Distance - currentDistance)))
-                    .ToArray();
+                    .Select(item =>
+                    {
+                        var indication = item.Indication!;
+                        var aspect = indication.NativeAspect ?? indication.Aspect.ToString().ToUpperInvariant();
+                        var speed = indication.SpeedLimitMetersPerSecond is >= 0
+                            ? indication.SpeedLimitMetersPerSecond.Value * 3.6
+                            : (double?)null;
+                        return new TrackMonitorSignal($"Signal {indication.Signal.TrackItemIndex}",
+                            Math.Max(0, item.Distance - currentDistance), aspect, indication.Reason, speed);
+                    }).ToArray();
             }
             catch (Exception)
             {
                 trackMonitorProfileRoute = null;
                 trackMonitorProfile = null;
-                return Array.Empty<(string, double)>();
+                return Array.Empty<TrackMonitorSignal>();
             }
         }
     }
