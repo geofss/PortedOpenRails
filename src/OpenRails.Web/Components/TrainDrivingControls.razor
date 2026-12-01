@@ -350,14 +350,17 @@
     private TrackNetworkRoute? trackMonitorProfileRoute;
     private TrackNetworkRouteProfile? trackMonitorProfile;
     private RouteLoadResult? trackMonitorRuntimeRoute;
+    private TrackNetworkRoute? trackMonitorRuntimePath;
     private SignalInterlockingController? trackMonitorInterlocking;
     private const string PlayerSignalTrainId = "PLAYER";
     private sealed record TrackMonitorSignal(string Label, double DistanceAhead, string Aspect, string Detail, double? SpeedLimitKmh);
     private void EnsureTrackMonitorInterlocking()
     {
-        if (Route is null || MotionRoute is null || ReferenceEquals(trackMonitorRuntimeRoute, Route))
+        if (Route is null || MotionRoute is null ||
+            (ReferenceEquals(trackMonitorRuntimeRoute, Route) && ReferenceEquals(trackMonitorRuntimePath, MotionRoute)))
             return;
         trackMonitorRuntimeRoute = Route;
+        trackMonitorRuntimePath = MotionRoute;
         trackMonitorInterlocking = null;
         try
         {
