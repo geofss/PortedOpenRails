@@ -248,6 +248,7 @@ export async function installDemoModel1(profileId = "default", progress = null) 
     const id = crypto.randomUUID();
     const archiveName = id + ".zip";
     const metadataName = id + ".json";
+    const indexName = id + ".index.json";
     const handle = await directory.getFileHandle(archiveName, { create: true });
     let writer;
     let completed = false;
@@ -310,6 +311,7 @@ export async function installDemoModel1(profileId = "default", progress = null) 
             try { if (writer) await writer.abort(); } catch { /* cleanup */ }
             try { await directory.removeEntry(archiveName); } catch { /* cleanup */ }
             try { await directory.removeEntry(metadataName); } catch { /* cleanup */ }
+            try { await directory.removeEntry(indexName); } catch { /* cleanup */ }
         }
     }
 }
