@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { getCameraPreset, getSavedCameraPreset, saveCameraPreset, setCameraPreset } from "../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js";
 
-assert.equal(getCameraPreset(), "overview");
+assert.equal(getCameraPreset(), "trackside", "the default camera follows the train at track level");
 assert.equal(getSavedCameraPreset(), "trackside", "missing storage defaults to a train-level trackside view");
 assert.equal(saveCameraPreset("cab"), false, "unsupported camera modes cannot be persisted");
 
