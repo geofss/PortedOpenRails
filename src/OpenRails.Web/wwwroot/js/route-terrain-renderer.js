@@ -677,7 +677,7 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   const centerZ=following?cameraFocus[2]:sceneCenterZ;
   // Keep the follow camera local to the consist. A route-wide 500 m view made
   // the locomotive too small to distinguish from the track overlay in gameplay.
-  const viewSpan=following?Math.min(span,180):span;
+  const viewSpan=following?Math.min(span,72):span;
   lastSceneSpan = viewSpan;
   const cos=Math.cos(rotation),sin=Math.sin(rotation);
   const cameraDistance=viewSpan*1.35/zoom,near=viewSpan*0.015,far=following?viewSpan*80:span*20,focal=cameraDistance*0.85;
