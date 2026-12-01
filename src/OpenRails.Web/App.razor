@@ -2350,10 +2350,9 @@
                     var metadata = await BrowserPackageRouteMetadataReader.ReadAsync(JS, package.Id, routePath, profileId: activeProfileId);
                     parsedRoutes.Add(new StagedRouteMetadata(routePath, metadata));
                 }
-                catch (Exception exception) when (exception is JSException || exception is IOException ||
-                    exception is InvalidDataException || exception is ArgumentException)
+                catch (Exception exception)
                 {
-                    rejectedRoutes.Add($"{routePath}: {exception.Message}");
+                    rejectedRoutes.Add($"{routePath}: {exception.GetType().Name}: {exception.Message}");
                 }
             }
 
@@ -2364,9 +2363,14 @@
             if (rejectedRoutes.Count > 0)
                 errorMessage = string.Join(" | ", rejectedRoutes.Take(5));
         }
-        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException || exception is ArgumentException)
+        catch (Exception exception)
         {
-            errorMessage = $"Could not index {package.FileName}: {exception.Message}";
+            // Browser storage APIs may throw DOMException types that do not map to
+            // the expected .NET exception filters. Keep the launcher alive and expose
+            // the exact failure instead of disconnecting the Blazor circuit.
+            indexedPackages.Remove(package.Id);
+            stagedRouteMetadata.Remove(package.Id);
+            errorMessage = $"Could not index {package.FileName} [{exception.GetType().Name}]: {exception.Message}";
         }
         finally
         {
