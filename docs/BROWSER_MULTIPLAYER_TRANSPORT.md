@@ -6,6 +6,7 @@
 - Incremental native Open Rails UTF-16LE framing (OpenRailsMessageFrameCodec). The length prefix counts UTF-16 code units, matching upstream .NET string.Length, not payload bytes.
 - Fragmented/coalesced TCP stream decoding, bounded frame sizes, strict UTF-16 decoding, and Unicode/surrogate-pair regression tests.
 - Native command-envelope parser (OpenRailsProtocol) covering all 31 command keywords dispatched by upstream Message.Decode. It preserves command payloads for simulation-layer handlers rather than pretending to implement those handlers.
+- Native MOVE payload parser for the upstream 13-field train-position records, including multiple trains per update, invariant-culture numeric validation and finite-value/range checks. WebMultiplayerClient exposes parsed movement updates through MovementReceived; simulation/renderer application is still pending.
 - Separate OpenRails.MultiplayerRelay ASP.NET Core service bridges WebSocket binary streams to a fixed configured native TCP server. It requires a 32-byte secret, exact origin allow-list, fixed upstream host/port, bounded concurrent sessions, binary-only traffic and message limits. It is not a public hosted service and must be deployed behind HTTPS/WSS in a trusted environment.
 
 ## Remaining full multiplayer parity
