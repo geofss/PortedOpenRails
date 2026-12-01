@@ -64,6 +64,10 @@ assert.match(driving, /IsKeyboardBinding\("ThrottleIncrease", args.Key\)/,
   "driving throttle commands must use the configured key map");
 assert.match(app, /optionsSnapshotKeyboardBindings[\s\S]*?CancelOptionsDialog[\s\S]*?browserKeyboardBindings = new Dictionary/,
   "cancelling Options must restore the keyboard assignments captured when the dialog opened");
+assert.match(app, /private void OpenOptionsDialog\(\)[\s\S]*?selectedOptionsTab = "General"/,
+  "opening Options must reset the active page to a valid default tab");
+assert.match(app, /or-options-backdrop[\s\S]*?or-options-dialog/,
+  "Options must render an explicit interactive backdrop beneath the modal");
 assert.match(driving, /KeyboardBindingLabel\("ThrottleIncrease"\)/,
   "the driving keyboard help must reflect the configured live throttle key");
 assert.match(driving, /IsKeyboardBinding\("EmergencyStop", args.Key\)/,
@@ -105,11 +109,13 @@ assert.match(cab, /ToggleCabLight/,
 
 
 
-assert.match(app, /selectedActivityMetadata\.PathId[\s\S]*?TraceMainRoute\(\)[\s\S]*?SelectNearest\(loadedRoute\.TrackNetwork, pathStart/,
-  "the selected Activity must resolve its native .pat path to a nearby TDB vector start");
+assert.match(app, /selectedActivityMetadata\.PathId[\s\S]*?TraceMainRoute\(\)[\s\S]*?SelectNearest\([\s\S]*?loadedRoute\.TrackNetwork, pathStart/,
+  "the selected Activity must resolve its native .pat path to nearby TDB vector starts");
+assert.match(app, /maximumResults: 16[\s\S]*?foreach \(var candidate in candidates\)[\s\S]*?candidateRoute\.IsDriveReady/,
+  "Activity resolution must try multiple nearby TDB vectors and select the first drive-ready route");
 assert.match(app, /selectedActivityStartTrackNodeIndex == selectedTrackNodeIndex[\s\S]*?selectedActivityStartReversed == reverseRouteStart/,
   "MainForm Start must be withheld if the user changes the route start away from the Activity's native path start");
-assert.match(app, /offset > 25[\s\S]*?Start is withheld/,
+assert.match(app, /candidate\.Offset <= 25[\s\S]*?no candidate is within the 25 m alignment limit/,
   "activity path binding must reject a mismatched .pat-to-TDB start rather than silently starting elsewhere");
 assert.match(app, /Native activity path start: TDB vector/,
   "the MainForm must show the resolved native activity starting vector and direction");
