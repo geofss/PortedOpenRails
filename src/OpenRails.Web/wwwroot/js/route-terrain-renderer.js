@@ -981,23 +981,19 @@ function drawTrackShapeBatches(batches,pixels,project){
       if(entry===undefined||entry===null) return 0;
       return Number(Array.isArray(entry)?entry[axis]:(axis===0?entry.x:entry.y))||0;
     };
-    const shapeVertexBuffer=getCachedGpuVertexBuffer(batch,()=>{
-      const packed=new Float32Array(vertexCount*14);
-      for(let vertex=0;vertex<vertexCount;vertex++){
-        const sourceOffset=vertex*5,targetOffset=vertex*14;
-        const worldX=batch.vertices[sourceOffset],worldY=batch.vertices[sourceOffset+1],worldZ=batch.vertices[sourceOffset+2];
-        packed[targetOffset]=worldX;packed[targetOffset+1]=worldY;packed[targetOffset+2]=worldZ;
-        packed[targetOffset+3]=batch.vertices[sourceOffset+3];packed[targetOffset+4]=batch.vertices[sourceOffset+4];
-        for(let channel=1;channel<4;channel++){
-          packed[targetOffset+3+channel*2]=channelValue(channel,vertex,0);
-          packed[targetOffset+4+channel*2]=channelValue(channel,vertex,1);
-        }
-        packed[targetOffset+11]=worldX;packed[targetOffset+12]=worldY;packed[targetOffset+13]=worldZ;
+    const packed=new Float32Array(vertexCount*14);
+    for(let vertex=0;vertex<vertexCount;vertex++){
+      const sourceOffset=vertex*5,targetOffset=vertex*14;
+      const worldX=batch.vertices[sourceOffset],worldY=batch.vertices[sourceOffset+1],worldZ=batch.vertices[sourceOffset+2];
+      packed[targetOffset]=worldX;packed[targetOffset+1]=worldY;packed[targetOffset+2]=worldZ;
+      packed[targetOffset+3]=batch.vertices[sourceOffset+3];packed[targetOffset+4]=batch.vertices[sourceOffset+4];
+      for(let channel=1;channel<4;channel++){
+        packed[targetOffset+3+channel*2]=channelValue(channel,vertex,0);
+        packed[targetOffset+4+channel*2]=channelValue(channel,vertex,1);
       }
-      return packed;
-    });
-    if(!shapeVertexBuffer) continue;
-    gl.bindBuffer(gl.ARRAY_BUFFER,shapeVertexBuffer);
+      packed[targetOffset+11]=worldX;packed[targetOffset+12]=worldY;packed[targetOffset+13]=worldZ;
+    }
+    gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STREAM_DRAW);
     const stride=56;
     for(let index=0;index<attributeLocations.length;index++)
       gl.vertexAttribPointer(attributeLocations[index],index===0||index===5?3:2,gl.FLOAT,false,stride,index===0?0:index===5?44:12+(index-1)*8);
