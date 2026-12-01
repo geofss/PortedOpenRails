@@ -29,6 +29,21 @@ public sealed class WorldShapeAssetLocatorTests
     }
 
     [Fact]
+    public void ResolvesRouteShapeReferencesWithShapesDirectoryPrefix()
+    {
+        var tile = new WorldTileData(
+            "ROUTES/Test/WORLD/W+000000+000000.w", 0, 0,
+            new[] { new StaticWorldObject(9, "SHAPES/yard/building.s", null, null, null, 0, 0) },
+            Array.Empty<TrackWorldObject>(), Array.Empty<string>());
+        using var store = CreateStore(("ROUTES/Test/SHAPES/yard/building.s", "route building"));
+
+        var result = new WorldShapeAssetLocator().Locate(store, "ROUTES/Test", new[] { tile });
+
+        Assert.Equal("ROUTES/Test/SHAPES/yard/building.s", Assert.Single(result.Found).Path);
+        Assert.Empty(result.Missing);
+    }
+
+    [Fact]
     public void PreservesSpecializedWorldObjectKindDuringShapeDiscovery()
     {
         var tile = new WorldTileData(
