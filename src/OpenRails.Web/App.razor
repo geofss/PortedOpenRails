@@ -1979,7 +1979,7 @@
         selectedExploreStartTrackNodeIndex = null;
         selectedExploreStartReversed = false;
         explorePathWarning = null;
-        isExploreMode = false;
+        isExploreMode = true;
         selectedServicePath = null;
         selectedActivityPath = null;
         selectedActivityStartTrackNodeIndex = null;
@@ -2036,6 +2036,10 @@
         selectedExplorePathId = ExploreDestinationChoices.FirstOrDefault()?.PathId;
         errorMessage = null;
         await BuildRouteNetworkAsync(route);
+        // Selecting a route defaults to Explore; resolve the selected native path only
+        // after its route track database has been loaded.
+        if (isExploreMode)
+            await ApplyExplorePathStartAsync();
     }
 
     private int SelectedRouteIndex => selectedRoute is null ? -1 : routeChoices.IndexOf(selectedRoute);
