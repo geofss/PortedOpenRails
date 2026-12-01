@@ -109,6 +109,9 @@ assert.match(cab, /ToggleCabLight/,
 
 
 
+assert.match(app, /private async Task SelectRoute\(RouteChoice route\)[\s\S]*?isExploreMode = true;[\s\S]*?await BuildRouteNetworkAsync\(route\);[\s\S]*?await ApplyExplorePathStartAsync\(\);/,
+  "route selection must default to Explore and resolve the selected native Explore path after loading the route TDB");
+
 assert.match(app, /selectedActivityMetadata\.PathId[\s\S]*?TraceMainRoute\(\)[\s\S]*?SelectNearest\([\s\S]*?loadedRoute\.TrackNetwork, pathStart/,
   "the selected Activity must resolve its native .pat path to nearby TDB vector starts");
 assert.match(app, /maximumResults: 16[\s\S]*?foreach \(var candidate in candidates\)[\s\S]*?candidateRoute\.IsDriveReady/,
