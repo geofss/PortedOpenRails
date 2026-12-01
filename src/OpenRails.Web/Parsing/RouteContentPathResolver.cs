@@ -22,6 +22,12 @@ internal static class RouteContentPathResolver
         var globalRelative = name.StartsWith(globalFolder + "/", StringComparison.OrdinalIgnoreCase)
             ? name[(globalFolder.Length + 1)..]
             : name;
+        var routeRelative = name;
+        var routePrefix = routeFolder + "/";
+        if (routeRelative.StartsWith(routePrefix, StringComparison.OrdinalIgnoreCase))
+            routeRelative = routeRelative[routePrefix.Length..];
+        if (routeRelative.StartsWith("SHAPES/", StringComparison.OrdinalIgnoreCase))
+            routeRelative = routeRelative["SHAPES/".Length..];
         var candidates = new List<string>();
         if (name.StartsWith("GLOBAL/", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("ROUTES/", StringComparison.OrdinalIgnoreCase))
@@ -32,7 +38,10 @@ internal static class RouteContentPathResolver
         }
         else
         {
-            candidates.Add(root + "/" + routeFolder + "/" + name);
+            candidates.Add(root + "/" + routeFolder + "/" + routeRelative);
+            candidates.Add(root + "/SHAPES/" + routeRelative);
+            if (!string.Equals(routeRelative, name, StringComparison.OrdinalIgnoreCase))
+                candidates.Add(root + "/" + routeFolder + "/" + name);
             candidates.Add((packageRoot.Length > 0 ? packageRoot + "/" : string.Empty) +
                 globalFolder + "/" + globalRelative);
             candidates.Add(globalFolder + "/" + globalRelative);
