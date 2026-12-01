@@ -19,12 +19,25 @@ public sealed class WebMultiplayerClient : IAsyncDisposable
     public event Action<string>? StatusChanged;
     public bool IsConnected => socket.State == WebSocketState.Open;
 
-    public async Task ConnectAsync(Uri endpoint, CancellationToken cancellationToken = default)
+    public Task ConnectAsync(Uri endpoint, CancellationToken cancellationToken = default)
+        => ConnectCoreAsync(endpoint, null, cancellationToken);
+
+    public Task ConnectWithRelayTokenAsync(Uri endpoint, string relayToken, CancellationToken cancellationToken = default)
+        => ConnectCoreAsync(endpoint, relayToken, cancellationToken);
+
+    private async Task ConnectCoreAsync(Uri endpoint, string? relayToken, CancellationToken cancellationToken)
     {
         if (endpoint.Scheme is not ("ws" or "wss"))
             throw new ArgumentException("Endpoint must use ws:// or wss://.", nameof(endpoint));
-        if (socket.State != WebSocketState.None && socket.State != WebSocketState.Closed)
-            throw new InvalidOperationException("Already connected or connecting.");
+        if (socket.State != WebSocketState.None)
+            throw new InvalidOperationException("A WebSocket client instance can connect only once.");
+        socket.Options.AddSubProtocol("openrails.v1");
+        if (relayToken is not null)
+        {
+            if (relayToken.Length < 32 || relayToken.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_' or '.')))
+                throw new ArgumentException("Relay token must be at least 32 URL-safe characters.", nameof(relayToken));
+            socket.Options.AddSubProtocol("bearer." + relayToken);
+        }
         StatusChanged?.Invoke("Connecting");
         await socket.ConnectAsync(endpoint, cancellationToken);
         receiveCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
