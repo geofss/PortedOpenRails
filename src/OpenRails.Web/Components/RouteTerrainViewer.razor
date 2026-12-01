@@ -241,7 +241,15 @@
     {
         if (IsVisible && !lastIsVisible && initialized && module is not null)
         {
-            try { await module.InvokeVoidAsync("refreshViewport"); await RefreshRendererDiagnosticsAsync(); }
+            try
+            {
+                await module.InvokeVoidAsync("refreshViewport");
+                await RefreshRendererDiagnosticsAsync();
+                // The viewer can be mounted while the launcher is hidden. Retry the
+                // first scene build as soon as preflight exposes a real canvas size.
+                if (!hasDrawn)
+                    await InvokeAsync(StateHasChanged);
+            }
             catch (JSException) { renderError = "The 3D viewport could not resize when the simulation screen opened."; }
         }
         lastIsVisible = IsVisible;
@@ -755,12 +763,18 @@
                     ReadDiagnosticInt(frameDiagnostics, "trackMeshVertices") > 0 ||
                     ReadDiagnosticInt(frameDiagnostics, "sceneryBatches") > 0 ||
                     ReadDiagnosticInt(frameDiagnostics, "rollingStockBatches") > 0;
-                if (canvasWidth <= 0 || canvasHeight <= 0 || !hasVisibleGeometry)
+                if (canvasWidth <= 0 || canvasHeight <= 0)
+                {
+                    // A hidden canvas reports 0x0. Do not mark the first frame as
+                    // complete: preflight visibility will trigger another render pass.
+                    hasDrawn = false;
+                    renderError = "The 3D viewport is waiting for a visible canvas size; the launcher will remain open.";
+                    return;
+                }
+                if (!hasVisibleGeometry)
                 {
                     hasDrawn = true;
-                    renderError = canvasWidth <= 0 || canvasHeight <= 0
-                        ? "The 3D viewport is waiting for a visible canvas size; the launcher will remain open."
-                        : "The 3D renderer initialized, but no route geometry reached the first frame. Check route terrain, track and asset diagnostics; the launcher will remain open.";
+                    renderError = "The 3D renderer initialized, but no route geometry reached the first frame. Check route terrain, track and asset diagnostics; the launcher will remain open.";
                     await RefreshRendererDiagnosticsAsync();
                     await InvokeAsync(StateHasChanged);
                     return;
