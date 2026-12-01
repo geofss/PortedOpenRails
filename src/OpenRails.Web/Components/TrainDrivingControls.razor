@@ -12,7 +12,13 @@
         <span>Open Rails</span>
     </div>
     <div class="or-driving-window-body">
-        <p class="hint">Browser-connected controls · traction, pneumatic braking, and consist dynamics</p>        @if (AiServiceRoutePlan is not null)
+        <p class="hint">Browser-connected controls · traction, pneumatic braking, and consist dynamics</p>
+        @if (CabView is not null && ContentStore is not null)
+        {
+            <div class="or-driving-cab" aria-label="Native locomotive cab while driving">
+                <CabViewPanel Store="ContentStore" Definition="CabView" Controller="Controller" />
+            </div>
+        }        @if (AiServiceRoutePlan is not null)
         {
             <div class="driving-settings" aria-label="AI service path following">
                 <label>
@@ -201,6 +207,7 @@
 @code {
     [Parameter, EditorRequired] public BrowserTrainDrivingController Controller { get; set; } = default!;
     [Parameter] public ConsistMetadata? Consist { get; set; }
+    [Parameter] public CabViewDefinition? CabView { get; set; }
     [Parameter] public IVirtualContentStore? ContentStore { get; set; }
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
     [Parameter] public string StorageKey { get; set; } = "default";
