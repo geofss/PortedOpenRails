@@ -45,7 +45,8 @@
         {
             <section class="or-track-monitor" aria-label="Track monitor">
                 <div class="or-track-monitor-heading"><strong>Track Monitor</strong><span>Route signals</span></div>
-                @if (TrackMonitorSignals.Count == 0)
+                @{ var trackMonitorSignals = TrackMonitorSignals; }
+                @if (trackMonitorSignals.Count == 0)
                 {
                     <p class="hint">No signal indications are currently available for this route section.</p>
                 }
@@ -53,7 +54,7 @@
                 {
                     <div class="or-track-monitor-current"><span>Route distance</span><strong>@LeadRouteDistance.ToString("N0") m</strong></div>
                     <ol>
-                        @foreach (var signal in TrackMonitorSignals)
+                        @foreach (var signal in trackMonitorSignals)
                         {
                             <li class="or-track-monitor-signal">
                                 <span><strong>@signal.Label</strong><small>@signal.Aspect</small></span>
@@ -401,7 +402,7 @@
                 EnsureTrackMonitorInterlocking();
                 if (trackMonitorInterlocking is null)
                     return Array.Empty<TrackMonitorSignal>();
-                var cars = DisplayState.Cars.Select((car, index) =>
+                var cars = Controller.State.Cars.Select((car, index) =>
                 {
                     var length = index < CarAssets.Count ? CarAssets[index].Metadata?.LengthM ?? 20f : 20f;
                     return new TrainCarRouteOccupancy(car.DistanceMeters,
