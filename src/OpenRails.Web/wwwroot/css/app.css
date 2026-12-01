@@ -1538,9 +1538,11 @@ body { display: block; place-items: initial; overflow-x: hidden; }
     position: fixed;
     inset: 0;
     z-index: 999;
+    pointer-events: none;
     background: rgb(0 0 0 / 32%);
 }
 .or-options-dialog {
+    pointer-events: auto;
     position: fixed;
     z-index: 1000;
     top: 50%;
