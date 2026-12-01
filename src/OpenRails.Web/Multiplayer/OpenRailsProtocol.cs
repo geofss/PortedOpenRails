@@ -27,7 +27,7 @@ public static class OpenRailsProtocol
             throw new InvalidDataException("Open Rails multiplayer message length is invalid.");
 
         var separator = message.IndexOf(' ');
-        if (separator <= 0 || separator == message.Length - 1)
+        if (separator <= 0)
             throw new InvalidDataException("Open Rails multiplayer message must contain a command and payload.");
 
         var command = message[..separator];
@@ -35,9 +35,6 @@ public static class OpenRailsProtocol
             throw new InvalidDataException($"Unsupported Open Rails multiplayer command '{command}'.");
 
         var payload = message[(separator + 1)..];
-        if (payload.Any(char.IsControl) && command is not ("TEXT" or "MESSAGE"))
-            throw new InvalidDataException("Control characters are not permitted in this multiplayer payload.");
-
         return new OpenRailsProtocolMessage(command, payload);
     }
 
@@ -47,7 +44,7 @@ public static class OpenRailsProtocol
         ArgumentNullException.ThrowIfNull(payload);
         if (!Commands.Contains(command))
             throw new ArgumentException($"Unsupported Open Rails multiplayer command '{command}'.", nameof(command));
-        if (payload.Length == 0 || payload.Length > 999_990)
+        if (payload.Length > 999_990)
             throw new ArgumentOutOfRangeException(nameof(payload));
         return command + " " + payload;
     }
