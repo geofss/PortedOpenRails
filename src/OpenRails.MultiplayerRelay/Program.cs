@@ -37,7 +37,7 @@ app.Map("/ws", async context =>
         return;
     }
 
-    var origin = context.Request.Headers.Origin.ToString();
+    var origin = context.Request.Headers["Origin"].ToString();
     if (!origins.Contains(origin))
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
