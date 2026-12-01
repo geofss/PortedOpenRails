@@ -44,7 +44,7 @@ app.Map("/ws", async context =>
         return;
     }
 
-    var offered = context.Request.Headers.SecWebSocketProtocol
+    var offered = context.Request.Headers["Sec-WebSocket-Protocol"]
         .ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     var suppliedToken = offered.FirstOrDefault(value => value.StartsWith("bearer.", StringComparison.Ordinal));
     if (!offered.Contains("openrails.v1", StringComparer.Ordinal) || suppliedToken is null
