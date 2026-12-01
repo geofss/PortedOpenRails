@@ -15,9 +15,12 @@
         <p class="hint">Browser-connected controls · traction, pneumatic braking, and consist dynamics</p>
         @if (CabView is not null && ContentStore is not null)
         {
-            <div class="or-driving-cab" aria-label="Native locomotive cab while driving">
-                <CabViewPanel Store="ContentStore" Definition="CabView" Controller="Controller" />
-            </div>
+            <details class="or-driving-cab-details">
+                <summary>Cab view · original locomotive artwork and controls</summary>
+                <div class="or-driving-cab" aria-label="Native locomotive cab while driving">
+                    <CabViewPanel Store="ContentStore" Definition="CabView" Controller="Controller" />
+                </div>
+            </details>
         }        @if (AiServiceRoutePlan is not null)
         {
             <div class="driving-settings" aria-label="AI service path following">
