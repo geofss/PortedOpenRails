@@ -1283,9 +1283,10 @@
 
         var frameBuilder = new RollingStockRenderFrameBuilder();
         RollingStockRenderFrame frame;
-        if (MotionRoute is not null)
+        var sessionRoute = ResolveSessionMotionRoute();
+        if (sessionRoute is not null)
         {
-            frame = frameBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, MotionRoute,
+            frame = frameBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, sessionRoute,
                 MotionState, rollingStockTextureAssets, SceneAnimationTimeSeconds,
                 animationClipIndex: 0, cameraPosition: cameraPosition);
         }
