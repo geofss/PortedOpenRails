@@ -159,9 +159,12 @@ export async function listArchives(profileId = "default") {
         } catch (error) { if (error?.name !== "NotFoundError") throw error; }
     }
     const packages = new Map();
+    let scannedEntries = 0;
+    const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
     for (const directory of directories) {
         const metadataById = new Map();
         for await (const [name, handle] of directory.entries()) {
+            if (++scannedEntries % 128 === 0) await yieldToBrowser();
             if (!name.endsWith(".json") || name.endsWith(".index.json") || handle.kind !== "file") continue;
             try {
                 const metadata = JSON.parse(await (await handle.getFile()).text());
@@ -170,6 +173,7 @@ export async function listArchives(profileId = "default") {
             } catch { /* A damaged metadata file can be rebuilt from its matching ZIP. */ }
         }
         for await (const [name, handle] of directory.entries()) {
+            if (++scannedEntries % 128 === 0) await yieldToBrowser();
             if (!name.toLowerCase().endsWith(".zip") || handle.kind !== "file") continue;
             const id = name.slice(0, -4);
             try { validateArchiveId(id); } catch { continue; }
@@ -300,7 +304,7 @@ export async function installDemoModel1(profileId = "default", progress = null) 
             throw new Error("Demo Model 1 prebuilt index download failed (HTTP " + indexResponse.status + ").");
         const prebuilt = await indexResponse.json();
         const installedIndex = { version: 1, id, entries: prebuilt.entries };
-        validateStoredIndex(installedIndex, id, transferred);
+        await validateStoredIndex(installedIndex, id, transferred);
         const indexHandle = await directory.getFileHandle(id + ".index.json", { create: true });
         const indexWriter = await indexHandle.createWritable();
         try {
