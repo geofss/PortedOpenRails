@@ -96,6 +96,7 @@ assert.deepEqual(getCanvasBackingSize(0, 100), { width: 1, height: 1 });
 const rendererSource = await readFile(new URL("../src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js", import.meta.url), "utf8");
 assert.match(rendererSource, /gl = program = terrainProgram = waterProgram = shapeProgram = canvasRef = null;/,
   "cleanup must clear every cached WebGL program before the renderer is initialized again");
+assert.match(rendererSource, /trackLinePoints: \(storedTerrainLines\?\.length \?\? 0\) \/ 3,[\s\S]*?trackMeshVertices: \(storedTrackMesh\?\.vertices\?\.length \?\? 0\) \/ 3,/ , "empty geometry diagnostics must report zero rather than JSON null");
 assert.match(rendererSource, /vNormal=normal/ , "terrain shader must receive native vertex normals");
 assert.match(rendererSource, /dFdx\(vWorldPosition\)/, "textured diffuse materials must derive face lighting from world-space geometry");
 assert.match(rendererSource, /uniform bool diffuseLighting/, "native TexDiff shader modes must enable diffuse lighting");
