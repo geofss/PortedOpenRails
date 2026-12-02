@@ -402,7 +402,7 @@ async function readStoredIndex(directory, id, profileId) {
         throw new Error("Staged archive or metadata does not match the stored index.");
     }
 
-    const entriesByPath = validateStoredIndex(index, id, archiveFile.size);
+    const entriesByPath = await validateStoredIndex(index, id, archiveFile.size);
     const context = { index, entriesByPath, archiveFile };
     archiveContextCache.set(cacheKey, context);
     while (archiveContextCache.size > MAX_CACHED_ARCHIVE_CONTEXTS) {
