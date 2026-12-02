@@ -203,6 +203,24 @@
     private int lastViewDistanceKm = 12;
     private string? TerrainSeasonFolder;
     [Parameter] public TrackNetworkRoute? MotionRoute { get; set; }
+    [Parameter] public uint? SessionStartTrackNodeIndex { get; set; }
+    [Parameter] public bool SessionStartReversed { get; set; }
+
+    private TrackNetworkRoute? ResolveSessionMotionRoute()
+    {
+        if (MotionRoute is not null) return MotionRoute;
+        if (SessionStartTrackNodeIndex is not { } startNode || startNode == 0) return null;
+        try
+        {
+            return new TrackNetworkRouteBuilder().Build(Route.TrackNetwork, startNode,
+                startReversed: SessionStartReversed, autoResolveGeometricJunctionTies: true);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
+        {
+            rollingStockIssues.Add($"Selected session start TrackNode {startNode} could not be built for train placement: {exception.Message}");
+            return null;
+        }
+    }
     private TrainConsistMotionState? lastMotionState;
     private RouteLoadResult? lastRoute;
     private TrackNetworkRoute? lastMotionRoute;
@@ -633,9 +651,10 @@
                         }
                     }
 
-                    selectedTrackPath = Route.TrackNetwork.VectorPaths
-                        .OrderByDescending(path => path.LengthMeters)
-                        .FirstOrDefault();
+                    // Never place the consist on an arbitrary longest route path.
+                    // Use the connected route for the selected Activity/Explore/Timetable start.
+                    var sessionMotionRoute = ResolveSessionMotionRoute();
+                    selectedTrackPath = sessionMotionRoute?.Segments.FirstOrDefault()?.Path;
                     if (selectedTrackPath is null)
                     {
                         rollingStockIssues.Add("No route vector path is available for rolling-stock placement.");
@@ -643,13 +662,16 @@
                     else
                     {
                         var placementBuilder = new RollingStockTrackPlacementBuilder();
-                        var placementResult = MotionRoute is not null
+                        var placementResult = sessionMotionRoute is not null
                             ? MotionState is null
-                                ? placementBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, MotionRoute)
-                                : placementBuilder.BuildAtMotionState(Consist, CarAssets, rollingStockMeshesByUid, MotionRoute, MotionState)
-                            : MotionState is null
-                                ? placementBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, selectedTrackPath)
-                                : placementBuilder.BuildAtMotionState(Consist, CarAssets, rollingStockMeshesByUid, selectedTrackPath, MotionState);
+                                ? placementBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, sessionMotionRoute)
+                                : placementBuilder.BuildAtMotionState(Consist, CarAssets, rollingStockMeshesByUid, sessionMotionRoute, MotionState)
+                            : selectedTrackPath is null
+                                ? new RollingStockTrackPlacementResult(Array.Empty<TrackShapePlacement>(),
+                                    new[] { "The selected session start has no connected TDB route; train placement was not guessed." }, 0)
+                                : MotionState is null
+                                    ? placementBuilder.Build(Consist, CarAssets, rollingStockMeshesByUid, selectedTrackPath)
+                                    : placementBuilder.BuildAtMotionState(Consist, CarAssets, rollingStockMeshesByUid, selectedTrackPath, MotionState);
                         rollingStockPlacements.AddRange(placementResult.Placements);
                         rollingStockIssues.AddRange(placementResult.Issues);
                     }
@@ -1243,8 +1265,9 @@
             if (selectedTrackPath is not null)
                 return builder.BuildAtMotionState(Consist, CarAssets, rollingStockMeshesByUid, selectedTrackPath, MotionState);
         }
-        if (MotionRoute is not null)
-            return builder.Build(Consist, CarAssets, rollingStockMeshesByUid, MotionRoute);
+        var sessionRoute = ResolveSessionMotionRoute();
+        if (sessionRoute is not null)
+            return builder.Build(Consist, CarAssets, rollingStockMeshesByUid, sessionRoute);
         return selectedTrackPath is null ? null :
             builder.Build(Consist, CarAssets, rollingStockMeshesByUid, selectedTrackPath);
     }
