@@ -9,7 +9,7 @@ namespace OpenRails.Web.Content;
 /// </summary>
 public static class BrowserPackageArchiveContentStore
 {
-    private const string IndexerModule = "./js/route-package-indexer.js?v=bf47fe0";
+    private const string IndexerModule = "./js/route-package-indexer.js?v=f006bf4";
 
     public static async Task<IReadOnlyList<string>> ListPathsAsync(
         IJSRuntime js,

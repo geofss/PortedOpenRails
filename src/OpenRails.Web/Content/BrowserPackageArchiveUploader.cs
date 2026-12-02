@@ -12,7 +12,7 @@ public static class BrowserPackageArchiveUploader
     public static async Task<IReadOnlyList<StoredBrowserPackage>> ListAsync(IJSRuntime js, string profileId)
     {
         ArgumentNullException.ThrowIfNull(js);
-        var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
+        var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js?v=f006bf4");
         try
         {
             return await module.InvokeAsync<StoredBrowserPackage[]>("listArchives", profileId);
