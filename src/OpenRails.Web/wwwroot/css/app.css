@@ -1353,13 +1353,36 @@ button:hover:not(:disabled),
   .or-mainform-command-groups > .or-mainform-group.or-notifications { flex: 0 0 38%; }
 }
 
-/* Preflight keeps the launcher visible until the renderer completes its first frame. */
-.simulation-screen.simulation-preflight:not([hidden]){position:fixed;left:16px;right:16px;bottom:16px;inset:auto 16px 16px;z-index:2000;display:block;width:auto;height:auto;max-height:52vh;min-height:0;overflow:auto;margin:0;padding:10px;box-sizing:border-box;border:1px solid #888;background:#f4f4f4;color:#202020}
-.simulation-preflight .route-world-view{position:relative;inset:auto;display:block;width:100%;height:auto;min-height:0;margin:0;padding:0;background:#080d12}
-.simulation-preflight .route-world-view>h3,.simulation-preflight .route-world-view>p.hint,.simulation-preflight .route-world-advanced{display:block}
-.simulation-preflight .route-world-canvas{display:block;box-sizing:border-box;width:100%;max-width:100%;height:280px;min-height:280px;margin:0}
-.simulation-preflight .route-camera-presets,.simulation-preflight #driving-controls{display:none}
-.simulation-preflight .route-render-live-diagnostics,.simulation-preflight .route-world-view>.error{display:block;margin:8px 0 0;padding:8px;border:1px solid #999;background:#fff;color:#202020;overflow-wrap:anywhere}
+/* Preflight is a full-size game viewport too. Diagnostics stay as an overlay;
+   they must never shrink the WebGL canvas or hold the renderer in a half-window. */
+.simulation-screen.simulation-preflight:not([hidden]) {
+    position: fixed; inset: 0; z-index: 2000; display: block;
+    width: 100vw; height: 100vh; height: 100dvh; max-height: none;
+    overflow: hidden; margin: 0; padding: 0; border: 0;
+    box-sizing: border-box; background: #080d12; color: #edf3f7;
+}
+.simulation-preflight .route-world-view {
+    position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+    min-height: 0; margin: 0; padding: 0; background: #080d12;
+}
+.simulation-preflight .route-world-view > h3,
+.simulation-preflight .route-world-view > p.hint,
+.simulation-preflight .route-world-advanced { display: none; }
+.simulation-preflight .route-world-canvas {
+    display: block; box-sizing: border-box; width: 100%; max-width: none;
+    height: 100%; min-height: 0; margin: 0; border-radius: 0;
+}
+.simulation-preflight .route-camera-presets {
+    display: flex; position: absolute; top: 12px; right: 12px; left: auto; z-index: 2010;
+}
+.simulation-preflight #driving-controls { display: none; }
+.simulation-preflight .route-render-live-diagnostics,
+.simulation-preflight .route-world-view > .error {
+    display: block; position: absolute; left: 12px; top: 12px; z-index: 2020;
+    max-width: min(620px, calc(100vw - 220px)); margin: 0; padding: 9px 12px;
+    border: 1px solid #657987; background: rgba(8, 13, 18, .88);
+    color: #edf3f7; overflow-wrap: anywhere;
+}
 
 /* Driving HUD: classic Open Rails-style floating information window and native cab toggle. */
 .simulation-screen #driving-controls {
