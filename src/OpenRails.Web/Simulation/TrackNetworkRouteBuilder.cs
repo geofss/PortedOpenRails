@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace OpenRails.Web.Simulation;
 
 /// <summary>
@@ -55,17 +57,11 @@ public sealed class TrackNetworkRouteBuilder
         ArgumentNullException.ThrowIfNull(network);
         if (maximumSegments <= 0)
             throw new ArgumentOutOfRangeException(nameof(maximumSegments));
-        if (network.VectorPaths.Any(path => path is null ||
-            !double.IsFinite(path.LengthMeters) || path.LengthMeters <= 0))
-            throw new InvalidDataException("Track network contains a vector path with invalid length metadata.");
-
-        var byNode = network.VectorPaths.ToDictionary(path => path.TrackNodeIndex);
-        var pathsByConnectedNode = network.VectorPaths
-            .Where(path => path.ConnectedNodeIndices.Count == 2)
-            .SelectMany(path => path.ConnectedNodeIndices.Distinct()
-                .Select(nodeIndex => (NodeIndex: nodeIndex, Path: path)))
-            .GroupBy(item => item.NodeIndex)
-            .ToDictionary(group => group.Key, group => group.Select(item => item.Path).ToArray());
+        // Activity path matching may test several nearby TDB vectors. Rebuilding
+        // these maps for every candidate made route resolution O(candidates × network).
+        var networkIndex = NetworkIndexes.GetValue(network, static value => new NetworkIndex(value));
+        var byNode = networkIndex.ByNode;
+        var pathsByConnectedNode = networkIndex.PathsByConnectedNode;
         if (!byNode.TryGetValue(startingTrackNodeIndex, out var first))
             throw new ArgumentException(
                 $"TrackNode {startingTrackNodeIndex} is not a vector path in this network.",
@@ -223,6 +219,30 @@ public sealed class TrackNetworkRouteBuilder
             Array.AsReadOnly(diagnostics.ToArray()),
             length,
             pendingJunctionNodeIndex);
+    }
+
+    private static readonly ConditionalWeakTable<TrackNetwork, NetworkIndex> NetworkIndexes = new();
+
+    private sealed class NetworkIndex
+    {
+        public IReadOnlyDictionary<uint, TrackVectorPath> ByNode { get; }
+        public IReadOnlyDictionary<int, TrackVectorPath[]> PathsByConnectedNode { get; }
+
+        public NetworkIndex(TrackNetwork network)
+        {
+            var paths = network.VectorPaths;
+            if (paths.Any(path => path is null ||
+                !double.IsFinite(path.LengthMeters) || path.LengthMeters <= 0))
+                throw new InvalidDataException("Track network contains a vector path with invalid length metadata.");
+
+            ByNode = paths.ToDictionary(path => path.TrackNodeIndex);
+            PathsByConnectedNode = paths
+                .Where(path => path.ConnectedNodeIndices.Count == 2)
+                .SelectMany(path => path.ConnectedNodeIndices.Distinct()
+                    .Select(nodeIndex => (NodeIndex: nodeIndex, Path: path)))
+                .GroupBy(item => item.NodeIndex)
+                .ToDictionary(group => group.Key, group => group.Select(item => item.Path).ToArray());
+        }
     }
 
     private static TrackWorldPosition? GetStartPosition(TrackVectorPath path, bool reversed) =>

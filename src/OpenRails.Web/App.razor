@@ -1083,12 +1083,26 @@
 
     private async Task StartSelectedSessionAsync()
     {
-        if (drivingControls is null) return;
         if (!CanStartSelectedMode)
         {
             await InvokeAsync(StateHasChanged);
             return;
         }
+
+        // The controls component is rendered from CanDriveLoadedRoute. Allow
+        // Blazor one render turn to attach its @ref after Activity/Explore setup.
+        if (drivingControls is null)
+        {
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
+        }
+        if (drivingControls is null)
+        {
+            routeBuildMessage = "Train controls are not attached yet. Wait for the launcher to finish rendering, then press Start again.";
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
         simulationPreflight = true;
         simulationStarted = false;
         await InvokeAsync(StateHasChanged);
@@ -1775,7 +1789,10 @@
     private ConsistMetadata? SelectedConsist =>
         !isActivityMode && selectedTimetableTrainDefinition is not null
             ? selectedTimetableConsist
-            : consistCatalog?.Consists.FirstOrDefault(consist => consist.Name == selectedConsistName) ??
+            : consistCatalog?.Consists.FirstOrDefault(consist =>
+                  string.Equals(consist.Name, selectedConsistName, StringComparison.OrdinalIgnoreCase) &&
+                  consist.Cars.Any(car => car.IsEngine)) ??
+              consistCatalog?.Consists.FirstOrDefault(consist => consist.Cars.Any(car => car.IsEngine)) ??
               consistCatalog?.Consists.FirstOrDefault();
     private IReadOnlyList<ConsistCarAssetReference> SelectedConsistCarAssets =>
         !isActivityMode && selectedTimetableTrainDefinition is not null
@@ -3199,10 +3216,19 @@
                 lastActivitySimulationTime = drivingController?.SimulationTimeSeconds ?? 0;
             }
         }
-        catch (Exception exception) when (exception is IOException || exception is InvalidDataException ||
-            exception is ArgumentException)
+        catch (Exception exception) when (exception is not OperationCanceledException &&
+            exception is not OutOfMemoryException && exception is not StackOverflowException)
         {
-            activityParseError = $"Could not parse activity header: {exception.Message}";
+            selectedActivityMetadata = null;
+            selectedActivityEvents = null;
+            selectedActivityStartTrackNodeIndex = null;
+            selectedActivityStartReversed = false;
+            activityExecution = null;
+            activityStationStopTracker = null;
+            activityStationStopProgress = null;
+            activityPathWarning = null;
+            activityParseError = $"Could not load Activity '{selectedActivityPath}': {exception.GetType().Name}: {exception.Message}";
+            InitializeSimulationSetup();
         }
     }
 

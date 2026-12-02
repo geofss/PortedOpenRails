@@ -211,5 +211,10 @@ public sealed record RouteLoadOptions(
     public static RouteLoadOptions ViewportStreaming { get; } = new(
         LoadTerrainMeshes: false,
         LoadTerrainTextures: false,
-        LoadWorldScenery: false);
+        LoadWorldScenery: false)
+    {
+        // Retain original track geometry but bound the eager decoded texture
+        // working set. Terrain and scenery remain deferred to viewport streaming.
+        MaximumTrackShapeTextureBytes = 96L * 1024 * 1024
+    };
 }
