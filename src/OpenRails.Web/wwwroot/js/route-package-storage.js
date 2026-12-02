@@ -144,41 +144,35 @@ function validateArchiveId(id) {
 }
 
 export async function listArchives(profileId = "default") {
-    if (!("storage" in navigator) || typeof navigator.storage.getDirectory !== "function") {
-        return [];
-    }
+    if (!("storage" in navigator) || typeof navigator.storage.getDirectory !== "function") return [];
     const root = await navigator.storage.getDirectory();
-    let directory;
-    try {
-        directory = await getProfileDirectory(root, profileId);
-    } catch (error) {
-        if (error?.name === "NotFoundError") return [];
-        throw error;
-    }
-
-    const packages = [];
-    for await (const [name, handle] of directory.entries()) {
-        if (!name.endsWith(".json") || handle.kind !== "file") continue;
+    const directories = [];
+    try { directories.push(await getProfileDirectory(root, profileId)); }
+    catch (error) { if (error?.name !== "NotFoundError") throw error; }
+    // Read pre-profile Default archives in place; do not copy or re-upload them.
+    if (profileId === "default") {
         try {
-            const metadata = JSON.parse(await (await handle.getFile()).text());
-            const id = validateArchiveId(metadata.id);
-            const archiveName = `${id}.zip`;
-            const recordedSize = Number(metadata.sizeBytes);
-            if (!Number.isSafeInteger(recordedSize) || recordedSize <= 0) continue;
-            const archiveHandle = await directory.getFileHandle(archiveName);
-            const archiveFile = await archiveHandle.getFile();
-            if (archiveFile.size !== recordedSize) continue;
-            packages.push({
-                id,
-                fileName: safeDisplayName(metadata.fileName),
-                sizeBytes: recordedSize,
-                persistentStorageGranted: metadata.persistentStorageGranted === true
-            });
-        } catch {
-            // Ignore stale or incomplete metadata records.
+            const legacy = await root.getDirectoryHandle(DIRECTORY_NAME);
+            if (!directories.includes(legacy)) directories.push(legacy);
+        } catch (error) { if (error?.name !== "NotFoundError") throw error; }
+    }
+    const packages = new Map();
+    for (const directory of directories) {
+        for await (const [name, handle] of directory.entries()) {
+            if (!name.endsWith(".json") || handle.kind !== "file") continue;
+            try {
+                const metadata = JSON.parse(await (await handle.getFile()).text());
+                const id = validateArchiveId(metadata.id);
+                const recordedSize = Number(metadata.sizeBytes);
+                if (!Number.isSafeInteger(recordedSize) || recordedSize <= 0) continue;
+                const archiveFile = await (await directory.getFileHandle(id + ".zip")).getFile();
+                if (archiveFile.size !== recordedSize) continue;
+                packages.set(id, { id, fileName: safeDisplayName(metadata.fileName), sizeBytes: recordedSize,
+                    persistentStorageGranted: metadata.persistentStorageGranted === true });
+            } catch { /* Ignore stale or incomplete metadata records. */ }
         }
     }
-    return packages.sort((a, b) => a.fileName.localeCompare(b.fileName));
+    return [...packages.values()].sort((a, b) => a.fileName.localeCompare(b.fileName));
 }
 
 export async function deleteArchive(id, profileId = "default") {

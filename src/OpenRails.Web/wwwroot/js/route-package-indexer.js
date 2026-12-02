@@ -11,6 +11,24 @@ async function getProfileDirectory(root, profileId, create = false) {
     if (typeof profiles.getDirectoryHandle !== "function") return profiles;
     return profiles.getDirectoryHandle(profileDirectoryName(profileId), { create });
 }
+
+async function resolveArchiveDirectory(root, id, profileId) {
+    let profileDirectory = null;
+    try { profileDirectory = await getProfileDirectory(root, profileId); }
+    catch (error) { if (error?.name !== "NotFoundError") throw error; }
+    if (profileDirectory) {
+        try { await profileDirectory.getFileHandle(id + ".json"); return profileDirectory; }
+        catch (error) { if (error?.name !== "NotFoundError") throw error; }
+    }
+    // Legacy Default archives were stored directly in the package directory.
+    if (profileId === "default") {
+        const legacy = await root.getDirectoryHandle(DIRECTORY_NAME);
+        await legacy.getFileHandle(id + ".json");
+        return legacy;
+    }
+    throw new DOMException("Stored archive metadata was not found in this profile.", "NotFoundError");
+}
+
 const MAX_ENTRIES = 100_000;
 const MAX_CENTRAL_DIRECTORY_BYTES = 256 * 1024 * 1024;
 const EOCD_SIGNATURE = 0x06054b50;
@@ -96,7 +114,7 @@ export async function inspectArchive(id, profileId = "default") {
     const root = await navigator.storage.getDirectory();
     // Ensure profile directories exist; missing OPFS directories otherwise surface as
     // opaque NotFoundError failures during bundled-route indexing.
-    const directory = await getProfileDirectory(root, profileId, true);
+    const directory = await resolveArchiveDirectory(root, id, profileId);
     const metadataFile = await (await directory.getFileHandle(id + ".json")).getFile();
     const metadata = JSON.parse(await metadataFile.text());
     if (validateId(metadata.id) !== id) throw new Error("Staged archive metadata does not match its identifier.");
@@ -404,7 +422,7 @@ export function clearArchiveContextCache() {
 export async function listEntries(id, profileId = "default") {
     validateId(id);
     const root = await navigator.storage.getDirectory();
-    const directory = await getProfileDirectory(root, profileId);
+    const directory = await resolveArchiveDirectory(root, id, profileId);
     const index = await readStoredIndex(directory, id, profileId);
     return index.index.entries.map(entry => entry.path);
 }
@@ -412,7 +430,7 @@ export async function listEntries(id, profileId = "default") {
 export async function listEntryDescriptors(id, profileId = "default") {
     validateId(id);
     const root = await navigator.storage.getDirectory();
-    const directory = await getProfileDirectory(root, profileId);
+    const directory = await resolveArchiveDirectory(root, id, profileId);
     const index = await readStoredIndex(directory, id, profileId);
     return index.index.entries.map(entry => ({
         path: entry.path,
@@ -434,7 +452,7 @@ async function readValidatedEntryBlob(id, requestedPath, profileId, maximumBytes
     validateId(id);
     const normalized = normalizeEntryPath(requestedPath);
     const root = await navigator.storage.getDirectory();
-    const directory = await getProfileDirectory(root, profileId);
+    const directory = await resolveArchiveDirectory(root, id, profileId);
     const context = await readStoredIndex(directory, id, profileId);
     const key = normalized.toLocaleLowerCase("en-US");
     const entry = context.entriesByPath.get(key);
