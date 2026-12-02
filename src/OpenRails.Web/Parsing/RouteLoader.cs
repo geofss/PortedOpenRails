@@ -211,14 +211,10 @@ public sealed record RouteLoadOptions(
     public static RouteLoadOptions ViewportStreaming { get; } = new(
         LoadTerrainMeshes: false,
         LoadTerrainTextures: false,
-        LoadWorldScenery: false,
-        LoadTrackShapeMeshes: false)
+        LoadWorldScenery: false)
     {
-        // Avoid materializing every route-wide track shape and ACE texture in the
-        // WebAssembly heap before the viewport knows what is visible. The selected
-        // locomotive and carriage meshes are loaded separately by RouteTerrainViewer.
-        // Track-shape viewport streaming is a separate follow-up; topology and track
-        // lines remain available and the native rolling-stock geometry stays enabled.
-        MaximumTrackShapeTextureBytes = 0
+        // Keep original track geometry available while bounding the eager decoded
+        // texture working set. Terrain and scenery remain deferred to viewport streaming.
+        MaximumTrackShapeTextureBytes = 96L * 1024 * 1024
     };
 }
