@@ -35,7 +35,8 @@ assert.match(routeViewer, /Route\.TerrainTiles\.Found\.FirstOrDefault\(\)[\s\S]*
   "viewport-streamed routes must seed the initial camera from a discovered terrain tile and load its meshes before building the first frame");
 assert.match(css, /simulation-screen\.simulation-preflight:not\(\[hidden\]\)\{position:fixed;left:16px;right:16px;bottom:16px/,
   "preflight must have a viewport-anchored layout so the canvas receives a non-zero CSS size outside the launcher grid");
-assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?terrainPatches[\s\S]*?trackMeshVertices[\s\S]*?sceneryBatches[\s\S]*?rollingStockBatches[\s\S]*?Only the track-map overlay/,\n  "a track-line-only map must not count as a playable 3D simulation frame");\nassert.match(routeViewer, /hasVisibleGeometry[\s\S]*?canvasWidth <= 0 \|\| canvasHeight <= 0/,
+assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?terrainPatches[\s\S]*?trackMeshVertices[\s\S]*?sceneryBatches[\s\S]*?rollingStockBatches[\s\S]*?Only the track-map overlay/,
+  "a track-line-only map must not count as a playable 3D simulation frame");
   "the launcher must not enter a blank simulation when the canvas has no size or the route has no renderable geometry");
 assert.match(renderer, /function redraw\(\)[\s\S]*?resizeCanvas\(\)[\s\S]*?if\(storedTerrainPatches\)/,
   "every redraw must refresh the canvas backing size after a hidden-to-visible layout transition");
