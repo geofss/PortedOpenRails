@@ -300,20 +300,43 @@ export function setCameraFocus(x, y, z) {
 
 // Expose compact, in-page renderer health information for debugging on devices
 // where developer tools are unavailable. This is intentionally read-only.
+let lastSceneInputDiagnostics = {
+  terrainSubmitted: 0, terrainAccepted: 0, terrainRejected: 0,
+  shapeSubmitted: 0, shapeAccepted: 0, shapeRejected: 0,
+  rollingStockSubmitted: 0, rollingStockAccepted: 0, rollingStockRejected: 0,
+  textureSourcesSubmitted: 0, textureSourcesValid: 0, textureSourcesRejected: 0
+};
 export function getRendererDiagnostics() {
   const glError = gl ? gl.getError() : null;
+  const debug = gl?.getExtension("WEBGL_debug_renderer_info");
   return {
     context: gl ? "WebGL2" : "unavailable",
     canvas: canvasRef ? { width: canvasRef.width, height: canvasRef.height,
       cssWidth: canvasRef.clientWidth, cssHeight: canvasRef.clientHeight } : null,
+    capabilities: gl ? {
+      maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      maxRenderbufferSize: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+      maxViewportDimensions: Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS)),
+      vendor: debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+      renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      version: gl.getParameter(gl.VERSION),
+      shadingLanguageVersion: gl.getParameter(gl.SHADING_LANGUAGE_VERSION)
+    } : null,
+    input: { ...lastSceneInputDiagnostics },
     terrainPatches: storedTerrainPatches?.length ?? 0,
+    terrainVertices: storedTerrainPatches?.reduce((sum, patch) => sum + patch.vertices.length / 5, 0) ?? 0,
+    terrainIndices: storedTerrainPatches?.reduce((sum, patch) => sum + patch.indices.length, 0) ?? 0,
     terrainTextures: storedTerrainPixels?.length ?? 0,
     uploadedTerrainTextures: terrainTextures.filter(Boolean).length,
     trackLinePoints: (storedTerrainLines?.length ?? 0) / 3,
     trackMeshVertices: (storedTrackMesh?.vertices?.length ?? 0) / 3,
+    trackMeshIndices: storedTrackMesh?.indices?.length ?? 0,
     sceneryBatches: storedShapeBatches?.length ?? 0,
+    sceneryVertices: storedShapeBatches?.reduce((sum, batch) => sum + batch.vertices.length / 5, 0) ?? 0,
     sceneryTextures: shapeTextures.filter(Boolean).length,
     rollingStockBatches: storedRollingStockBatches?.length ?? 0,
+    rollingStockVertices: storedRollingStockBatches?.reduce((sum, batch) => sum + batch.vertices.length / 5, 0) ?? 0,
+    rollingStockIndices: storedRollingStockBatches?.reduce((sum, batch) => sum + batch.indices.length, 0) ?? 0,
     lastGlError: glError === null ? "not available" : glError === gl.NO_ERROR ? "none" : `0x${glError.toString(16)}`
   };
 }
@@ -649,6 +672,20 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   storedShapeBatches=sanitizeGeometryBatches(shapeBatches, 5);
   storedShapePixels=sanitizeTextureSources(shapePixels);
   storedRollingStockBatches=sanitizeGeometryBatches(rollingStockBatches, 5);
+  lastSceneInputDiagnostics = {
+    terrainSubmitted: Array.isArray(patches) ? patches.length : 0,
+    terrainAccepted: storedTerrainPatches.length,
+    terrainRejected: (Array.isArray(patches) ? patches.length : 0) - storedTerrainPatches.length,
+    shapeSubmitted: Array.isArray(shapeBatches) ? shapeBatches.length : 0,
+    shapeAccepted: storedShapeBatches.length,
+    shapeRejected: (Array.isArray(shapeBatches) ? shapeBatches.length : 0) - storedShapeBatches.length,
+    rollingStockSubmitted: Array.isArray(rollingStockBatches) ? rollingStockBatches.length : 0,
+    rollingStockAccepted: storedRollingStockBatches.length,
+    rollingStockRejected: (Array.isArray(rollingStockBatches) ? rollingStockBatches.length : 0) - storedRollingStockBatches.length,
+    textureSourcesSubmitted: Array.isArray(textures) ? textures.length : 0,
+    textureSourcesValid: storedTerrainPixels.filter(Boolean).length,
+    textureSourcesRejected: storedTerrainPixels.filter(value => value === null).length
+  };
   // Use the sanitized references for this draw as well as subsequent redraws.
   patches=storedTerrainPatches;
   textures=storedTerrainPixels;
