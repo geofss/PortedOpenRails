@@ -744,6 +744,8 @@
         <ErrorBoundary>
             <ChildContent>
                 <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" Route="loadedRoute" Store="composite"
+                    SessionStartTrackNodeIndex="@(isActivityMode ? (isExploreMode ? selectedExploreStartTrackNodeIndex : selectedActivityStartTrackNodeIndex) : timetableStartTrackNodeIndex)"
+                    SessionStartReversed="@(isActivityMode ? (isExploreMode ? selectedExploreStartReversed : selectedActivityStartReversed) : timetableStartReversed)"
                     IsVisible="@(simulationStarted || simulationPreflight)"
                     GraphicsQuality="@browserGraphicsQuality"
                     GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
