@@ -2269,19 +2269,26 @@
     {
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js?v=firstlaunch-handoff-1");
             var state = await module.InvokeAsync<DemoModel1InstallState>("getDemoModel1InstallState", activeProfileId);
             if (state.Installed)
             {
+                // Always refresh from the canonical OPFS listing. Do not trust a
+                // cached or partially deserialized install result during startup.
+                await LoadProfilePackagesAsync();
                 var installedPackage = storedPackages.FirstOrDefault(item =>
                     item.FileName.Equals("DemoModel1.zip", StringComparison.OrdinalIgnoreCase));
-                if (installedPackage is not null)
+                if (installedPackage is null || string.IsNullOrWhiteSpace(installedPackage.Id))
                 {
-                    await IndexStoredPackageAsync(installedPackage);
-                    if (stagedRouteMetadata.TryGetValue(installedPackage.Id, out var existingRoutes) &&
-                        existingRoutes.Count > 0)
-                        await LoadStagedRouteAsync(installedPackage, existingRoutes[0].Path, existingRoutes[0].Metadata);
+                    errorMessage = "Demo Model 1 is marked installed, but its package record is missing. Reinstall the route to repair this browser's storage.";
+                    showDemoRouteRecovery = true;
+                    return;
                 }
+
+                await IndexStoredPackageAsync(installedPackage);
+                if (stagedRouteMetadata.TryGetValue(installedPackage.Id, out var existingRoutes) &&
+                    existingRoutes.Count > 0)
+                    await LoadStagedRouteAsync(installedPackage, existingRoutes[0].Path, existingRoutes[0].Metadata);
                 return;
             }
             if (state.FirstLaunch)
@@ -2289,7 +2296,7 @@
             else
                 showDemoRouteRecovery = state.RecoveryAvailable;
         }
-        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
+        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException || exception is ArgumentException)
         {
             errorMessage = $"Default route setup is unavailable: {exception.Message}";
             showDemoRouteRecovery = true;
@@ -2305,14 +2312,21 @@
         errorMessage = null;
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js");
-            var package = await module.InvokeAsync<StoredBrowserPackage>("installDemoModel1", activeProfileId);
-            storedPackages.RemoveAll(item => item.FileName.Equals("DemoModel1.zip", StringComparison.OrdinalIgnoreCase));
-            storedPackages.Insert(0, package);
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js?v=firstlaunch-handoff-1");
+            // The install call's return object crosses the JS/.NET interop boundary.
+            // Re-list OPFS afterwards and use the same canonical record as every
+            // subsequent launch, avoiding an undefined ID from that handoff.
+            await module.InvokeVoidAsync("installDemoModel1", activeProfileId);
+            await LoadProfilePackagesAsync();
+            var package = storedPackages.FirstOrDefault(item =>
+                item.FileName.Equals("DemoModel1.zip", StringComparison.OrdinalIgnoreCase));
+            if (package is null || string.IsNullOrWhiteSpace(package.Id))
+                throw new InvalidDataException("The installer completed, but the browser storage listing did not return a valid Demo Model 1 package ID.");
+
             showDemoRouteRecovery = false;
             largePackageMessage = "Demo Model 1 downloaded, checksum verified, and stored privately in this browser. Loading the default route…";
         }
-        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException)
+        catch (Exception exception) when (exception is JSException || exception is IOException || exception is InvalidDataException || exception is ArgumentException)
         {
             errorMessage = $"Could not install Demo Model 1 in private browser storage: {exception.Message} If this is a managed Chromebook, use the manual download and import option below.";
             showDemoRouteRecovery = true;
@@ -2326,8 +2340,12 @@
 
         var installed = storedPackages.FirstOrDefault(item =>
             item.FileName.Equals("DemoModel1.zip", StringComparison.OrdinalIgnoreCase));
-        if (installed is null)
+        if (installed is null || string.IsNullOrWhiteSpace(installed.Id))
+        {
+            errorMessage = "Demo Model 1 was written, but its stored package ID could not be recovered. Retry installation.";
+            showDemoRouteRecovery = true;
             return;
+        }
         await IndexStoredPackageAsync(installed);
         if (stagedRouteMetadata.TryGetValue(installed.Id, out var candidates) && candidates.Count > 0)
         {
