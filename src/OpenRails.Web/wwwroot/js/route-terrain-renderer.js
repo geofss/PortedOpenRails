@@ -309,7 +309,7 @@ export function getRendererDiagnostics() {
     terrainPatches: storedTerrainPatches?.length ?? 0,
     terrainTextures: storedTerrainPixels?.length ?? 0,
     uploadedTerrainTextures: terrainTextures.filter(Boolean).length,
-    trackLinePoints: storedTerrainLines?.length / 3 ?? 0,
+    trackLinePoints: (storedTerrainLines?.length ?? 0) / 3,
     trackMeshVertices: (storedTrackMesh?.vertices?.length ?? 0) / 3,
     sceneryBatches: storedShapeBatches?.length ?? 0,
     sceneryTextures: shapeTextures.filter(Boolean).length,
