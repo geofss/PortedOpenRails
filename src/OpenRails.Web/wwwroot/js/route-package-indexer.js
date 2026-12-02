@@ -43,6 +43,8 @@ const UINT32_MAX = 0xffffffff;
 // lookup map, metadata, and immutable OPFS File so each entry is O(1) to locate.
 const archiveContextCache = new Map();
 const MAX_CACHED_ARCHIVE_CONTEXTS = 2;
+const INDEX_YIELD_INTERVAL = 128;
+function yieldToBrowser() { return new Promise(resolve => setTimeout(resolve, 0)); }
 
 function validateId(id) {
     if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) {
@@ -129,7 +131,7 @@ export async function inspectArchive(id, profileId = "default") {
     try {
         const savedHandle = await directory.getFileHandle(id + ".index.json");
         const savedIndex = JSON.parse(await (await savedHandle.getFile()).text());
-        const entriesByPath = validateStoredIndex(savedIndex, id, archiveFile.size);
+        const entriesByPath = await validateStoredIndex(savedIndex, id, archiveFile.size);
         const entries = savedIndex.entries;
         const totalUncompressedBytes = entries.reduce((sum, entry) => sum + entry.uncompressedSize, 0);
         if (!Number.isSafeInteger(totalUncompressedBytes)) throw new Error("Stored index total size is invalid.");
@@ -294,6 +296,7 @@ export async function inspectArchive(id, profileId = "default") {
             });
         }
         cursor = end;
+        if ((index + 1) % INDEX_YIELD_INTERVAL === 0) await yieldToBrowser();
     }
     if (cursor !== central.byteLength) throw new Error("Unexpected trailing bytes in the ZIP central directory.");
     localRecordRanges.sort((a, b) => a.start - b.start);
@@ -334,7 +337,7 @@ export async function inspectArchive(id, profileId = "default") {
  * can outlive a tab and may be truncated or modified, so never trust cached
  * offsets merely because inspectArchive produced them previously.
  */
-export function validateStoredIndex(index, id, archiveSize) {
+export async function validateStoredIndex(index, id, archiveSize) {
     if (!index || index.version !== 1 || validateId(index.id) !== id ||
         !Array.isArray(index.entries) || index.entries.length > MAX_ENTRIES ||
         !Number.isSafeInteger(archiveSize) || archiveSize < 22) {
@@ -364,8 +367,10 @@ export function validateStoredIndex(index, id, archiveSize) {
         if (entry.compressedSize > 0) {
             dataRanges.push({ start: entry.dataOffset, end: entry.dataOffset + entry.compressedSize, path: entry.path });
         }
+        if ((entriesByPath.size % INDEX_YIELD_INTERVAL) === 0) await yieldToBrowser();
     }
 
+    await yieldToBrowser();
     dataRanges.sort((a, b) => a.start - b.start);
     for (let position = 1; position < dataRanges.length; position++) {
         if (dataRanges[position].start < dataRanges[position - 1].end) {
