@@ -144,12 +144,14 @@ function validateArchiveId(id) {
 }
 
 export async function listArchives(profileId = "default") {
+    if (profileId == null || profileId === "") profileId = "default";
+    profileDirectoryName(profileId);
     if (!("storage" in navigator) || typeof navigator.storage.getDirectory !== "function") return [];
     const root = await navigator.storage.getDirectory();
     const directories = [];
     try { directories.push(await getProfileDirectory(root, profileId)); }
     catch (error) { if (error?.name !== "NotFoundError") throw error; }
-    // Read pre-profile Default archives in place; do not copy or re-upload them.
+    // Read pre-profile Default archives in place; never copy or re-upload the ZIP.
     if (profileId === "default") {
         try {
             const legacy = await root.getDirectoryHandle(DIRECTORY_NAME);
@@ -158,18 +160,38 @@ export async function listArchives(profileId = "default") {
     }
     const packages = new Map();
     for (const directory of directories) {
+        const metadataById = new Map();
         for await (const [name, handle] of directory.entries()) {
-            if (!name.endsWith(".json") || handle.kind !== "file") continue;
+            if (!name.endsWith(".json") || name.endsWith(".index.json") || handle.kind !== "file") continue;
             try {
                 const metadata = JSON.parse(await (await handle.getFile()).text());
                 const id = validateArchiveId(metadata.id);
-                const recordedSize = Number(metadata.sizeBytes);
-                if (!Number.isSafeInteger(recordedSize) || recordedSize <= 0) continue;
-                const archiveFile = await (await directory.getFileHandle(id + ".zip")).getFile();
-                if (archiveFile.size !== recordedSize) continue;
-                packages.set(id, { id, fileName: safeDisplayName(metadata.fileName), sizeBytes: recordedSize,
-                    persistentStorageGranted: metadata.persistentStorageGranted === true });
-            } catch { /* Ignore stale or incomplete metadata records. */ }
+                metadataById.set(id, metadata);
+            } catch { /* A damaged metadata file can be rebuilt from its matching ZIP. */ }
+        }
+        for await (const [name, handle] of directory.entries()) {
+            if (!name.toLowerCase().endsWith(".zip") || handle.kind !== "file") continue;
+            const id = name.slice(0, -4);
+            try { validateArchiveId(id); } catch { continue; }
+            const archiveFile = await handle.getFile();
+            if (archiveFile.size <= 0) continue;
+            let metadata = metadataById.get(id);
+            if (!metadata || Number(metadata.sizeBytes) !== archiveFile.size) {
+                // Recover an archive whose metadata was interrupted or corrupted.
+                // The ZIP remains untouched; only its small descriptor is recreated.
+                metadata = {
+                    id, fileName: safeDisplayName(metadata?.fileName || "Recovered route package.zip"),
+                    archiveName: name, sizeBytes: archiveFile.size,
+                    createdUtc: new Date(archiveFile.lastModified || Date.now()).toISOString(),
+                    persistentStorageGranted: false, recoveredMetadata: true
+                };
+                const metadataHandle = await directory.getFileHandle(id + ".json", { create: true });
+                const writer = await metadataHandle.createWritable();
+                try { await writer.write(JSON.stringify(metadata)); await writer.close(); }
+                catch (error) { try { await writer.abort(); } catch { /* preserve original error */ } throw error; }
+            }
+            packages.set(id, { id, fileName: safeDisplayName(metadata.fileName),
+                sizeBytes: archiveFile.size, persistentStorageGranted: metadata.persistentStorageGranted === true });
         }
     }
     return [...packages.values()].sort((a, b) => a.fileName.localeCompare(b.fileName));
