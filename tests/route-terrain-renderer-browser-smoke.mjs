@@ -35,7 +35,8 @@ try {
     ]), indices: indexes };
     const scenery = { vertices: new Float32Array([
       -.5, .1, -.5, 0, 0, .5, .1, -.5, 1, 0, 0, .8, .5, .5, 1
-    ]), indices: indexes, textureIndexes: [-1, -1, -1, -1], textureCoordinateChannels: [] };
+    ]), indices: indexes, textureIndexes: [0, -1, -1, -1], textureCoordinateChannels: [],
+      material: { textureBindings: [{ filterMode: 1 }] } };
     const rollingStock = { vertices: new Float32Array([
       -.3, .15, -.3, 0, 0, .3, .15, -.3, 1, 0, 0, .55, .3, .5, 1
     ]), indices: indexes, textureIndexes: [-1, -1, -1, -1], textureCoordinateChannels: [] };
@@ -43,7 +44,7 @@ try {
     const malformed = { vertices: new Float32Array([0, 0, NaN, 0, 0]), indices: indexes };
     renderer.drawTerrainTextured([terrain, malformed], [texture], new Float32Array([
       -1, .01, -1, 1, .01, -1
-    ]), track, [scenery], [], [rollingStock]);
+    ]), track, [scenery], [texture], [rollingStock]);
     const diagnostics = renderer.getRendererDiagnostics();
     const gl = canvas.getContext("webgl2");
     const error = gl ? gl.getError() : -1;
@@ -59,6 +60,7 @@ try {
   assert.equal(result.diagnostics.uploadedTerrainTextures, 1, "valid RGBA terrain texture must upload");
   assert.equal(result.diagnostics.trackMeshVertices, 3, "real indexed track mesh must reach the renderer");
   assert.equal(result.diagnostics.sceneryBatches, 1, "scenery batch must reach the renderer");
+  assert.equal(result.diagnostics.sceneryTextures, 1, "valid scenery texture referenced by the batch must upload");
   assert.equal(result.diagnostics.rollingStockBatches, 1, "rolling-stock batch must reach the renderer");
   assert.equal(result.diagnostics.rollingStockVertices, 3, "rolling-stock vertex count must be reported");
   assert.ok(result.canvasWidth > 0 && result.canvasHeight > 0, "canvas backing store must be sized");
