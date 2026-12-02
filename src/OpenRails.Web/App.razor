@@ -242,7 +242,7 @@
             <div class="or-mainform-group">
                 <h2>Singleplayer</h2>
                 <div class="or-action-row">
-                    <button type="button" class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@(selectedRoute is null || isLoading || drivingControls is null)" title="Click to see why the selected session is not ready; starts only when validation passes">Start</button>
+                    <button type="button" class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@(isLoading || !CanStartSelectedMode || drivingControls is null)" title="@(CanStartSelectedMode ? "Start the selected session" : StartUnavailableReason)">Start</button>
                     <button type="button" @onclick="ResumeSelectedSessionAsync" disabled="@(!CanResumeSelectedSession || drivingControls is null)" title="Restore the saved state for this route and consist">Resume</button>
                     <button type="button" @onclick="ReplaySelectedSessionAsync" disabled="@(!CanStartSelectedMode || drivingControls is null)" title="Restart the selected session from its native starting state">Replay</button>
                 </div>
