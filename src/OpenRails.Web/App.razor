@@ -2449,8 +2449,22 @@
                     $"{BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes / (1024d * 1024):N0} MiB). " +
                     "Large-route support is still being improved.");
 
+            // A Demo Model 1 archive contains thousands of entries. Reporting every
+            // entry caused thousands of queued UI renders and could make the browser
+            // appear unresponsive just as OPFS materialization completed. Keep progress
+            // responsive while limiting launcher refreshes to meaningful intervals.
+            var lastProgressCompleted = 0;
+            var lastProgressAt = Environment.TickCount64;
             var progress = new Progress<(int Completed, int Total)>(value =>
             {
+                var now = Environment.TickCount64;
+                if (value.Completed != value.Total &&
+                    value.Completed - lastProgressCompleted < 64 &&
+                    now - lastProgressAt < 200)
+                    return;
+
+                lastProgressCompleted = value.Completed;
+                lastProgressAt = now;
                 _ = InvokeAsync(() =>
                 {
                     largePackageMessage = $"Reading route package entries from OPFS: {value.Completed:N0}/{value.Total:N0}";
