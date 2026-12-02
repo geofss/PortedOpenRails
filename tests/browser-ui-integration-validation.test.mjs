@@ -14,7 +14,7 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, rou
   read("../src/OpenRails.Web/wwwroot/css/app.css")
 ]);
 
-assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
+assert.match(app, /class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@\(isLoading \|\| !CanStartSelectedMode \|\| drivingControls is null\)"/,\n  "the launcher Start button must use the same complete session-readiness predicate as the click handler");\nassert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
   "the native MainForm Start command must start the active driving session rather than only jump to its panel");
 assert.match(app, /@ref="drivingControls"/,
   "the MainForm Start command must target the active driving controls component");
