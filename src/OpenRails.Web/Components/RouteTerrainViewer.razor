@@ -574,16 +574,24 @@
             try
             {
                 var initialCamera = await module.InvokeAsync<double[]?>("getCameraWorldPosition");
-                if (initialCamera is { Length: 3 } && initialCamera.All(double.IsFinite))
+                // A saved/free camera can point at an unrelated tile. The selected
+                // session's native TDB start is authoritative for the first train view.
+                var sessionStartPath = ResolveSessionMotionRoute()?.Segments.FirstOrDefault()?.Path;
+                var sessionStart = sessionStartPath?.Sections.FirstOrDefault()?.Start;
+                if (sessionStart is { } start)
+                {
+                    cameraPosition = new Vector3((float)start.X, (float)start.Y, (float)start.Z);
+                    await module.InvokeVoidAsync("setCameraFocus",
+                        cameraPosition.Value.X, cameraPosition.Value.Y, cameraPosition.Value.Z);
+                }
+                else if (initialCamera is { Length: 3 } && initialCamera.All(double.IsFinite))
                 {
                     cameraPosition = new Vector3((float)initialCamera[0], (float)initialCamera[1], (float)initialCamera[2]);
                 }
                 else if (Route.TerrainTiles.Found.FirstOrDefault() is { } firstTerrainTile)
                 {
-                    // ViewportStreaming deliberately defers terrain mesh loading. On a
-                    // fresh renderer there is no camera position until the first draw,
-                    // so seed the viewport from a real discovered route tile rather than
-                    // building an empty scene and declaring the first frame ready.
+                    // Last-resort preview focus only when the selected session has no
+                    // resolvable TDB start. Never prefer this tile over the train start.
                     cameraPosition = new Vector3(
                         firstTerrainTile.TileX * 2048f + 1024f,
                         0,
@@ -780,12 +788,10 @@
                     canvasValue.ValueKind == System.Text.Json.JsonValueKind.Object ? canvasValue : default;
                 var canvasWidth = ReadDiagnosticInt(frameCanvas, "cssWidth");
                 var canvasHeight = ReadDiagnosticInt(frameCanvas, "cssHeight");
-                // Track centerline overlays are navigation aids, not a playable
-                // 3D scene. Never accept a map-only frame as a successful simulation.
-                var hasVisibleGeometry = ReadDiagnosticInt(frameDiagnostics, "terrainPatches") > 0 ||
-                    ReadDiagnosticInt(frameDiagnostics, "trackMeshVertices") > 0 ||
-                    ReadDiagnosticInt(frameDiagnostics, "sceneryBatches") > 0 ||
-                    ReadDiagnosticInt(frameDiagnostics, "rollingStockBatches") > 0;
+                // Terrain, scenery and track overlays alone are only a route preview.
+                // A playable first frame must contain the selected consist's original
+                // rolling-stock geometry; otherwise keep simulation launch blocked.
+                var hasVisibleGeometry = ReadDiagnosticInt(frameDiagnostics, "rollingStockBatches") > 0;
                 if (canvasWidth <= 0 || canvasHeight <= 0)
                 {
                     // A hidden canvas reports 0x0. Do not mark the first frame as
@@ -797,7 +803,7 @@
                 if (!hasVisibleGeometry)
                 {
                     hasDrawn = true;
-                    renderError = "Only the track-map overlay is available; no terrain, original track mesh, scenery or rolling stock reached the 3D frame. Simulation launch is blocked until real scene geometry is loaded.";
+                    renderError = "The selected session's original locomotive/carriage geometry did not reach the 3D frame. Terrain or scenery alone is not a playable train scene; check consist selection, WagonShape assets, TDB start and rolling-stock diagnostics.";
                     await RefreshRendererDiagnosticsAsync();
                     await InvokeAsync(StateHasChanged);
                     return;
@@ -1009,10 +1015,25 @@
                     asset.Reference.TextureSlotIndex == slot &&
                     string.Equals(asset.Reference.ShaderName, patch.Material!.ShaderName, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(asset.Reference.FileName, fileName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var exactShaderMatch = matches;
+                var seasonalMatch = TerrainSeasonFolder is null ? null :
+                    exactShaderMatch.FirstOrDefault(asset => string.Equals(asset.Reference.SeasonFolder,
+                        TerrainSeasonFolder, StringComparison.OrdinalIgnoreCase));
+                var defaultMatch = exactShaderMatch.FirstOrDefault(asset => asset.Reference.SeasonFolder is null);
+                if (seasonalMatch is not null || defaultMatch is not null)
+                    return seasonalMatch ?? defaultMatch;
+
+                // Some route packs declare equivalent terrain shader aliases in the
+                // texture catalogue. Preserve slot + filename identity, but do not
+                // drop a valid ACE texture solely because the shader label differs.
+                var filenameMatches = ActiveTerrainTextures.Loaded.Where(asset =>
+                    asset.Reference.TextureSlotIndex == slot &&
+                    string.Equals(asset.Reference.FileName, fileName, StringComparison.OrdinalIgnoreCase)).ToArray();
                 return (TerrainSeasonFolder is null ? null :
-                    matches.FirstOrDefault(asset => string.Equals(asset.Reference.SeasonFolder,
+                    filenameMatches.FirstOrDefault(asset => string.Equals(asset.Reference.SeasonFolder,
                         TerrainSeasonFolder, StringComparison.OrdinalIgnoreCase))) ??
-                    matches.FirstOrDefault(asset => asset.Reference.SeasonFolder is null);
+                    filenameMatches.FirstOrDefault(asset => asset.Reference.SeasonFolder is null) ??
+                    filenameMatches.FirstOrDefault();
             }
             var primaryAsset = patch.Material is null ? null : SelectTerrainTexture(0, patch.Material.PrimaryTextureFileName);
             var overlayAsset = patch.Material is null ? null : SelectTerrainTexture(1, patch.Material.OverlayTextureFileName);
