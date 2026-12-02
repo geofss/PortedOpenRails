@@ -29,8 +29,8 @@ assert.match(routeViewer, /FirstFrameReady\.InvokeAsync\(\)/,
   "the renderer must signal the launcher only after its first successful draw");
 assert.match(app, /SessionTerrainSeasonFolder="@ActivityTerrainSeasonFolder"/,
   "the selected activity/timetable terrain season must be passed as a bound value, not a literal parameter name");
-assert.match(routeViewer, /ReadDiagnosticInt\(frameDiagnostics, "terrainPatches"\)/,
-  "missing or null WebGL diagnostic fields must not throw while validating the first frame");
+assert.match(routeViewer, /ReadDiagnosticInt\(frameDiagnostics, "rollingStockBatches"\)/,
+  "the first playable 3D frame must contain accepted rolling-stock geometry, not only terrain or a track overlay");
 assert.match(routeViewer, /Route\.TerrainTiles\.Found\.FirstOrDefault\(\)[\s\S]*?setCameraFocus[\s\S]*?UpdateTerrainViewportAsync\(initialPosition\)/,
   "viewport-streamed routes must seed the initial camera from a discovered terrain tile and load its meshes before building the first frame");
 assert.match(css, /simulation-screen\.simulation-preflight:not\(\[hidden\]\)\{position:fixed;left:16px;right:16px;bottom:16px/,
