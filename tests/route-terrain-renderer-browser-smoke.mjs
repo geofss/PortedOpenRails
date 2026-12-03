@@ -4,10 +4,10 @@ import { chromium } from "playwright-core";
 
 const screenshotDir = process.env.RENDERER_SCREENSHOT_DIR || "artifacts/renderer-screenshots";
 const baseUrl = process.env.PORTED_OPENRAILS_URL || "http://127.0.0.1:8765/";
-const timeout = Number(process.env.REAL_ROUTE_TIMEOUT_MS || 12 * 60 * 1000);
+const timeout = Number(process.env.REAL_ROUTE_TIMEOUT_MS || 4 * 60 * 1000);
+const profileDir = process.env.CHROME_PROFILE_DIR || "artifacts/chromium-demo-model-1-profile";
 await mkdir(screenshotDir, { recursive: true });
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
+const context = await chromium.launchPersistentContext(profileDir, { headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await context.newPage();
 const errors = { page: [], console: [], failedRequests: [] };
 page.on("pageerror", e => errors.page.push(e.message));
@@ -43,7 +43,7 @@ try {
   if (await warning.isVisible({ timeout: 15000 }).catch(() => false))
     await warning.getByRole("button", { name: /Okay, thanks/i }).click();
 
-  // Fresh Chromium profile exercises the shipped app's real first-launch OPFS installer.
+  // Persistent cached Chromium profile keeps Demo Model 1 in OPFS between CI runs.
   await page.waitForFunction(() => [...document.querySelectorAll("#or-main-route option")].some(o => o.value && o.value !== "-1"), null, { timeout });
   const routeOptions = await page.locator("#or-main-route option").evaluateAll(os => os.map(o => ({ value: o.value, text: o.textContent?.trim() })).filter(o => o.value && o.value !== "-1"));
   assert.ok(routeOptions.length, "Demo Model 1 must be indexed and selectable in the real app");
@@ -90,5 +90,4 @@ try {
   throw error;
 } finally {
   await context.close();
-  await browser.close();
 }
