@@ -68,10 +68,10 @@ jobs:
         run: sed -i 's|<base href="/PortedOpenRails/" />|<base href="./" />|' artifacts/publish/wwwroot/index.html
 
       - name: Smoke-test the real Demo Model 1 simulator in headless Chromium
-        if: github.event_name == 'workflow_dispatch' && inputs.capture_real_simulator == true
         run: |
-          npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npm install --no-save playwright-core
+          test -x /usr/bin/google-chrome || { echo 'Runner-installed Google Chrome was not found'; exit 1; }
+          export CHROME_BIN=/usr/bin/google-chrome
           python3 -m http.server 8765 --directory artifacts/publish/wwwroot --bind 127.0.0.1 >/tmp/ported-openrails-http.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
@@ -83,7 +83,7 @@ jobs:
           PORTED_OPENRAILS_URL=http://127.0.0.1:8765/ RENDERER_SCREENSHOT_DIR=artifacts/renderer-screenshots node tests/route-terrain-renderer-browser-smoke.mjs
 
       - name: Upload real simulator screenshots and diagnostics
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.capture_real_simulator == true
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: PortedOpenRails-REAL-DemoModel1-Chromium-${{ github.run_number }}
