@@ -212,7 +212,7 @@ assert.match(routeViewer, /Renderer diagnostics unavailable[\s\S]*?uploaded text
 
 assert.match(routeLoaderSource, /LoadTrackShapeMeshes:\s*false/,
   "route topology loading must defer route-wide track-shape mesh decoding");
-assert.match(routeViewer, /UpdateTrackShapeViewportAsync[\s\S]*?Route\.TrackShapeAssets\.Found[\s\S]*?TrackShapePlacementBuilder/,
+assert.match(routeViewer, /private async Task UpdateTrackShapeViewportAsync[\s\S]*?Route\.TrackShapeAssets\.Found[\s\S]*?TrackShapePlacementBuilder/,
   "the viewer must decode original track shapes only for the camera viewport and build placements from those assets");
 assert.match(routeViewer, /BuildTextured\(FilterTrackShapePlacements\(ActiveTrackShapePlacements|BuildTextured\(ActiveTrackShapePlacements/,
   "the route viewer must render camera-visible track shapes using the meshes loaded by the route");
