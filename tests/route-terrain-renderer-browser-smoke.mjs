@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+
+const screenshotDir = process.env.RENDERER_SCREENSHOT_DIR || "artifacts/renderer-screenshots";
+await mkdir(screenshotDir, { recursive: true });
 
 const browser = await chromium.launch({
   headless: true,
@@ -8,10 +12,13 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   const pageErrors = [];
+  const viewportScreenshot = `${screenshotDir}/webgl2-viewport.png`;
+  const browserScreenshot = `${screenshotDir}/chromium-page.png`;
   const consoleErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   await page.goto("http://127.0.0.1:8765/", { waitUntil: "domcontentloaded" });
+  try {
   const result = await page.evaluate(async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 640;
@@ -62,6 +69,9 @@ try {
     return { diagnostics, error, rollingStockOnlyChangedPixels,
       canvasWidth: canvas.width, canvasHeight: canvas.height };
   });
+  // Save the actual rendered canvas before assertions so failed visual checks still leave evidence.
+  await page.locator("canvas").last().screenshot({ path: viewportScreenshot });
+  await page.screenshot({ path: browserScreenshot, fullPage: true });
   assert.equal(result.diagnostics.context, "WebGL2", "WebGL2 context must initialize");
   assert.ok(result.diagnostics.capabilities?.maxTextureSize > 0, "GPU capability limits must be reported");
   assert.ok(result.diagnostics.capabilities?.version?.includes("WebGL 2"), "WebGL version must be reported");
@@ -82,9 +92,15 @@ try {
   assert.deepEqual(pageErrors, [], "renderer must not raise browser page errors");
   assert.deepEqual(consoleErrors, [], "renderer must not log browser console errors");
   console.log("Headless Chromium WebGL2 scene-pipeline smoke test passed.", JSON.stringify({
+    viewportScreenshot, browserScreenshot,
     diagnostics: result.diagnostics, canvasWidth: result.canvasWidth, canvasHeight: result.canvasHeight,
     pageErrors, consoleErrors
   }));
+  } catch (error) {
+    // Preserve the browser state on failures too; this is the most useful artifact for black-screen triage.
+    await page.screenshot({ path: browserScreenshot, fullPage: true }).catch(() => {});
+    throw error;
+  }
 } finally {
   await browser.close();
 }
