@@ -35,10 +35,8 @@ assert.match(routeViewer, /ReadDiagnosticInt\(frameDiagnostics, "rollingStockBat
   "the first playable 3D frame must contain accepted rolling-stock geometry, not only terrain or a track overlay");
 assert.match(routeViewer, /Route\.TerrainTiles\.Found\.FirstOrDefault\(\)[\s\S]*?setCameraFocus[\s\S]*?UpdateTerrainViewportAsync\(initialPosition\)/,
   "viewport-streamed routes must seed the initial camera from a discovered terrain tile and load its meshes before building the first frame");
-assert.match(css, /\.simulation-screen\.simulation-preflight:not\(\[hidden\]\)[\s\S]*?inset:\s*0[\s\S]*?width:\s*100vw[\s\S]*?height:\s*100dvh/,
-  "preflight must occupy the full browser viewport rather than a half-height panel");
-assert.match(css, /\.simulation-screen\.simulation-preflight:not\(\[hidden\]\)[\\s\\S]*?inset:\\s*0[\\s\\S]*?width:\\s*100vw[\\s\\S]*?height:\\s*100dvh/,
-  "preflight must use the full browser viewport rather than a half-height panel");
+assert.match(css, /\.simulation-screen\.simulation-preflight:not\(\[hidden\]\)\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*width:\s*100vw;[^}]*height:\s*100vh;[^}]*height:\s*100dvh;/,
+  "preflight must anchor the renderer to the full browser viewport with dynamic viewport sizing");
 assert.match(routeLoaderSource, /LoadTrackShapeMeshes:\\s*false[\\s\\S]*?MaximumTrackShapeTextureBytes = 0/,
   "browser route startup must not eagerly allocate every route-wide track shape and texture in the WebAssembly heap");
 assert.match(routeViewer, /var hasVisibleGeometry = ReadDiagnosticInt\(frameDiagnostics, "rollingStockBatches"\) > 0;[\s\S]*?if \(!hasVisibleGeometry\)[\s\S]*?Terrain or scenery alone is not a playable train scene/,
