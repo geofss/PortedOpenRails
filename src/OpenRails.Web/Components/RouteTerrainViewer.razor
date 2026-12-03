@@ -69,9 +69,9 @@
     <dl class="route-render-stats">
         <dt>Terrain tiles discovered / loaded</dt><dd>@Route.TerrainTiles.Found.Count / @ActiveTerrainMeshes.Count (failed @((terrainViewport?.Failed.Count) ?? Route.TerrainMeshes.Failed.Count))</dd>
         <dt>Terrain textures loaded / failed</dt><dd>@ActiveTerrainTextures.Loaded.Count / @ActiveTerrainTextures.Failed.Count</dd>
-        <dt>Track-shape assets loaded / failed</dt><dd>@ActiveTrackShapeMeshes.LoadedMeshes.Count / @Route.TrackShapeMeshes.FailedMeshes.Count</dd>
-        <dt>Track-shape textures loaded / missing / failed</dt><dd>@Route.TrackShapeMeshes.Textures.Loaded.Count / @Route.TrackShapeMeshes.Textures.Missing.Count / @Route.TrackShapeMeshes.Textures.Failed.Count</dd>
-        <dt>Track/world shape textures usable in preview</dt><dd>@(Route.TrackShapeMeshes.Textures.Loaded.Count(asset => asset.Reference.SeasonFolder is null && asset.Texture.PixelFormat == AceTexturePixelFormat.Rgba8 && asset.Texture.MipLevels.Count > 0) + ActiveWorldScenery.Sum(tile => tile.Textures.Loaded.Count(asset => asset.Reference.SeasonFolder is null && asset.Texture.PixelFormat == AceTexturePixelFormat.Rgba8 && asset.Texture.MipLevels.Count > 0)))</dd>
+        <dt>Track-shape assets loaded / failed</dt><dd>@ActiveTrackShapeMeshes.LoadedMeshes.Count / @ActiveTrackShapeMeshes.FailedMeshes.Count</dd>
+        <dt>Track-shape textures loaded / missing / failed</dt><dd>@ActiveTrackShapeMeshes.Textures.Loaded.Count / @ActiveTrackShapeMeshes.Textures.Missing.Count / @ActiveTrackShapeMeshes.Textures.Failed.Count</dd>
+        <dt>Track/world shape textures usable in preview</dt><dd>@(ActiveTrackShapeMeshes.Textures.Loaded.Count(asset => asset.Reference.SeasonFolder is null && asset.Texture.PixelFormat == AceTexturePixelFormat.Rgba8 && asset.Texture.MipLevels.Count > 0) + ActiveWorldScenery.Sum(tile => tile.Textures.Loaded.Count(asset => asset.Reference.SeasonFolder is null && asset.Texture.PixelFormat == AceTexturePixelFormat.Rgba8 && asset.Texture.MipLevels.Count > 0)))</dd>
         <dt>Track/world shape render batches</dt><dd>@trackShapeBatchCount</dd>
         <dt>Track-shape placements</dt><dd>@ActiveTrackShapePlacements.Count</dd>
         <dt>Geometry cap reached</dt><dd>@(trackGeometryTruncated ? "Yes — some geometry omitted" : "No")</dd>
@@ -102,19 +102,19 @@
             {
                 <li>Failed WORLD tile: @issue.Path — @issue.Reason</li>
             }
-            @foreach (var issue in Route.TrackShapeMeshes.MissingMeshes)
+            @foreach (var issue in ActiveTrackShapeMeshes.MissingMeshes)
             {
                 <li>Missing track shape: @issue.FileName — @issue.Reason</li>
             }
-            @foreach (var issue in Route.TrackShapeMeshes.FailedMeshes)
+            @foreach (var issue in ActiveTrackShapeMeshes.FailedMeshes)
             {
                 <li>Failed track shape: @issue.Path — @issue.Reason</li>
             }
-            @foreach (var issue in Route.TrackShapeMeshes.Textures.Missing)
+            @foreach (var issue in ActiveTrackShapeMeshes.Textures.Missing)
             {
                 <li>Missing track texture: @issue.ImageName (shape @issue.ShapeIndex) — @issue.Reason</li>
             }
-            @foreach (var issue in Route.TrackShapeMeshes.Textures.Failed)
+            @foreach (var issue in ActiveTrackShapeMeshes.Textures.Failed)
             {
                 <li>Failed track texture: @issue.Path — @issue.Reason</li>
             }
@@ -664,9 +664,9 @@
                 var textures = terrainTexturePayloads;
                 var patches = terrainSelection.Patches;
                 routeTrackLines = BuildViewportTrackLines(cameraPosition);
-                var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
+                var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(ActiveTrackShapeMeshes.Textures.Loaded).ToArray();
                 var trackShapeGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
-                    .BuildTextured(FilterTrackShapePlacements(Route.TrackShapePlacements, cameraPosition), trackTextureAssets,
+                    .BuildTextured(FilterTrackShapePlacements(ActiveTrackShapePlacements, cameraPosition), trackTextureAssets,
                         cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
                 var worldShapeGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
@@ -1157,9 +1157,9 @@
         if (module is null) return;
 
         var terrainSelection = BuildTerrainPatches();
-        var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
+        var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(ActiveTrackShapeMeshes.Textures.Loaded).ToArray();
         var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
-            .BuildTextured(FilterTrackShapePlacements(Route.TrackShapePlacements, cameraPosition), trackTextureAssets,
+            .BuildTextured(FilterTrackShapePlacements(ActiveTrackShapePlacements, cameraPosition), trackTextureAssets,
                 cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
         var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
@@ -1242,9 +1242,9 @@
         animatedSceneUpdatePending = false;
         if (module is null) return;
 
-        var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(Route.TrackShapeMeshes.Textures.Loaded).ToArray();
+        var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(ActiveTrackShapeMeshes.Textures.Loaded).ToArray();
         var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
-            .BuildTextured(FilterTrackShapePlacements(Route.TrackShapePlacements, cameraPosition), trackTextureAssets,
+            .BuildTextured(FilterTrackShapePlacements(ActiveTrackShapePlacements, cameraPosition), trackTextureAssets,
                 cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
         var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
             .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
