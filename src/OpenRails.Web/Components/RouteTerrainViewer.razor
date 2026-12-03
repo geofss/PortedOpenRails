@@ -69,11 +69,11 @@
     <dl class="route-render-stats">
         <dt>Terrain tiles discovered / loaded</dt><dd>@Route.TerrainTiles.Found.Count / @ActiveTerrainMeshes.Count (failed @((terrainViewport?.Failed.Count) ?? Route.TerrainMeshes.Failed.Count))</dd>
         <dt>Terrain textures loaded / failed</dt><dd>@ActiveTerrainTextures.Loaded.Count / @ActiveTerrainTextures.Failed.Count</dd>
-        <dt>Track-shape assets loaded / failed</dt><dd>@Route.TrackShapeMeshes.LoadedMeshes.Count / @Route.TrackShapeMeshes.FailedMeshes.Count</dd>
+        <dt>Track-shape assets loaded / failed</dt><dd>@ActiveTrackShapeMeshes.LoadedMeshes.Count / @Route.TrackShapeMeshes.FailedMeshes.Count</dd>
         <dt>Track-shape textures loaded / missing / failed</dt><dd>@Route.TrackShapeMeshes.Textures.Loaded.Count / @Route.TrackShapeMeshes.Textures.Missing.Count / @Route.TrackShapeMeshes.Textures.Failed.Count</dd>
         <dt>Track/world shape textures usable in preview</dt><dd>@(Route.TrackShapeMeshes.Textures.Loaded.Count(asset => asset.Reference.SeasonFolder is null && asset.Texture.PixelFormat == AceTexturePixelFormat.Rgba8 && asset.Texture.MipLevels.Count > 0) + ActiveWorldScenery.Sum(tile => tile.Textures.Loaded.Count(asset => asset.Reference.SeasonFolder is null && asset.Texture.PixelFormat == AceTexturePixelFormat.Rgba8 && asset.Texture.MipLevels.Count > 0)))</dd>
         <dt>Track/world shape render batches</dt><dd>@trackShapeBatchCount</dd>
-        <dt>Track-shape placements</dt><dd>@Route.TrackShapePlacements.Count</dd>
+        <dt>Track-shape placements</dt><dd>@ActiveTrackShapePlacements.Count</dd>
         <dt>Geometry cap reached</dt><dd>@(trackGeometryTruncated ? "Yes — some geometry omitted" : "No")</dd>
         <dt>World tiles loaded / missing / failed</dt><dd>@ActiveWorldScenery.Count / @Route.WorldScenery.Missing.Count / @ActiveWorldFailures.Count</dd>
         <dt>WORLD parse diagnostics</dt><dd>@ActiveWorldScenery.Sum(tile => tile.Tile.Diagnostics.Count)</dd>
@@ -228,6 +228,13 @@
     private ConsistMetadata? lastConsist;
     private string? lastTerrainSeasonFolder;
     private bool motionUpdatePending;
+    private RouteTrackShapeMeshLoadResult? viewportTrackShapeMeshes;
+    private IReadOnlyList<TrackShapePlacement> viewportTrackShapePlacements = Array.Empty<TrackShapePlacement>();
+    private (int X, int Z)? lastTrackShapeViewportSector;
+    private RouteTrackShapeMeshLoadResult ActiveTrackShapeMeshes =>
+        viewportTrackShapeMeshes ?? Route.TrackShapeMeshes;
+    private IReadOnlyList<TrackShapePlacement> ActiveTrackShapePlacements =>
+        viewportTrackShapePlacements;
     private TrackVectorPath? selectedTrackPath;
     private readonly Dictionary<int, TrackShapeAssetMesh> rollingStockMeshesByUid = [];
     private IReadOnlyList<LoadedTrackShapeTexture> rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
@@ -315,6 +322,9 @@
             sceneGeometryUpdatePending = false;
             cameraPosition = null;
             rollingStockMeshesByUid.Clear();
+            viewportTrackShapeMeshes = null;
+            viewportTrackShapePlacements = Array.Empty<TrackShapePlacement>();
+            lastTrackShapeViewportSector = null;
             rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
             rollingStockTextureIndexes = [];
         }
@@ -368,7 +378,11 @@
             return;
         if (Store is not null)
         {
-            try { await Task.WhenAll(UpdateTerrainViewportAsync(next), UpdateWorldViewportAsync(next)); }
+            try
+            {
+                await Task.WhenAll(UpdateTerrainViewportAsync(next), UpdateWorldViewportAsync(next));
+                await UpdateTrackShapeViewportAsync(next);
+            }
             catch (OperationCanceledException) { return; }
             catch (Exception exception) { renderError = $"Terrain streaming failed: {exception.Message}"; }
         }
@@ -395,6 +409,43 @@
         terrainViewport = await terrainStreaming.UpdateCameraAsync(
             Store, Route.Assets.RouteRoot, Route.TerrainTiles,
             camera.X, camera.Z, radiusMeters: Math.Clamp(ViewDistanceKm, 3, 30) * 1000d);
+    }
+
+    private async Task UpdateTrackShapeViewportAsync(Vector3 camera, bool force = false)
+    {
+        if (Store is null) return;
+        // Rebuild only when crossing a 2 km route tile. Camera callbacks between
+        // boundaries reuse the current mesh set instead of repeatedly decoding it.
+        var sector = ((int)MathF.Floor(camera.X / 2048f), (int)MathF.Floor(camera.Z / 2048f));
+        if (!force && lastTrackShapeViewportSector == sector) return;
+        lastTrackShapeViewportSector = sector;
+
+        var radius = Math.Clamp(ViewDistanceKm, 3, 6) * 1000d;
+        var visibleShapeIndices = Route.TrackNetwork.VectorPaths
+            .SelectMany(path => path.Sections)
+            .Where(section =>
+            {
+                var reach = radius + Math.Max(0, section.LengthMeters);
+                return DistanceSquared(section.Start, camera) <= reach * reach;
+            })
+            .Select(section => section.Shape?.ShapeIndex)
+            .Where(index => index.HasValue)
+            .Select(index => index!.Value)
+            .ToHashSet();
+        var visibleAssets = Route.TrackShapeAssets.Found
+            .Where(asset => visibleShapeIndices.Contains(asset.ShapeIndex))
+            .ToArray();
+
+        // Yield before CPU-heavy shape parsing so the browser can paint the loading
+        // state. Only the selected camera neighbourhood is decoded and retained.
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
+        var discovery = new TrackShapeAssetDiscovery(visibleAssets, Route.TrackShapeAssets.Missing);
+        var loaded = new RouteTrackShapeMeshLoader().Load(
+            Store, Route.Assets.RouteRoot, discovery, maximumTextureBytes: 96L * 1024 * 1024);
+        viewportTrackShapeMeshes = loaded;
+        viewportTrackShapePlacements = new TrackShapePlacementBuilder()
+            .Build(Route.TrackNetwork, loaded.LoadedMeshes);
     }
 
     private async Task UpdateWorldViewportAsync(Vector3 camera)
@@ -600,9 +651,12 @@
                         cameraPosition.Value.X, cameraPosition.Value.Y, cameraPosition.Value.Z);
                 }
                 if (Store is not null && cameraPosition is { } initialPosition)
+                {
                     await Task.WhenAll(
                         UpdateTerrainViewportAsync(initialPosition),
                         UpdateWorldViewportAsync(initialPosition));
+                    await UpdateTrackShapeViewportAsync(initialPosition, force: true);
+                }
 
                 var terrainSelection = BuildTerrainPatches();
                 // BuildTerrainPatches now materializes only the textures referenced
