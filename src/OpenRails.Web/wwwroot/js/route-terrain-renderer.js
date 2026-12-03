@@ -735,23 +735,45 @@ export function drawTerrainTextured(patches, textures, trackLines = [], trackMes
   const waterPatches = all.filter(patch =>
     patch.waterVertices?.length === (patch.vertices.length / 5) * 3 &&
     isValidWaterGeometry(patch.waterVertices, patch.indices));
-  if(!all.length && (!shapeBatches.length) && (!trackLines.length) && (!trackMesh || !trackMesh.vertices.length)) return;
+  // Rolling stock is a valid scene on its own (for example, while terrain
+  // tiles are still streaming). Include it in the early-exit decision and
+  // camera bounds; otherwise a train-only first frame silently remains black.
+  const hasTrackMesh = !!trackMesh && trackMesh.vertices?.length > 0 && trackMesh.indices?.length > 0;
+  const hasRollingStock = storedRollingStockBatches.length > 0;
+  if(!all.length && !shapeBatches.length && !trackLines.length && !hasTrackMesh && !hasRollingStock) {
+    resizeCanvas();
+    gl.viewport(0,0,canvasRef.width,canvasRef.height);
+    gl.clearColor(0.07,0.09,0.12,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    return;
+  }
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,minY=Infinity,maxY=-Infinity;
-  for(const patch of all) for(let i=0;i<patch.vertices.length;i+=5){
-    const x=patch.vertices[i],y=patch.vertices[i+1],z=patch.vertices[i+2];
-    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-  }
-  for(const batch of shapeBatches||[]) for(let i=0;i<batch.vertices.length;i+=5){
-    const x=batch.vertices[i],y=batch.vertices[i+1],z=batch.vertices[i+2];
-    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-  }
-  if(trackMesh && trackMesh.vertices) for(let i=0;i<trackMesh.vertices.length;i+=3){
-    const x=trackMesh.vertices[i],y=trackMesh.vertices[i+1],z=trackMesh.vertices[i+2];
-    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-  }
+  const includeBounds = (vertices, stride) => {
+    for(let i=0;i<vertices.length;i+=stride){
+      const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+      if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)) continue;
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+      minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+    }
+  };
+  for(const patch of all) includeBounds(patch.vertices,5);
+  for(const batch of shapeBatches) includeBounds(batch.vertices,5);
+  for(const batch of storedRollingStockBatches) includeBounds(batch.vertices,5);
+  if(hasTrackMesh) includeBounds(trackMesh.vertices,3);
   for(let i=0;i<trackLines.length;i+=3){
     const x=trackLines[i],y=trackLines[i+1],z=trackLines[i+2];
-    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)) continue;
+    minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+    minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+    minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+  }
+  if(!Number.isFinite(minX)||!Number.isFinite(maxX)||!Number.isFinite(minY)||
+      !Number.isFinite(maxY)||!Number.isFinite(minZ)||!Number.isFinite(maxZ)){
+    gl.viewport(0,0,canvasRef.width,canvasRef.height);
+    gl.clearColor(0.07,0.09,0.12,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    return;
   }
   const sceneCenterX=(minX+maxX)/2,sceneCenterY=(minY+maxY)/2,sceneCenterZ=(minZ+maxZ)/2;
   const span=Math.max(1,maxX-minX,maxZ-minZ),aspect=canvasRef.width/canvasRef.height;
