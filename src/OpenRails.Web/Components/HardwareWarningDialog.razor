@@ -1,0 +1,127 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (isVisible)
+{
+    <div class="hardware-warning-backdrop" role="presentation">
+        <section class="hardware-warning-dialog" role="dialog" aria-modal="true" aria-labelledby="hardware-warning-title" aria-describedby="hardware-warning-message">
+            <h2 id="hardware-warning-title">Hardware compatibility notice</h2>
+            <p id="hardware-warning-message">This project (game) is only suitable for High-end PCs or High-End Mobile only. Lower-end PC's or Mobiles may get crashed or get freezed while loading the route or loading the 3D renderer.</p>
+            <div class="hardware-warning-actions">
+                <button type="button" @onclick="DismissForNow">Okay, thanks!</button>
+                <button type="button" class="hardware-warning-secondary" @onclick="DismissPermanently">Okay (don't show again)</button>
+            </div>
+        </section>
+    </div>
+}
+
+<style>
+    .hardware-warning-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 100000;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: rgba(0, 0, 0, .72);
+    }
+    .hardware-warning-dialog {
+        box-sizing: border-box;
+        width: min(560px, 100%);
+        padding: 24px;
+        color: #f4f4f4;
+        background: #242424;
+        border: 1px solid #666;
+        border-radius: 8px;
+        box-shadow: 0 18px 60px rgba(0,0,0,.55);
+        font: inherit;
+    }
+    .hardware-warning-dialog h2 {
+        margin: 0 0 14px;
+        font-size: 1.25rem;
+    }
+    .hardware-warning-dialog p {
+        margin: 0;
+        line-height: 1.55;
+    }
+    .hardware-warning-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 22px;
+    }
+    .hardware-warning-actions button {
+        min-height: 40px;
+        padding: 8px 14px;
+        border: 1px solid #aaa;
+        border-radius: 4px;
+        color: #111;
+        background: #e8e8e8;
+        font: inherit;
+        cursor: pointer;
+    }
+    .hardware-warning-actions .hardware-warning-secondary {
+        color: #fff;
+        background: #454545;
+        border-color: #888;
+    }
+    @media (max-width: 480px) {
+        .hardware-warning-dialog { padding: 18px; }
+        .hardware-warning-actions { flex-direction: column; }
+        .hardware-warning-actions button { width: 100%; }
+    }
+</style>
+
+@code {
+    private const string PreferenceKey = "portedOpenRails.hardwareWarning.dismissed";
+    private bool isVisible;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || disposed)
+            return;
+
+        try
+        {
+            var dismissed = await JS.InvokeAsync<string?>("localStorage.getItem", PreferenceKey);
+            isVisible = !string.Equals(dismissed, "true", StringComparison.Ordinal);
+        }
+        catch (JSException)
+        {
+            // If browser storage is unavailable, show the warning for this visit.
+            isVisible = true;
+        }
+        catch (InvalidOperationException)
+        {
+            isVisible = true;
+        }
+
+        if (!disposed)
+            await InvokeAsync(StateHasChanged);
+    }
+
+    private void DismissForNow() => isVisible = false;
+
+    private async Task DismissPermanently()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", PreferenceKey, "true");
+        }
+        catch (JSException)
+        {
+            // The dialog still closes for this visit if storage is unavailable.
+        }
+        catch (InvalidOperationException)
+        {
+            // The dialog still closes for this visit if storage is unavailable.
+        }
+
+        isVisible = false;
+    }
+
+    public void Dispose() => disposed = true;
+}
