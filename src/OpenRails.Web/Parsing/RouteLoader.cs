@@ -211,10 +211,11 @@ public sealed record RouteLoadOptions(
     public static RouteLoadOptions ViewportStreaming { get; } = new(
         LoadTerrainMeshes: false,
         LoadTerrainTextures: false,
-        LoadWorldScenery: false)
+        LoadWorldScenery: false,
+        LoadTrackShapeMeshes: false)
     {
-        // Keep original track geometry available while bounding the eager decoded
-        // texture working set. Terrain and scenery remain deferred to viewport streaming.
-        MaximumTrackShapeTextureBytes = 96L * 1024 * 1024
+        // Route topology is structural data; original track-shape meshes and textures
+        // are decoded by the camera viewport only after the selected train start is known.
+        MaximumTrackShapeTextureBytes = 0
     };
 }

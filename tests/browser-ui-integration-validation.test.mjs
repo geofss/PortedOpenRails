@@ -210,8 +210,10 @@ assert.match(renderer, /export function getRendererDiagnostics[\s\S]*?terrainPat
 assert.match(routeViewer, /Renderer diagnostics unavailable[\s\S]*?uploaded textures[\s\S]*?GL error/,
   "terrain render failures must report context, canvas, patch and texture health in the UI");
 
-assert.doesNotMatch(routeLoaderSource, /LoadTrackShapeMeshes:\s*false/,
-  "track-shape meshes must remain available until viewport-scoped track-shape streaming is implemented");
+assert.match(routeLoaderSource, /LoadTrackShapeMeshes:\s*false/,
+  "route topology loading must defer route-wide track-shape mesh decoding");
+assert.match(routeViewer, /UpdateTrackShapeViewportAsync[\s\S]*?Route\.TrackShapeAssets\.Found[\s\S]*?TrackShapePlacementBuilder/,
+  "the viewer must decode original track shapes only for the camera viewport and build placements from those assets");
 assert.match(routeViewer, /BuildTextured\(FilterTrackShapePlacements\(Route\.TrackShapePlacements|BuildTextured\(Route\.TrackShapePlacements/,
   "the route viewer must render camera-visible track shapes using the meshes loaded by the route");
 assert.match(app, /selectedRoute is null[\s\S]*content-packages/, "package manager should be hidden after route selection");

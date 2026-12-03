@@ -885,7 +885,6 @@
         var lines = new List<float>(Math.Min(TrackLineFloatLimit, 24_000));
         var tessellator = new TrackGeometryTessellator();
         var radius = Math.Clamp(ViewDistanceKm, 3, 30) * 1000d;
-        var radiusSquared = radius * radius;
         foreach (var path in Route.TrackNetwork.VectorPaths)
         {
             if (lines.Count >= TrackLineFloatLimit) break;
