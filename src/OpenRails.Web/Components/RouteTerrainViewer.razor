@@ -383,8 +383,8 @@
         var (tiles, cpuBytes, gpuBytes, concurrentLoads) = qualityPreset switch
         {
             "low" => (4, 64L * 1024 * 1024, 48L * 1024 * 1024, 1),
-            "medium" => (32, 512L * 1024 * 1024, 256L * 1024 * 1024, 2),
-            _ => (64, 1024L * 1024 * 1024, 384L * 1024 * 1024, 2)
+            "medium" => (8, 128L * 1024 * 1024, 96L * 1024 * 1024, 2),
+            _ => (16, 256L * 1024 * 1024, 192L * 1024 * 1024, 2)
         };
         terrainStreaming ??= new RouteTerrainViewportStreamingSession(
             maximumResidentTiles: tiles,
@@ -403,8 +403,8 @@
         var (tiles, cpuBytes, concurrentLoads) = qualityPreset switch
         {
             "low" => (4, 64L * 1024 * 1024, 1),
-            "medium" => (24, 384L * 1024 * 1024, 2),
-            _ => (48, 768L * 1024 * 1024, 2)
+            "medium" => (8, 128L * 1024 * 1024, 2),
+            _ => (12, 192L * 1024 * 1024, 2)
         };
         worldStreaming ??= new RouteWorldViewportStreamingSession(
             maximumResidentTiles: tiles,
@@ -688,7 +688,7 @@
                         textureDiscoveries.SelectMany(discovery => discovery.Found),
                         textureDiscoveries.SelectMany(discovery => discovery.Missing));
                     var textureLoad = new TrackShapeTextureAssetLoader().Load(Store, textureDiscovery,
-                        maximumDecodedBytes: 256L * 1024 * 1024);
+                        maximumDecodedBytes: 128L * 1024 * 1024);
                     rollingStockTextureAssets = TrackShapeSeasonTextureSelector.Select(textureLoad.Loaded);
                     rollingStockIssues.AddRange(textureLoad.Missing.Select(issue =>
                         $"{issue.ImageName}: {issue.Reason}"));
