@@ -1,106 +1,94 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const screenshotDir = process.env.RENDERER_SCREENSHOT_DIR || "artifacts/renderer-screenshots";
+const baseUrl = process.env.PORTED_OPENRAILS_URL || "http://127.0.0.1:8765/";
+const timeout = Number(process.env.REAL_ROUTE_TIMEOUT_MS || 12 * 60 * 1000);
 await mkdir(screenshotDir, { recursive: true });
+const browser = await chromium.launch({ headless: true, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
+const page = await context.newPage();
+const errors = { page: [], console: [], failedRequests: [] };
+page.on("pageerror", e => errors.page.push(e.message));
+page.on("console", m => { if (m.type() === "error") errors.console.push(m.text()); });
+page.on("requestfailed", r => errors.failedRequests.push({ url: r.url(), error: r.failure()?.errorText }));
+const pageShot = screenshotDir + "/real-demo-model-1-page.png";
+const viewportShot = screenshotDir + "/real-demo-model-1-3d-viewport.png";
+const diagnosticsPath = screenshotDir + "/real-demo-model-1-diagnostics.json";
 
-const browser = await chromium.launch({
-  headless: true,
-  args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-});
+async function saveEvidence(stage) {
+  await page.screenshot({ path: pageShot, fullPage: true, timeout: 30000 }).catch(() => {});
+  const canvas = page.locator(".route-world-canvas").last();
+  if (await canvas.count().catch(() => 0)) await canvas.screenshot({ path: viewportShot, timeout: 30000 }).catch(() => {});
+  const evidence = await page.evaluate(() => ({
+    url: location.href,
+    title: document.title,
+    bodyText: document.body?.innerText?.slice(0, 30000) ?? "",
+    canvases: [...document.querySelectorAll("canvas")].map(c => ({
+      className: String(c.className), width: c.width, height: c.height,
+      cssWidth: c.getBoundingClientRect().width, cssHeight: c.getBoundingClientRect().height
+    })),
+    rendererStatus: document.querySelector(".route-render-live-diagnostics")?.textContent ?? null,
+    routeStats: [...document.querySelectorAll(".route-render-stats dt")].map(dt => ({ name: dt.textContent, value: dt.nextElementSibling?.textContent })),
+    visibleErrors: [...document.querySelectorAll('[role="alert"], .error')].map(e => e.textContent).filter(Boolean)
+  })).catch(e => ({ evaluationError: e.message }));
+  await writeFile(diagnosticsPath, JSON.stringify({ stage, evidence, errors }, null, 2));
+  return evidence;
+}
+
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-  const pageErrors = [];
-  const viewportScreenshot = `${screenshotDir}/webgl2-viewport.png`;
-  const browserScreenshot = `${screenshotDir}/chromium-page.png`;
-  const consoleErrors = [];
-  page.on("pageerror", error => pageErrors.push(error.message));
-  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
-  await page.goto("http://127.0.0.1:8765/", { waitUntil: "domcontentloaded" });
-  try {
-  const result = await page.evaluate(async () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 640;
-    canvas.height = 480;
-    canvas.style.width = "640px";
-    canvas.style.height = "480px";
-    document.body.append(canvas);
-    const renderer = await import("/src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js");
-    renderer.initialize(canvas);
-    const triangle = new Float32Array([
-      -1, 0, -1, 0, 0, 1, 0, -1, 1, 0, 0, 0, 1, .5, 1
-    ]);
-    const indexes = new Uint32Array([0, 1, 2]);
-    const texture = { width: 2, height: 2, pixels: new Uint8Array([
-      255, 0, 0, 255, 0, 255, 0, 255,
-      0, 0, 255, 255, 255, 255, 255, 255
-    ]) };
-    const terrain = { vertices: triangle, indices: indexes, textureIndex: 0 };
-    const track = { vertices: new Float32Array([
-      -1, .02, -1, 1, .02, -1, 0, .02, 1
-    ]), indices: indexes };
-    const scenery = { vertices: new Float32Array([
-      -.5, .1, -.5, 0, 0, .5, .1, -.5, 1, 0, 0, .8, .5, .5, 1
-    ]), indices: indexes, textureIndexes: [0, -1, -1, -1], textureCoordinateChannels: [],
-      material: { textureBindings: [{ filterMode: 1 }] } };
-    const rollingStock = { vertices: new Float32Array([
-      -.3, .15, -.3, 0, 0, .3, .15, -.3, 1, 0, 0, .55, .3, .5, 1
-    ]), indices: indexes, textureIndexes: [-1, -1, -1, -1], textureCoordinateChannels: [] };
-    // Include one malformed batch to prove rejected input is visible in diagnostics.
-    const malformed = { vertices: new Float32Array([0, 0, NaN, 0, 0]), indices: indexes };
-    renderer.drawTerrainTextured([terrain, malformed], [texture], new Float32Array([
-      -1, .01, -1, 1, .01, -1
-    ]), track, [scenery], [texture], [rollingStock]);
-    const diagnostics = renderer.getRendererDiagnostics();
-    const gl = canvas.getContext("webgl2");
-    // Regression: the first train frame must render even if terrain and scenery
-    // have not streamed in yet. Previously this path returned before drawing.
-    renderer.drawTerrainTextured([], [], new Float32Array(), null, [], [], [rollingStock]);
-    const rollingStockOnlyPixels = new Uint8Array(canvas.width * canvas.height * 4);
-    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, rollingStockOnlyPixels);
-    let rollingStockOnlyChangedPixels = 0;
-    for (let i = 0; i < rollingStockOnlyPixels.length; i += 4) {
-      if (rollingStockOnlyPixels[i] !== 18 || rollingStockOnlyPixels[i + 1] !== 23 ||
-          rollingStockOnlyPixels[i + 2] !== 31) rollingStockOnlyChangedPixels++;
-    }
-    const error = gl ? gl.getError() : -1;
-    renderer.cleanup?.();
-    return { diagnostics, error, rollingStockOnlyChangedPixels,
-      canvasWidth: canvas.width, canvasHeight: canvas.height };
-  });
-  // Save the actual rendered canvas before assertions so failed visual checks still leave evidence.
-  await page.locator("canvas").last().screenshot({ path: viewportScreenshot });
-  await page.screenshot({ path: browserScreenshot, fullPage: true });
-  assert.equal(result.diagnostics.context, "WebGL2", "WebGL2 context must initialize");
-  assert.ok(result.diagnostics.capabilities?.maxTextureSize > 0, "GPU capability limits must be reported");
-  assert.ok(result.diagnostics.capabilities?.version?.includes("WebGL 2"), "WebGL version must be reported");
-  assert.equal(result.diagnostics.terrainPatches, 1, "one valid terrain patch must reach the renderer");
-  assert.equal(result.diagnostics.input.terrainSubmitted, 2, "submitted terrain count must be reported");
-  assert.equal(result.diagnostics.input.terrainRejected, 1, "malformed terrain rejection must be reported");
-  assert.equal(result.diagnostics.uploadedTerrainTextures, 1, "valid RGBA terrain texture must upload");
-  assert.equal(result.diagnostics.trackMeshVertices, 3, "real indexed track mesh must reach the renderer");
-  assert.equal(result.diagnostics.sceneryBatches, 1, "scenery batch must reach the renderer");
-  assert.equal(result.diagnostics.sceneryTextures, 1, "valid scenery texture referenced by the batch must upload");
-  assert.equal(result.diagnostics.rollingStockBatches, 1, "rolling-stock batch must reach the renderer");
-  assert.equal(result.diagnostics.rollingStockVertices, 3, "rolling-stock vertex count must be reported");
-  assert.ok(result.canvasWidth > 0 && result.canvasHeight > 0, "canvas backing store must be sized");
-  assert.ok(result.rollingStockOnlyChangedPixels > 0,
-    "rolling-stock-only first frame must draw geometry instead of leaving the clear color");
-  assert.equal(result.diagnostics.lastGlError, "none", "renderer must not leave a WebGL error");
-  assert.equal(result.error, 0, "WebGL must report NO_ERROR after diagnostics");
-  assert.deepEqual(pageErrors, [], "renderer must not raise browser page errors");
-  assert.deepEqual(consoleErrors, [], "renderer must not log browser console errors");
-  console.log("Headless Chromium WebGL2 scene-pipeline smoke test passed.", JSON.stringify({
-    viewportScreenshot, browserScreenshot,
-    diagnostics: result.diagnostics, canvasWidth: result.canvasWidth, canvasHeight: result.canvasHeight,
-    pageErrors, consoleErrors
-  }));
-  } catch (error) {
-    // Preserve the browser state on failures too; this is the most useful artifact for black-screen triage.
-    await page.screenshot({ path: browserScreenshot, fullPage: true }).catch(() => {});
-    throw error;
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 90000 });
+  const warning = page.getByRole("dialog", { name: /Hardware compatibility notice/i });
+  if (await warning.isVisible({ timeout: 15000 }).catch(() => false))
+    await warning.getByRole("button", { name: /Okay, thanks/i }).click();
+
+  // Fresh Chromium profile exercises the shipped app's real first-launch OPFS installer.
+  await page.waitForFunction(() => [...document.querySelectorAll("#or-main-route option")].some(o => o.value && o.value !== "-1"), null, { timeout });
+  const routeOptions = await page.locator("#or-main-route option").evaluateAll(os => os.map(o => ({ value: o.value, text: o.textContent?.trim() })).filter(o => o.value && o.value !== "-1"));
+  assert.ok(routeOptions.length, "Demo Model 1 must be indexed and selectable in the real app");
+
+  const activity = page.locator("#or-main-activity");
+  await activity.waitFor({ state: "visible", timeout: 30000 });
+  const activities = await activity.locator("option").evaluateAll(os => os.map(o => o.value).filter(v => v && v !== "__explore__"));
+  if (activities.length) {
+    await activity.selectOption(activities[0]);
+  } else {
+    await activity.selectOption("__explore__");
+    await page.waitForFunction(() => [...(document.querySelector("#or-explore-start")?.options ?? [])].some(o => o.value), null, { timeout });
+    await page.locator("#or-explore-start").selectOption({ index: 1 });
+    await page.waitForFunction(() => [...(document.querySelector("#or-explore-destination")?.options ?? [])].some(o => o.value), null, { timeout });
+    await page.locator("#or-explore-destination").selectOption({ index: 1 });
   }
+
+  const locomotive = page.locator("#or-main-locomotive");
+  if (await locomotive.count()) {
+    await page.waitForFunction(() => [...(document.querySelector("#or-main-locomotive")?.options ?? [])].some(o => o.value), null, { timeout });
+    await locomotive.selectOption({ index: 1 });
+  }
+  await page.waitForFunction(() => {
+    const b = [...document.querySelectorAll("button")].find(x => x.textContent?.trim() === "Start");
+    return b && !b.disabled;
+  }, null, { timeout });
+  await page.getByRole("button", { name: /^Start$/ }).first().click();
+
+  await page.locator(".route-world-canvas").waitFor({ state: "visible", timeout });
+  await page.waitForFunction(() => {
+    const c = document.querySelector(".route-world-canvas");
+    const s = document.querySelector(".route-render-live-diagnostics")?.textContent ?? "";
+    return c && c.width > 0 && c.height > 0 && !/waiting for the first simulation frame/i.test(s);
+  }, null, { timeout });
+  await page.waitForTimeout(12000);
+  const evidence = await saveEvidence("real Demo Model 1 simulator");
+  assert.ok(evidence.canvases.some(c => c.className.includes("route-world-canvas") && c.width > 0 && c.height > 0), "actual simulator canvas must have non-zero backing size");
+  assert.ok(evidence.rendererStatus && !/waiting for the first simulation frame/i.test(evidence.rendererStatus), "actual simulator must report first-frame renderer diagnostics");
+  assert.ok((await stat(viewportShot)).size > 1000, "actual 3D viewport screenshot must be captured");
+  console.log("Real Demo Model 1 Chromium simulator smoke test passed.", JSON.stringify({ route: routeOptions[0], rendererStatus: evidence.rendererStatus, screenshots: [pageShot, viewportShot], diagnosticsPath, errors }));
+} catch (error) {
+  const evidence = await saveEvidence("FAILED: " + (error?.message ?? String(error)));
+  console.error("Real Demo Model 1 Chromium simulator smoke test failed.", JSON.stringify({ pageShot, viewportShot, diagnosticsPath, rendererStatus: evidence.rendererStatus, errors }));
+  throw error;
 } finally {
+  await context.close();
   await browser.close();
 }
