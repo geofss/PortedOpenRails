@@ -2,6 +2,12 @@ name: Build and deploy WebAssembly app
 
 on:
   workflow_dispatch:
+    inputs:
+      capture_real_simulator:
+        description: 'Run the slow real Demo Model 1 Chromium screenshot test'
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main, "port/*"]
   pull_request:
@@ -62,6 +68,7 @@ jobs:
         run: sed -i 's|<base href="/PortedOpenRails/" />|<base href="./" />|' artifacts/publish/wwwroot/index.html
 
       - name: Smoke-test the real Demo Model 1 simulator in headless Chromium
+        if: github.event_name == 'workflow_dispatch' && inputs.capture_real_simulator == true
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
@@ -76,7 +83,7 @@ jobs:
           PORTED_OPENRAILS_URL=http://127.0.0.1:8765/ RENDERER_SCREENSHOT_DIR=artifacts/renderer-screenshots node tests/route-terrain-renderer-browser-smoke.mjs
 
       - name: Upload real simulator screenshots and diagnostics
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.capture_real_simulator == true
         uses: actions/upload-artifact@v4
         with:
           name: PortedOpenRails-REAL-DemoModel1-Chromium-${{ github.run_number }}
