@@ -96,8 +96,11 @@ assert.match(cab, /<meter min="@control\.Minimum" max="@control\.Maximum" value=
   "cab gauges must use their source CVF scale and live simulation value");
 assert.match(cab, /Controller\.InterpolatedState/,
   "cab speed instruments must use render-only interpolated state");
-assert.match(routeViewer, /UpdateAnimatedSceneAsync/,
-  "animated route geometry must be updated by the integrated route viewer");
+assert.match(routeViewer, /private async Task UpdateAnimatedSceneAsync\(\)[\s\S]*?await UpdateRollingStockAsync\(\);/,
+  "simulation-time animation updates must refresh only the moving consist instead of rebuilding all route scenery");
+const animatedUpdate = routeViewer.match(/private async Task UpdateAnimatedSceneAsync\(\)([\s\S]*?)private IReadOnlyDictionary<int, Matrix4x4>\?/);
+assert.ok(animatedUpdate && !/WorldSceneryRenderGeometryBuilder|TrackShapeRenderGeometryBuilder|updateAnimatedSceneGeometry/.test(animatedUpdate[1]),
+  "animated updates must not allocate duplicate track/world meshes or re-upload route textures");
 assert.match(renderer, /export function updateAnimatedSceneGeometry/,
   "the renderer must update animated shapes without rebuilding terrain buffers");
 
