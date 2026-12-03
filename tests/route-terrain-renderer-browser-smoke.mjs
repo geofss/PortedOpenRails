@@ -47,9 +47,15 @@ try {
     ]), track, [scenery], [texture], [rollingStock]);
     const diagnostics = renderer.getRendererDiagnostics();
     const gl = canvas.getContext("webgl2");
+    // Regression: the first train frame must render even if terrain and scenery
+    // have not streamed in yet. Previously this path returned before drawing.
+    renderer.drawTerrainTextured([], [], new Float32Array(), null, [], [], [rollingStock]);
+    const rollingStockOnlyPixel = new Uint8Array(4);
+    gl.readPixels(320, 240, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rollingStockOnlyPixel);
     const error = gl ? gl.getError() : -1;
     renderer.cleanup?.();
-    return { diagnostics, error, canvasWidth: canvas.width, canvasHeight: canvas.height };
+    return { diagnostics, error, rollingStockOnlyPixel: [...rollingStockOnlyPixel],
+      canvasWidth: canvas.width, canvasHeight: canvas.height };
   });
   assert.equal(result.diagnostics.context, "WebGL2", "WebGL2 context must initialize");
   assert.ok(result.diagnostics.capabilities?.maxTextureSize > 0, "GPU capability limits must be reported");
@@ -64,6 +70,8 @@ try {
   assert.equal(result.diagnostics.rollingStockBatches, 1, "rolling-stock batch must reach the renderer");
   assert.equal(result.diagnostics.rollingStockVertices, 3, "rolling-stock vertex count must be reported");
   assert.ok(result.canvasWidth > 0 && result.canvasHeight > 0, "canvas backing store must be sized");
+  assert.notDeepEqual(result.rollingStockOnlyPixel, [18, 23, 31, 255],
+    "rolling-stock-only first frame must draw geometry instead of leaving the clear color");
   assert.equal(result.diagnostics.lastGlError, "none", "renderer must not leave a WebGL error");
   assert.equal(result.error, 0, "WebGL must report NO_ERROR after diagnostics");
   assert.deepEqual(pageErrors, [], "renderer must not raise browser page errors");
