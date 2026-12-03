@@ -67,7 +67,7 @@ jobs:
           if [ ! -s ~/.cache/ported-open-rails/DemoModel1.zip ]; then
             curl --fail --location --retry 3 --output ~/.cache/ported-open-rails/DemoModel1.zip https://static.openrails.org/files/DemoModel1.zip
           fi
-          echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  ~/.cache/ported-open-rails/DemoModel1.zip" | sha256sum --check
+          echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  $HOME/.cache/ported-open-rails/DemoModel1.zip" | sha256sum --check
           cp ~/.cache/ported-open-rails/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.zip
           python3 tools/build_demo_model_1_index.py artifacts/publish/wwwroot/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.index.json
 
