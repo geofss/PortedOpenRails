@@ -55,10 +55,20 @@ jobs:
       - name: Publish WebAssembly app
         run: dotnet publish src/OpenRails.Web/OpenRails.Web.csproj --configuration Release --no-restore --output artifacts/publish
 
+      - name: Cache authorized Demo Model 1 archive
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ported-open-rails/DemoModel1.zip
+          key: demo-model-1-5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b
+
       - name: Stage same-origin Demo Model 1 route asset
         run: |
-          curl --fail --location --retry 3 --output artifacts/publish/wwwroot/DemoModel1.zip https://static.openrails.org/files/DemoModel1.zip
-          echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  artifacts/publish/wwwroot/DemoModel1.zip" | sha256sum --check
+          mkdir -p ~/.cache/ported-open-rails artifacts/publish/wwwroot
+          if [ ! -s ~/.cache/ported-open-rails/DemoModel1.zip ]; then
+            curl --fail --location --retry 3 --output ~/.cache/ported-open-rails/DemoModel1.zip https://static.openrails.org/files/DemoModel1.zip
+          fi
+          echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  ~/.cache/ported-open-rails/DemoModel1.zip" | sha256sum --check
+          cp ~/.cache/ported-open-rails/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.zip
           python3 tools/build_demo_model_1_index.py artifacts/publish/wwwroot/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.index.json
 
       - name: Set GitHub Pages base path
@@ -66,6 +76,12 @@ jobs:
       - name: Set relative base path for downloadable preview
         if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: sed -i 's|<base href="/PortedOpenRails/" />|<base href="./" />|' artifacts/publish/wwwroot/index.html
+
+      - name: Restore cached Demo Model 1 browser storage
+        uses: actions/cache@v4
+        with:
+          path: artifacts/chromium-demo-model-1-profile
+          key: demo-model-1-chromium-opfs-v1-5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b
 
       - name: Smoke-test the real Demo Model 1 simulator in headless Chromium
         run: |
@@ -80,7 +96,7 @@ jobs:
             sleep 1
           done
           mkdir -p artifacts/renderer-screenshots
-          PORTED_OPENRAILS_URL=http://127.0.0.1:8765/ RENDERER_SCREENSHOT_DIR=artifacts/renderer-screenshots node tests/route-terrain-renderer-browser-smoke.mjs
+          PORTED_OPENRAILS_URL=http://127.0.0.1:8765/ RENDERER_SCREENSHOT_DIR=artifacts/renderer-screenshots CHROME_PROFILE_DIR=artifacts/chromium-demo-model-1-profile node tests/route-terrain-renderer-browser-smoke.mjs
 
       - name: Upload real simulator screenshots and diagnostics
         if: always()
