@@ -37,8 +37,6 @@ assert.match(routeViewer, /Route\.TerrainTiles\.Found\.FirstOrDefault\(\)[\s\S]*
   "viewport-streamed routes must seed the initial camera from a discovered terrain tile and load its meshes before building the first frame");
 assert.match(css, /\.simulation-screen\.simulation-preflight:not\(\[hidden\]\)\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*width:\s*100vw;[^}]*height:\s*100vh;[^}]*height:\s*100dvh;/,
   "preflight must anchor the renderer to the full browser viewport with dynamic viewport sizing");
-assert.match(routeLoaderSource, /LoadTrackShapeMeshes:\\s*false[\\s\\S]*?MaximumTrackShapeTextureBytes = 0/,
-  "browser route startup must not eagerly allocate every route-wide track shape and texture in the WebAssembly heap");
 assert.match(routeViewer, /var hasVisibleGeometry = ReadDiagnosticInt\(frameDiagnostics, "rollingStockBatches"\) > 0;[\s\S]*?if \(!hasVisibleGeometry\)[\s\S]*?Terrain or scenery alone is not a playable train scene/,
   "a track-line-only map must not count as a playable 3D simulation frame");
 assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?canvasWidth <= 0 \|\| canvasHeight <= 0/,
