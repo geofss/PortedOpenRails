@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdir, stat, writeFile } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 
 const screenshotDir = process.env.RENDERER_SCREENSHOT_DIR || "artifacts/renderer-screenshots";
 const baseUrl = process.env.PORTED_OPENRAILS_URL || "http://127.0.0.1:8765/";
 const timeout = Number(process.env.REAL_ROUTE_TIMEOUT_MS || 12 * 60 * 1000);
 await mkdir(screenshotDir, { recursive: true });
-const browser = await chromium.launch({ headless: true, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
 const page = await context.newPage();
 const errors = { page: [], console: [], failedRequests: [] };
