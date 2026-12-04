@@ -142,7 +142,7 @@ assert.match(app, /RestoreActivityPathStartAsync[\s\S]*?RebuildConnectedRouteAsy
 
 assert.match(app, /ApplyExplorePathStartAsync[\s\S]*?TraceMainRoute\(\)/,
   "Explore must trace the selected native .pat path before launch");
-assert.match(app, /if \(!hasNativeSessionStart && !\(isActivityMode && isExploreMode\) && RouteStartOptions\.Count > 0\),
+assert.match(app, /if \(!hasNativeSessionStart && !\(isActivityMode && isExploreMode\) && RouteStartOptions\.Count > 0\)/,
   "Explore route loading must skip redundant generic auto-start route builds and wait for its exact native path start");
 assert.match(app, /selectedExploreStartTrackNodeIndex == selectedTrackNodeIndex/,
   "Explore Start must be gated by the path-resolved TDB start vector");
