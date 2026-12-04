@@ -5,10 +5,29 @@ import { chromium } from "playwright-core";
 const screenshotDir = process.env.RENDERER_SCREENSHOT_DIR || "artifacts/renderer-screenshots";
 const baseUrl = process.env.PORTED_OPENRAILS_URL || "http://127.0.0.1:8765/";
 const timeout = Number(process.env.REAL_ROUTE_TIMEOUT_MS || 4 * 60 * 1000);
+const startedAt = Date.now();
+const deadline = startedAt + timeout;
+let currentStage = "initializing";
+const stageTimings = [];
+function markStage(name) {
+  const now = Date.now();
+  if (stageTimings.length) stageTimings[stageTimings.length - 1].durationMs = now - stageTimings[stageTimings.length - 1].startedAtMs;
+  currentStage = name;
+  stageTimings.push({ name, startedAt: new Date(now).toISOString(), startedAtMs: now });
+  console.log(`[smoke +${Math.round((now - startedAt) / 1000)}s] START ${name}`);
+}
+function remainingTimeout() {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error(`Overall smoke-test deadline exceeded during: ${currentStage}`);
+  return remaining;
+}
+function boundedTimeout(ms) { return Math.max(1, Math.min(ms, remainingTimeout())); }
 const profileDir = process.env.CHROME_PROFILE_DIR || "artifacts/chromium-demo-model-1-profile";
 await mkdir(screenshotDir, { recursive: true });
-const context = await chromium.launchPersistentContext(profileDir, { headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+markStage("launch Chromium persistent profile");
+const context = await chromium.launchPersistentContext(profileDir, { timeout: boundedTimeout(60000), headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await context.newPage();
+page.setDefaultTimeout(boundedTimeout(30000));
 const errors = { page: [], console: [], failedRequests: [] };
 page.on("pageerror", e => errors.page.push(e.message));
 page.on("console", m => { if (m.type() === "error") errors.console.push(m.text()); });
@@ -18,9 +37,9 @@ const viewportShot = screenshotDir + "/real-demo-model-1-3d-viewport.png";
 const diagnosticsPath = screenshotDir + "/real-demo-model-1-diagnostics.json";
 
 async function saveEvidence(stage) {
-  await page.screenshot({ path: pageShot, fullPage: true, timeout: 30000 }).catch(() => {});
+  await page.screenshot({ path: pageShot, fullPage: true, timeout: 10000 }).catch(() => {});
   const canvas = page.locator(".route-world-canvas").last();
-  if (await canvas.count().catch(() => 0)) await canvas.screenshot({ path: viewportShot, timeout: 30000 }).catch(() => {});
+  if (await canvas.count().catch(() => 0)) await canvas.screenshot({ path: viewportShot, timeout: 10000 }).catch(() => {});
   const evidence = await page.evaluate(() => ({
     url: location.href,
     title: document.title,
@@ -33,60 +52,74 @@ async function saveEvidence(stage) {
     routeStats: [...document.querySelectorAll(".route-render-stats dt")].map(dt => ({ name: dt.textContent, value: dt.nextElementSibling?.textContent })),
     visibleErrors: [...document.querySelectorAll('[role="alert"], .error')].map(e => e.textContent).filter(Boolean)
   })).catch(e => ({ evaluationError: e.message }));
-  await writeFile(diagnosticsPath, JSON.stringify({ stage, evidence, errors }, null, 2));
+  const finishedAt = Date.now();
+  if (stageTimings.length && !stageTimings[stageTimings.length - 1].durationMs) stageTimings[stageTimings.length - 1].durationMs = finishedAt - stageTimings[stageTimings.length - 1].startedAtMs;
+  await writeFile(diagnosticsPath, JSON.stringify({ stage, currentStage, elapsedMs: finishedAt - startedAt, stageTimings, evidence, errors }, null, 2));
   return evidence;
 }
 
 try {
-  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 90000 });
+  markStage("load application shell");
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: boundedTimeout(90000) });
   const warning = page.getByRole("dialog", { name: /Hardware compatibility notice/i });
   if (await warning.isVisible({ timeout: 15000 }).catch(() => false))
     await warning.getByRole("button", { name: /Okay, thanks/i }).click();
 
   // Persistent cached Chromium profile keeps Demo Model 1 in OPFS between CI runs.
-  await page.waitForFunction(() => [...document.querySelectorAll("#or-main-route option")].some(o => o.value && o.value !== "-1"), null, { timeout });
+  markStage("wait for Demo Model 1 route indexing");
+  await page.waitForFunction(() => [...document.querySelectorAll("#or-main-route option")].some(o => o.value && o.value !== "-1"), null, { timeout: remainingTimeout() });
   const routeOptions = await page.locator("#or-main-route option").evaluateAll(os => os.map(o => ({ value: o.value, text: o.textContent?.trim() })).filter(o => o.value && o.value !== "-1"));
   assert.ok(routeOptions.length, "Demo Model 1 must be indexed and selectable in the real app");
 
   const activity = page.locator("#or-main-activity");
-  await activity.waitFor({ state: "visible", timeout: 30000 });
+  markStage("wait for activity selector");
+  await activity.waitFor({ state: "visible", timeout: boundedTimeout(30000) });
   const activities = await activity.locator("option").evaluateAll(os => os.map(o => o.value).filter(v => v && v !== "__explore__"));
   if (activities.length) {
     await activity.selectOption(activities[0]);
   } else {
     await activity.selectOption("__explore__");
-    await page.waitForFunction(() => [...(document.querySelector("#or-explore-start")?.options ?? [])].some(o => o.value), null, { timeout });
+    markStage("populate Explore start locations");
+    await page.waitForFunction(() => [...(document.querySelector("#or-explore-start")?.options ?? [])].some(o => o.value), null, { timeout: remainingTimeout() });
     await page.locator("#or-explore-start").selectOption({ index: 1 });
-    await page.waitForFunction(() => [...(document.querySelector("#or-explore-destination")?.options ?? [])].some(o => o.value), null, { timeout });
+    markStage("populate Explore destinations");
+    await page.waitForFunction(() => [...(document.querySelector("#or-explore-destination")?.options ?? [])].some(o => o.value), null, { timeout: remainingTimeout() });
     await page.locator("#or-explore-destination").selectOption({ index: 1 });
   }
 
   const locomotive = page.locator("#or-main-locomotive");
   if (await locomotive.count()) {
-    await page.waitForFunction(() => [...(document.querySelector("#or-main-locomotive")?.options ?? [])].some(o => o.value), null, { timeout });
+    markStage("populate locomotive selector");
+    await page.waitForFunction(() => [...(document.querySelector("#or-main-locomotive")?.options ?? [])].some(o => o.value), null, { timeout: remainingTimeout() });
     await locomotive.selectOption({ index: 1 });
   }
+  markStage("wait for Start button readiness");
   await page.waitForFunction(() => {
     const b = [...document.querySelectorAll("button")].find(x => x.textContent?.trim() === "Start");
     return b && !b.disabled;
-  }, null, { timeout });
+  }, null, { timeout: remainingTimeout() });
+  markStage("start real simulator");
   await page.getByRole("button", { name: /^Start$/ }).first().click();
 
-  await page.locator(".route-world-canvas").waitFor({ state: "visible", timeout });
+  markStage("wait for 3D viewport canvas");
+  await page.locator(".route-world-canvas").waitFor({ state: "visible", timeout: remainingTimeout() });
   await page.waitForFunction(() => {
     const c = document.querySelector(".route-world-canvas");
     const s = document.querySelector(".route-render-live-diagnostics")?.textContent ?? "";
     return c && c.width > 0 && c.height > 0 && !/waiting for the first simulation frame/i.test(s);
-  }, null, { timeout });
-  await page.waitForTimeout(12000);
+  }, null, { timeout: remainingTimeout() });
+  markStage("verify first simulation frame and settle");
+  await page.waitForTimeout(Math.min(12000, remainingTimeout()));
+  markStage("capture successful simulator evidence");
   const evidence = await saveEvidence("real Demo Model 1 simulator");
   assert.ok(evidence.canvases.some(c => c.className.includes("route-world-canvas") && c.width > 0 && c.height > 0), "actual simulator canvas must have non-zero backing size");
   assert.ok(evidence.rendererStatus && !/waiting for the first simulation frame/i.test(evidence.rendererStatus), "actual simulator must report first-frame renderer diagnostics");
   assert.ok((await stat(viewportShot)).size > 1000, "actual 3D viewport screenshot must be captured");
   console.log("Real Demo Model 1 Chromium simulator smoke test passed.", JSON.stringify({ route: routeOptions[0], rendererStatus: evidence.rendererStatus, screenshots: [pageShot, viewportShot], diagnosticsPath, errors }));
 } catch (error) {
-  const evidence = await saveEvidence("FAILED: " + (error?.message ?? String(error)));
-  console.error("Real Demo Model 1 Chromium simulator smoke test failed.", JSON.stringify({ pageShot, viewportShot, diagnosticsPath, rendererStatus: evidence.rendererStatus, errors }));
+  console.error(`[smoke +${Math.round((Date.now() - startedAt) / 1000)}s] FAILED in ${currentStage}: ${error?.message ?? String(error)}`);
+  const evidence = await saveEvidence("FAILED in " + currentStage + ": " + (error?.message ?? String(error)));
+  console.error("Real Demo Model 1 Chromium simulator smoke test failed.", JSON.stringify({ failedStage: currentStage, elapsedMs: Date.now() - startedAt, stageTimings, pageShot, viewportShot, diagnosticsPath, rendererStatus: evidence.rendererStatus, errors }));
   throw error;
 } finally {
   await context.close();
