@@ -2183,7 +2183,11 @@
                 : timetableStartTrackNodeIndex is not null;
 
             traversedRoute = null;
-            if (!hasNativeSessionStart && RouteStartOptions.Count > 0)
+            // Explore resolves its exact native .pat start immediately after route loading.
+            // Avoid the generic 100-candidate auto-start search here: it builds connected
+            // routes only to discard them before resolving the actual Explore path, monopolizing
+            // the WebAssembly UI thread on large routes.
+            if (!hasNativeSessionStart && !(isActivityMode && isExploreMode) && RouteStartOptions.Count > 0)
             {
                 var selector = new RouteStartVectorSelector();
                 foreach (var candidate in RouteStartOptions)
