@@ -456,9 +456,20 @@ const crcTable = (() => {
 async function readValidatedEntryBlob(id, requestedPath, profileId, maximumBytes = Number.MAX_SAFE_INTEGER) {
     validateId(id);
     const normalized = normalizeEntryPath(requestedPath);
-    const root = await navigator.storage.getDirectory();
-    const directory = await resolveArchiveDirectory(root, id, profileId);
-    const context = await readStoredIndex(directory, id, profileId);
+    // inspectArchive() primes this validated context before extraction starts.
+    // Reuse it directly for every entry: resolving OPFS directories and file handles
+    // thousands of times adds avoidable asynchronous work to the post-index phase.
+    const cacheKey = profileDirectoryName(profileId) + ":" + id;
+    let context = archiveContextCache.get(cacheKey);
+    if (context) {
+        // Keep the active route index hot in the bounded LRU cache.
+        archiveContextCache.delete(cacheKey);
+        archiveContextCache.set(cacheKey, context);
+    } else {
+        const root = await navigator.storage.getDirectory();
+        const directory = await resolveArchiveDirectory(root, id, profileId);
+        context = await readStoredIndex(directory, id, profileId);
+    }
     const key = normalized.toLocaleLowerCase("en-US");
     const entry = context.entriesByPath.get(key);
     if (!entry) throw new Error("Archive entry was not found: " + normalized);
