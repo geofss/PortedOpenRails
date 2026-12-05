@@ -10,12 +10,10 @@ const deadline = startedAt + timeout;
 let currentStage = "initializing";
 const stageTimings = [];
 let context;
-let watchdogFired = false;
 // Playwright's page-side timeout can stop firing when Chromium's renderer is
 // saturated. Keep a Node.js timer outside the browser process so a stuck page
 // can never hold the GitHub Actions runner indefinitely.
 const hardWatchdog = setTimeout(async () => {
-  watchdogFired = true;
   const finishedAt = Date.now();
   if (stageTimings.length && !stageTimings[stageTimings.length - 1].durationMs)
     stageTimings[stageTimings.length - 1].durationMs = finishedAt - stageTimings[stageTimings.length - 1].startedAtMs;
@@ -30,7 +28,8 @@ const hardWatchdog = setTimeout(async () => {
   };
   await writeFile(diagnosticsPath, JSON.stringify(diagnostic, null, 2)).catch(() => {});
   console.error("[smoke] HARD WATCHDOG terminated a stalled browser test.", JSON.stringify(diagnostic));
-  await context?.close().catch(() => {});
+  // Do not await Chromium shutdown here: a wedged browser can also wedge close().
+  // Exiting the Node process is the final hard stop; Actions will reap child processes.
   process.exit(124);
 }, timeout + 15000);
 function markStage(name) {
