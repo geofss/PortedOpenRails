@@ -19,6 +19,7 @@ permissions:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -78,6 +79,9 @@ jobs:
           key: demo-model-1-chromium-opfs-v1-5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b
 
       - name: Smoke-test the real Demo Model 1 simulator in headless Chromium
+        timeout-minutes: 7
+        env:
+          REAL_ROUTE_TIMEOUT_MS: 240000
         run: |
           npm install --no-save playwright-core
           test -x /usr/bin/google-chrome || { echo 'Runner-installed Google Chrome was not found'; exit 1; }
