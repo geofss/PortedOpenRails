@@ -9,6 +9,30 @@ const startedAt = Date.now();
 const deadline = startedAt + timeout;
 let currentStage = "initializing";
 const stageTimings = [];
+let context;
+let watchdogFired = false;
+// Playwright's page-side timeout can stop firing when Chromium's renderer is
+// saturated. Keep a Node.js timer outside the browser process so a stuck page
+// can never hold the GitHub Actions runner indefinitely.
+const hardWatchdog = setTimeout(async () => {
+  watchdogFired = true;
+  const finishedAt = Date.now();
+  if (stageTimings.length && !stageTimings[stageTimings.length - 1].durationMs)
+    stageTimings[stageTimings.length - 1].durationMs = finishedAt - stageTimings[stageTimings.length - 1].startedAtMs;
+  const diagnostic = {
+    stage: "HARD WATCHDOG: browser smoke test exceeded its deadline",
+    currentStage,
+    elapsedMs: finishedAt - startedAt,
+    timeoutMs: timeout,
+    stageTimings,
+    errors,
+    note: "Node.js watchdog fired independently of Chromium; renderer or Playwright operation did not return in time."
+  };
+  await writeFile(diagnosticsPath, JSON.stringify(diagnostic, null, 2)).catch(() => {});
+  console.error("[smoke] HARD WATCHDOG terminated a stalled browser test.", JSON.stringify(diagnostic));
+  await context?.close().catch(() => {});
+  process.exit(124);
+}, timeout + 15000);
 function markStage(name) {
   const now = Date.now();
   if (stageTimings.length) stageTimings[stageTimings.length - 1].durationMs = now - stageTimings[stageTimings.length - 1].startedAtMs;
@@ -25,7 +49,7 @@ function boundedTimeout(ms) { return Math.max(1, Math.min(ms, remainingTimeout()
 const profileDir = process.env.CHROME_PROFILE_DIR || "artifacts/chromium-demo-model-1-profile";
 await mkdir(screenshotDir, { recursive: true });
 markStage("launch Chromium persistent profile");
-const context = await chromium.launchPersistentContext(profileDir, { timeout: boundedTimeout(60000), headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+context = await chromium.launchPersistentContext(profileDir, { timeout: boundedTimeout(60000), headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await context.newPage();
 page.setDefaultTimeout(boundedTimeout(30000));
 const errors = { page: [], console: [], failedRequests: [] };
@@ -115,8 +139,10 @@ try {
   assert.ok(evidence.canvases.some(c => c.className.includes("route-world-canvas") && c.width > 0 && c.height > 0), "actual simulator canvas must have non-zero backing size");
   assert.ok(evidence.rendererStatus && !/waiting for the first simulation frame/i.test(evidence.rendererStatus), "actual simulator must report first-frame renderer diagnostics");
   assert.ok((await stat(viewportShot)).size > 1000, "actual 3D viewport screenshot must be captured");
+  clearTimeout(hardWatchdog);
   console.log("Real Demo Model 1 Chromium simulator smoke test passed.", JSON.stringify({ route: routeOptions[0], rendererStatus: evidence.rendererStatus, screenshots: [pageShot, viewportShot], diagnosticsPath, errors }));
 } catch (error) {
+  clearTimeout(hardWatchdog);
   console.error(`[smoke +${Math.round((Date.now() - startedAt) / 1000)}s] FAILED in ${currentStage}: ${error?.message ?? String(error)}`);
   const evidence = await saveEvidence("FAILED in " + currentStage + ": " + (error?.message ?? String(error)));
   console.error("Real Demo Model 1 Chromium simulator smoke test failed.", JSON.stringify({ failedStage: currentStage, elapsedMs: Date.now() - startedAt, stageTimings, pageShot, viewportShot, diagnosticsPath, rendererStatus: evidence.rendererStatus, errors }));
