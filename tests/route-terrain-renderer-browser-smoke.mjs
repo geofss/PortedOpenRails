@@ -9,6 +9,10 @@ const startedAt = Date.now();
 const deadline = startedAt + timeout;
 let currentStage = "initializing";
 const stageTimings = [];
+const errors = { page: [], console: [], failedRequests: [] };
+const pageShot = screenshotDir + "/real-demo-model-1-page.png";
+const viewportShot = screenshotDir + "/real-demo-model-1-3d-viewport.png";
+const diagnosticsPath = screenshotDir + "/real-demo-model-1-diagnostics.json";
 let context;
 // Playwright's page-side timeout can stop firing when Chromium's renderer is
 // saturated. Keep a Node.js timer outside the browser process so a stuck page
@@ -51,14 +55,9 @@ markStage("launch Chromium persistent profile");
 context = await chromium.launchPersistentContext(profileDir, { timeout: boundedTimeout(60000), headless: true, executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome", viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await context.newPage();
 page.setDefaultTimeout(boundedTimeout(30000));
-const errors = { page: [], console: [], failedRequests: [] };
 page.on("pageerror", e => errors.page.push(e.message));
 page.on("console", m => { if (m.type() === "error") errors.console.push(m.text()); });
 page.on("requestfailed", r => errors.failedRequests.push({ url: r.url(), error: r.failure()?.errorText }));
-const pageShot = screenshotDir + "/real-demo-model-1-page.png";
-const viewportShot = screenshotDir + "/real-demo-model-1-3d-viewport.png";
-const diagnosticsPath = screenshotDir + "/real-demo-model-1-diagnostics.json";
-
 async function saveEvidence(stage) {
   await page.screenshot({ path: pageShot, fullPage: true, timeout: 10000 }).catch(() => {});
   const canvas = page.locator(".route-world-canvas").last();
