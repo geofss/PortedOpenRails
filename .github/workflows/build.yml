@@ -100,7 +100,7 @@ jobs:
             sleep 1
           done
           mkdir -p artifacts/renderer-screenshots
-          PORTED_OPENRAILS_URL=http://127.0.0.1:8765/ RENDERER_SCREENSHOT_DIR=artifacts/renderer-screenshots CHROME_PROFILE_DIR=artifacts/chromium-demo-model-1-profile node tests/route-terrain-renderer-browser-smoke.mjs
+          timeout --signal=TERM --kill-after=15s 5m env PORTED_OPENRAILS_URL=http://127.0.0.1:8765/ RENDERER_SCREENSHOT_DIR=artifacts/renderer-screenshots CHROME_PROFILE_DIR=artifacts/chromium-demo-model-1-profile node tests/route-terrain-renderer-browser-smoke.mjs
 
       - name: Set GitHub Pages base path
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
