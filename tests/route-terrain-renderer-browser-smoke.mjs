@@ -137,14 +137,13 @@ try {
   assert.ok(evidence.canvases.some(c => c.className.includes("route-world-canvas") && c.width > 0 && c.height > 0), "actual simulator canvas must have non-zero backing size");
   assert.ok(evidence.rendererStatus && !/waiting for the first simulation frame/i.test(evidence.rendererStatus), "actual simulator must report first-frame renderer diagnostics");
   assert.ok((await stat(viewportShot)).size > 1000, "actual 3D viewport screenshot must be captured");
-  clearTimeout(hardWatchdog);
   console.log("Real Demo Model 1 Chromium simulator smoke test passed.", JSON.stringify({ route: routeOptions[0], rendererStatus: evidence.rendererStatus, screenshots: [pageShot, viewportShot], diagnosticsPath, errors }));
 } catch (error) {
   console.error(`[smoke +${Math.round((Date.now() - startedAt) / 1000)}s] FAILED in ${currentStage}: ${error?.message ?? String(error)}`);
   const evidence = await saveEvidence("FAILED in " + currentStage + ": " + (error?.message ?? String(error)));
   console.error("Real Demo Model 1 Chromium simulator smoke test failed.", JSON.stringify({ failedStage: currentStage, elapsedMs: Date.now() - startedAt, stageTimings, pageShot, viewportShot, diagnosticsPath, rendererStatus: evidence.rendererStatus, errors }));
-  clearTimeout(hardWatchdog);
   throw error;
 } finally {
-  await context.close();
+  await Promise.race([context?.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 10000))]);
+  clearTimeout(hardWatchdog);
 }
