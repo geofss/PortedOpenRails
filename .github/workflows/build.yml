@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest build for a branch; rapid fix commits must not launch
+# multiple full Demo Model 1 browser smoke tests in parallel.
+concurrency:
+  group: ported-openrails-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
