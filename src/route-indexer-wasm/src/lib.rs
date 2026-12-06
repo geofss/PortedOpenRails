@@ -79,16 +79,16 @@ fn decode_name(bytes: &[u8], utf8: bool) -> Result<String, String> {
 }
 fn normalize_path(raw: &str) -> Result<Option<String>, String> {
     let replaced = raw.replace('\\', "/");
-    if replaced.ends_with('/') { return Ok(None); }
-    if replaced.is_empty() || replaced.starts_with('/') || replaced.starts_with("//")
-        || replaced.as_bytes().get(1) == Some(&b':') || replaced.contains('\0') {
+    let is_directory = replaced.ends_with('/');
+    let checked = replaced.trim_end_matches('/');
+    if checked.is_empty() || checked.starts_with('/') || checked.as_bytes().get(1) == Some(&b':') || checked.contains('\0') {
         return Err("Archive contains a rooted or invalid entry path".into());
     }
-    let parts: Vec<&str> = replaced.split('/').filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = checked.split('/').filter(|p| !p.is_empty()).collect();
     if parts.is_empty() || parts.iter().any(|p| *p == "." || *p == ".." || p.contains(':')) {
         return Err("Archive contains an unsafe path traversal entry".into());
     }
-    Ok(Some(parts.join("/")))
+    if is_directory { Ok(None) } else { Ok(Some(parts.join("/"))) }
 }
 
 fn parse(central: &[u8], archive_size: u64, central_offset: u64, count: u64) -> Result<ParsedIndex, String> {
@@ -113,7 +113,7 @@ fn parse(central: &[u8], archive_size: u64, central_offset: u64, count: u64) -> 
         let name_len = u16_at(central, cursor + 28)? as usize;
         let extra_len = u16_at(central, cursor + 30)? as usize;
         let comment_len = u16_at(central, cursor + 32)? as usize;
-        let mut disk_start = u16_at(central, cursor + 34)?;
+        let mut disk_start = u16_at(central, cursor + 34)? as u64;
         let mut local_offset = u32_at(central, cursor + 42)? as u64;
         let end = cursor.checked_add(46 + name_len + extra_len + comment_len).ok_or("ZIP entry length overflow")?;
         if end > central.len() { return Err("Truncated ZIP central-directory entry".into()); }
@@ -123,9 +123,9 @@ fn parse(central: &[u8], archive_size: u64, central_offset: u64, count: u64) -> 
         let extra_start = cursor + 46 + name_len;
         let extra = &central[extra_start..extra_start + extra_len];
         let (zu, zc, zo, zd) = zip64_fields(extra, uncompressed == U32_MAX as u64,
-            compressed == U32_MAX as u64, local_offset == U32_MAX as u64, disk_start == U16_MAX)?;
+            compressed == U32_MAX as u64, local_offset == U32_MAX as u64, disk_start == U16_MAX as u64)?;
         if let Some(v)=zu { uncompressed=v; } if let Some(v)=zc { compressed=v; }
-        if let Some(v)=zo { local_offset=v; } if let Some(v)=zd { disk_start=v as u16; }
+        if let Some(v)=zo { local_offset=v; } if let Some(v)=zd { disk_start=v; }
         if disk_start != 0 { return Err("Multi-disk ZIP entries are not supported".into()); }
         if let Some(path) = normalize_path(&raw)? {
             if uncompressed > 30_000_000_000 || compressed > 30_000_000_000 { return Err(format!("An archive entry exceeds the supported size: {path}")); }
@@ -146,7 +146,7 @@ fn parse(central: &[u8], archive_size: u64, central_offset: u64, count: u64) -> 
     Ok(ParsedIndex { entry_count: entries.len(), total_uncompressed_bytes: total, entries })
 }
 
-/// Parse ZIP EOCD and central-directory records. Inputs are small bounded slices,
+/// Parse validated ZIP central-directory records. Inputs are small bounded slices,
 /// never the complete route archive. Local headers are independently validated by
 /// the browser storage layer before descriptors are persisted.
 #[wasm_bindgen]
