@@ -14,3 +14,8 @@ serde-wasm-bindgen = "0.6"
 encoding_rs = "0.8"
 
 [dev-dependencies]
+
+[package.metadata.wasm-pack.profile.release]
+# wasm-opt bundled with wasm-pack cannot parse the multi-table WASM emitted by the current toolchain.
+# Keep the optimized Rust release build; skip only the incompatible Binaryen post-pass.
+wasm-opt = false
