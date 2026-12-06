@@ -239,7 +239,7 @@ export async function inspectArchive(id, profileId = "default") {
         }
         const flags = localHeader.getUint16(6, true);
         const method = localHeader.getUint16(8, true);
-        if ((flags & 1) !== 0 || (method !== 0 && method !== 8) || method !== entry.compressionMethod) {
+        if (flags !== entry.flags || (flags & 1) !== 0 || (method !== 0 && method !== 8) || method !== entry.compressionMethod) {
             throw new Error("Inconsistent local ZIP flags or compression method for " + entry.path);
         }
         const localNameLength = localHeader.getUint16(26, true);
