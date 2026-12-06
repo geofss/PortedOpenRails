@@ -445,6 +445,50 @@ async function readValidatedEntryBlob(id, requestedPath, profileId, maximumBytes
  * Read a small metadata entry directly as bytes. This avoids routing a tiny
  * route metadata file through Blazor's JS-stream-reference bridge.
  */
+/**
+ * Read a bounded group of ZIP entries in one JS interop call.
+ * The result is a packed byte array: repeated little-endian uint32 length + bytes.
+ * Keeping batches small avoids thousands of Blazor interop round trips while
+ * bounding temporary memory independently of the total route size.
+ */
+export async function readEntryBatchBytes(
+    id, requestedPaths, profileId = "default",
+    maximumEntryBytes = 256 * 1024 * 1024,
+    maximumBatchBytes = 8 * 1024 * 1024
+) {
+    validateId(id);
+    if (!Array.isArray(requestedPaths) || requestedPaths.length === 0 || requestedPaths.length > 512)
+        throw new Error("Route-entry batch must contain between 1 and 512 paths.");
+    if (!Number.isSafeInteger(maximumEntryBytes) || maximumEntryBytes <= 0 ||
+        !Number.isSafeInteger(maximumBatchBytes) || maximumBatchBytes <= 0)
+        throw new Error("Route-entry batch limits are invalid.");
+
+    const blobs = [];
+    let packedLength = requestedPaths.length * 4;
+    for (const path of requestedPaths) {
+        const blob = await readValidatedEntryBlob(id, path, profileId, maximumEntryBytes);
+        if (blob.size > maximumEntryBytes)
+            throw new Error("ZIP entry exceeds the configured batch-entry limit: " + path);
+        packedLength += blob.size;
+        if (!Number.isSafeInteger(packedLength) ||
+            packedLength > maximumBatchBytes + maximumEntryBytes + requestedPaths.length * 4)
+            throw new Error("Route-entry batch exceeds its bounded transfer size.");
+        blobs.push(blob);
+    }
+
+    const packed = new Uint8Array(packedLength);
+    const view = new DataView(packed.buffer);
+    let offset = 0;
+    for (const blob of blobs) {
+        view.setUint32(offset, blob.size, true);
+        offset += 4;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        packed.set(bytes, offset);
+        offset += bytes.byteLength;
+    }
+    return packed;
+}
+
 export async function readEntryBytes(id, requestedPath, profileId = "default", maximumBytes = 16 * 1024 * 1024) {
     const displayPath = String(requestedPath ?? "(unknown entry)");
     try {
