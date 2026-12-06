@@ -115,7 +115,7 @@ async function parseCentralDirectoryOffThread(centralBytes, archiveFile, archive
         throw new Error("This browser does not support the background Rust route indexer.");
     }
     return new Promise((resolve, reject) => {
-        const worker = new Worker(new URL("./route-indexer-wasm-worker.js?v=rust-wasm-index-v2", import.meta.url), { type: "module" });
+        const worker = new Worker(new URL("./route-indexer-wasm-worker.js?v=rust-wasm-index-v3", import.meta.url), { type: "module" });
         const cleanup = () => worker.terminate();
         worker.onmessage = event => {
             cleanup();
