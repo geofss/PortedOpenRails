@@ -58,22 +58,67 @@ page.setDefaultTimeout(boundedTimeout(30000));
 page.on("pageerror", e => errors.page.push(e.message));
 page.on("console", m => { if (m.type() === "error") errors.console.push(m.text()); });
 page.on("requestfailed", r => errors.failedRequests.push({ url: r.url(), error: r.failure()?.errorText }));
+async function captureUiState() {
+  return await page.evaluate(() => {
+    const describe = element => {
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        tag: element.tagName,
+        id: element.id || null,
+        className: typeof element.className === "string" ? element.className : "",
+        hidden: element.hidden,
+        display: style.display,
+        visibility: style.visibility,
+        opacity: style.opacity,
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        text: (element.innerText || element.textContent || "").trim().slice(0, 1200)
+      };
+    };
+    const activity = document.querySelector('input[name="or-mode"][value="activity"]');
+    const shell = document.querySelector(".shell");
+    const simulation = document.querySelector(".simulation-screen");
+    const errorUi = document.querySelector("#blazor-error-ui");
+    return {
+      url: location.href,
+      title: document.title,
+      readyState: document.readyState,
+      bodyText: document.body?.innerText?.slice(0, 12000) ?? "",
+      shell: describe(shell),
+      activityRadio: describe(activity),
+      activityRadioChecked: activity?.checked ?? null,
+      modeSwitch: describe(document.querySelector(".or-mode-switch")),
+      activityPanel: describe(document.querySelector("#or-main-activity")),
+      simulationScreen: describe(simulation),
+      simulationScreenHidden: simulation?.hidden ?? null,
+      blazorErrorUi: describe(errorUi),
+      blazorDisconnected: Boolean(document.querySelector(".blazor-error-boundary")) ||
+        /disconnected|reconnect/i.test(document.body?.innerText || ""),
+      routeOptions: [...document.querySelectorAll("#or-main-route option")].map(o => ({
+        value: o.value, text: o.textContent?.trim()
+      })).filter(o => o.value && o.value !== "-1").length,
+      localStorageKeys: (() => { try { return Object.keys(localStorage); } catch { return ["<unavailable>"]; } })()
+    };
+  }).catch(e => ({ evaluationError: e.message }));
+}
 async function saveEvidence(stage) {
   await page.screenshot({ path: pageShot, fullPage: true, timeout: 10000 }).catch(() => {});
   const canvas = page.locator(".route-world-canvas").last();
   if (await canvas.count().catch(() => 0)) await canvas.screenshot({ path: viewportShot, timeout: 10000 }).catch(() => {});
-  const evidence = await page.evaluate(() => ({
-    url: location.href,
-    title: document.title,
-    bodyText: document.body?.innerText?.slice(0, 30000) ?? "",
-    canvases: [...document.querySelectorAll("canvas")].map(c => ({
-      className: String(c.className), width: c.width, height: c.height,
-      cssWidth: c.getBoundingClientRect().width, cssHeight: c.getBoundingClientRect().height
-    })),
-    rendererStatus: document.querySelector(".route-render-live-diagnostics")?.textContent ?? null,
-    routeStats: [...document.querySelectorAll(".route-render-stats dt")].map(dt => ({ name: dt.textContent, value: dt.nextElementSibling?.textContent })),
-    visibleErrors: [...document.querySelectorAll('[role="alert"], .error')].map(e => e.textContent).filter(Boolean)
-  })).catch(e => ({ evaluationError: e.message }));
+  const [uiState, rendererEvidence] = await Promise.all([
+    captureUiState(),
+    page.evaluate(() => ({
+      canvases: [...document.querySelectorAll("canvas")].map(c => ({
+        className: String(c.className), width: c.width, height: c.height,
+        cssWidth: c.getBoundingClientRect().width, cssHeight: c.getBoundingClientRect().height
+      })),
+      rendererStatus: document.querySelector(".route-render-live-diagnostics")?.textContent ?? null,
+      routeStats: [...document.querySelectorAll(".route-render-stats dt")].map(dt => ({ name: dt.textContent, value: dt.nextElementSibling?.textContent })),
+      visibleErrors: [...document.querySelectorAll('[role="alert"], .error')].map(e => e.textContent).filter(Boolean)
+    })).catch(e => ({ evaluationError: e.message }))
+  ]);
+  const evidence = { uiState, ...rendererEvidence };
   const finishedAt = Date.now();
   if (stageTimings.length && !stageTimings[stageTimings.length - 1].durationMs) stageTimings[stageTimings.length - 1].durationMs = finishedAt - stageTimings[stageTimings.length - 1].startedAtMs;
   await writeFile(diagnosticsPath, JSON.stringify({ stage, currentStage, elapsedMs: finishedAt - startedAt, stageTimings, evidence, errors }, null, 2));
@@ -100,6 +145,13 @@ try {
   // loading failure.
   markStage("select Activity mode");
   const activityMode = page.locator('input[name="or-mode"][value="activity"]');
+  const launcherState = await captureUiState();
+  if (!launcherState.shell || launcherState.shell.display === "none" ||
+      launcherState.shell.visibility === "hidden" || launcherState.shell.rect?.width === 0 ||
+      !launcherState.activityRadio || launcherState.activityRadio.display === "none" ||
+      launcherState.activityRadio.visibility === "hidden" || launcherState.activityRadio.rect?.width === 0) {
+    throw new Error("Launcher is not available after route indexing; UI state: " + JSON.stringify(launcherState));
+  }
   await activityMode.waitFor({ state: "visible", timeout: boundedTimeout(10000) });
   if (!(await activityMode.isChecked())) await activityMode.check();
 
