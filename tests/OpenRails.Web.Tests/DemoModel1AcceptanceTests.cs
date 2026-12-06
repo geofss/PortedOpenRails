@@ -197,9 +197,11 @@ public sealed class DemoModel1AcceptanceTests
         Assert.All(rollingTextureLoad.Loaded, texture =>
             Assert.Equal(AceTexturePixelFormat.Rgba8, texture.Texture.PixelFormat));
 
-        Assert.NotEmpty(route.TrackShapeMeshes.Textures.Loaded);
-        Assert.All(route.TrackShapeMeshes.Textures.Loaded, texture =>
-            Assert.Equal(AceTexturePixelFormat.Rgba8, texture.Texture.PixelFormat));
+        // Route loading uses ViewportStreaming: route-wide track-shape mesh
+        // and texture decoding must remain deferred until the camera requests
+        // visible assets. The rolling-stock texture chain above is tested eagerly.
+        Assert.Empty(route.TrackShapeMeshes.LoadedMeshes);
+        Assert.Empty(route.TrackShapeMeshes.Textures.Loaded);
 
         var consistLengthMeters = operationalConsist!.Cars
             .Where(car => !car.IsEndOfTrain)
