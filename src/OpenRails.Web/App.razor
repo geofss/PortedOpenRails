@@ -2123,6 +2123,7 @@
         activityPathWarning = null;
         selectedDefault = false;
         routeDiagnostics.Clear();
+        var routeMetadataTimer = System.Diagnostics.Stopwatch.StartNew();
         serviceChoices = ServiceFileLocator.FindServices(composite?.Paths ?? Array.Empty<string>());
         loadedServices = serviceChoices.Select(path =>
         {
@@ -2133,6 +2134,8 @@
                 return null;
             }
         }).Where(service => service is not null).Cast<ServiceMetadata>().ToArray();
+        Console.WriteLine($"[route-load] service discovery and parsing: {routeMetadataTimer.Elapsed.TotalMilliseconds:F1} ms ({serviceChoices.Count} files)");
+        routeMetadataTimer.Restart();
         availableRoutePathIds = ServiceFileLocator.FindPaths(composite?.Paths ?? Array.Empty<string>(),
             selectedRoute?.MetadataFile ?? string.Empty)
             .Select(path => System.IO.Path.GetFileNameWithoutExtension(path))
@@ -2148,6 +2151,7 @@
                     return null;
                 }
             }).Where(path => path is not null).Cast<RoutePathDefinition>().ToArray();
+        Console.WriteLine($"[route-load] route path discovery and parsing: {routeMetadataTimer.Elapsed.TotalMilliseconds:F1} ms ({loadedRoutePaths.Count} paths)");
         serviceRouteBindings = ServiceRouteBindingResolver.Resolve(
             loadedServices, loadedRoutePaths, consistCatalog?.Consists ?? Array.Empty<ConsistMetadata>());
         selectedExploreStart = ExploreStartChoices.FirstOrDefault();
@@ -2264,6 +2268,7 @@
             return;
         }
 
+        var routeBuildTimer = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var routeBuilder = new TrackNetworkRouteBuilder();
@@ -2287,10 +2292,13 @@
                     var candidateReversed = selector.IsStartReversed(candidate, loadedRoute.Metadata.RouteStart);
                     try
                     {
+                        var candidateTimer = System.Diagnostics.Stopwatch.StartNew();
                         var candidateRoute = routeBuilder.Build(
                             loadedRoute.TrackNetwork, candidate.TrackNodeIndex,
                             startReversed: candidateReversed,
                             autoResolveGeometricJunctionTies: true);
+                        candidateTimer.Stop();
+                        Console.WriteLine($"[route-load] connected traversal candidate {candidate.TrackNodeIndex}: {candidateTimer.Elapsed.TotalMilliseconds:F1} ms, segments={candidateRoute.Segments.Count}, driveReady={candidateRoute.IsDriveReady}");
                         if (!candidateRoute.IsDriveReady)
                             continue;
 
@@ -2338,7 +2346,10 @@
             routeBuildMessage = $"Connected route traversal failed: {exception.Message}";
         }
 
+        Console.WriteLine($"[route-load] connected route selection and profile: {routeBuildTimer.Elapsed.TotalMilliseconds:F1} ms, segments={traversedRoute?.Segments.Count ?? 0}");
+        var setupTimer = System.Diagnostics.Stopwatch.StartNew();
         InitializeSimulationSetup();
+        Console.WriteLine($"[route-load] simulation setup: {setupTimer.Elapsed.TotalMilliseconds:F1} ms");
     }
 
     protected override async Task OnInitializedAsync()
