@@ -2413,6 +2413,9 @@
     {
         isLoading = true;
         errorMessage = null;
+        largePackageMessage = $"Validating the saved Demo Model 1 index for {package.FileName}…";
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
         stagedRouteMetadata.Remove(package.Id);
         try
         {
@@ -2482,7 +2485,9 @@
                 return;
             }
 
-            largePackageMessage = $"Loading {package.FileName}…";
+            largePackageMessage = $"Preparing {package.FileName} for the original Open Rails content readers…";
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
             if (indexedPackages.TryGetValue(package.Id, out var packageIndex) &&
                 packageIndex.TotalUncompressedBytes > BrowserPackageVirtualContentStore.MaximumExpandedPackageBytes)
                 throw new InvalidDataException(
@@ -2523,7 +2528,9 @@
                 item.PackageName.Equals(packageName, StringComparison.OrdinalIgnoreCase) &&
                 item.MetadataFile.Equals(route.MetadataFile, StringComparison.OrdinalIgnoreCase));
             routeChoices.Add(route);
-            largePackageMessage = $"Loaded {store.Paths.Count:N0} route-package files into the browser content pipeline. Building the original route systems…";
+            largePackageMessage = $"Loaded {store.Paths.Count:N0} route-package files. Building the original Open Rails track and route systems…";
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
             await SelectRoute(route);
         }
         catch (Exception exception) when (exception is IOException || exception is InvalidDataException ||
