@@ -225,6 +225,7 @@ export async function inspectArchive(id, profileId = "default") {
     const centralBytes = new Uint8Array(await archiveFile.slice(centralOffset, centralOffset + centralSize).arrayBuffer());
     const parsedIndex = await parseCentralDirectoryOffThread(centralBytes, archiveFile.size, centralOffset, entryCount);
     const entries = parsedIndex.entries;
+    const totalUncompressed = parsedIndex.totalUncompressedBytes;
     const localRecordRanges = [];
 
     // Rust validates the central directory off-thread. Keep browser-side validation
