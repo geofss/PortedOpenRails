@@ -48,8 +48,11 @@ self.onmessage = async event => {
                 entry.localOffset + 30, entry.localOffset + 30 + nameLength).arrayBuffer());
             if (nameBytes.byteLength !== nameLength) throw new Error("Truncated local ZIP filename: " + entry.path);
             const localName = new TextDecoder((flags & 0x800) !== 0 ? "utf-8" : "windows-1252", { fatal: true }).decode(nameBytes);
-            const normalized = localName.replace(/\\/g, "/").split("/").filter(Boolean);
-            if (!normalized.length || normalized.some(part => part === "." || part === ".." || part.includes(":")) ||
+            const replacedName = localName.replace(/\\/g, "/");
+            const normalized = replacedName.split("/").filter(Boolean);
+            if (!replacedName || replacedName.startsWith("/") || /^[a-zA-Z]:/.test(replacedName) ||
+                replacedName.includes("\\0") || !normalized.length ||
+                normalized.some(part => part === "." || part === ".." || part.includes(":")) ||
                 normalized.join("/") !== entry.path) {
                 throw new Error("Local and central ZIP filenames do not match: " + entry.path);
             }
