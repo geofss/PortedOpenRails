@@ -903,23 +903,82 @@
         }
     }
 
-    private IReadOnlyList<string> ExploreStartChoices => loadedRoutePaths
-        .Select(path => path.Start).Where(start => !string.IsNullOrWhiteSpace(start))
-        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(start => start, StringComparer.OrdinalIgnoreCase).ToArray();
-    private IReadOnlyList<RoutePathDefinition> ExploreDestinationChoices => loadedRoutePaths
-        .Where(path => string.Equals(path.Start, selectedExploreStart, StringComparison.OrdinalIgnoreCase))
-        .OrderBy(path => path.End, StringComparer.OrdinalIgnoreCase).ThenBy(path => path.Name, StringComparer.OrdinalIgnoreCase).ToArray();
-
-    private IReadOnlyList<string> TimetableChoices => composite?.Paths
-        .Where(path => path.EndsWith(".timetable", StringComparison.OrdinalIgnoreCase) ||
-                       path.EndsWith(".timetable-or", StringComparison.OrdinalIgnoreCase) ||
-                       path.EndsWith(".tt", StringComparison.OrdinalIgnoreCase))
-        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray() ?? Array.Empty<string>();
-    private IReadOnlyList<string> TimetableSetChoices => (composite?.Paths
-        .Where(path => path.EndsWith(".timetablelist-or", StringComparison.OrdinalIgnoreCase)) ?? Array.Empty<string>())
-        .Concat(TimetableChoices.Select(path => System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty)
-            .Where(path => !string.IsNullOrWhiteSpace(path)))
-        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+    private IReadOnlyList<RoutePathDefinition>? exploreChoicesSource;
+    private IReadOnlyList<string> exploreStartChoicesCache = Array.Empty<string>();
+    private string? exploreDestinationStartCache;
+    private IReadOnlyList<RoutePathDefinition>? exploreDestinationChoicesCache;
+    private object? timetableChoicesSource;
+    private IReadOnlyList<string> timetableChoicesCache = Array.Empty<string>();
+    private IReadOnlyList<string> timetableSetChoicesCache = Array.Empty<string>();
+    private IReadOnlyList<string> exploreStartChoices
+    {
+        get
+        {
+            if (!ReferenceEquals(exploreChoicesSource, loadedRoutePaths))
+            {
+                exploreChoicesSource = loadedRoutePaths;
+                exploreStartChoicesCache = loadedRoutePaths
+                    .Select(path => path.Start).Where(start => !string.IsNullOrWhiteSpace(start))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(start => start, StringComparer.OrdinalIgnoreCase).ToArray();
+                exploreDestinationChoicesCache = null;
+                exploreDestinationStartCache = null;
+            }
+            return exploreStartChoicesCache;
+        }
+    }
+    private IReadOnlyList<string> ExploreStartChoices => exploreStartChoices;
+    private IReadOnlyList<RoutePathDefinition> ExploreDestinationChoices
+    {
+        get
+        {
+            _ = exploreStartChoices; // Ensure the cache tracks the current route-path collection.
+            if (exploreDestinationChoicesCache is null ||
+                !string.Equals(exploreDestinationStartCache, selectedExploreStart, StringComparison.OrdinalIgnoreCase))
+            {
+                exploreDestinationStartCache = selectedExploreStart;
+                exploreDestinationChoicesCache = loadedRoutePaths
+                    .Where(path => string.Equals(path.Start, selectedExploreStart, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(path => path.End, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(path => path.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            return exploreDestinationChoicesCache;
+        }
+    }
+    private IReadOnlyList<string> TimetableChoices
+    {
+        get
+        {
+            if (!ReferenceEquals(timetableChoicesSource, composite))
+            {
+                timetableChoicesSource = composite;
+                timetableChoicesCache = composite?.Paths
+                    .Where(path => path.EndsWith(".timetable", StringComparison.OrdinalIgnoreCase) ||
+                                   path.EndsWith(".timetable-or", StringComparison.OrdinalIgnoreCase) ||
+                                   path.EndsWith(".tt", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray() ?? Array.Empty<string>();
+                timetableSetChoicesCache = Array.Empty<string>();
+            }
+            return timetableChoicesCache;
+        }
+    }
+    private IReadOnlyList<string> TimetableSetChoices
+    {
+        get
+        {
+            _ = TimetableChoices;
+            if (timetableSetChoicesCache.Count == 0 && composite is not null)
+            {
+                timetableSetChoicesCache = composite.Paths
+                    .Where(path => path.EndsWith(".timetablelist-or", StringComparison.OrdinalIgnoreCase))
+                    .Concat(timetableChoicesCache.Select(path => System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty)
+                        .Where(path => !string.IsNullOrWhiteSpace(path)))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            return timetableSetChoicesCache;
+        }
+    }
     private IReadOnlyList<string> TimetablesInSelectedSet => selectedTimetableGroupMembers ??
         TimetableChoices.Where(path => string.Equals(
             System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/'),
@@ -1770,9 +1829,29 @@
     private uint? selectedActivityStartTrackNodeIndex;
     private bool selectedActivityStartReversed;
     private double lastActivitySimulationTime;
-    private IReadOnlyList<string> ActivityChoices => selectedRoute is not null && composite is not null
-        ? ActivityFileLocator.FindForRoute(composite.Paths, selectedRoute.MetadataFile)
-        : Array.Empty<string>();
+    // These route-derived choices are immutable for a loaded composite/route.
+    // Cache them instead of rescanning and sorting the complete virtual path set
+    // every time Blazor evaluates the launcher during a render.
+    private object? activityChoicesSource;
+    private string? activityChoicesRoute;
+    private IReadOnlyList<string> activityChoicesCache = Array.Empty<string>();
+    private IReadOnlyList<string> ActivityChoices
+    {
+        get
+        {
+            var source = composite;
+            var routePath = selectedRoute?.MetadataFile;
+            if (ReferenceEquals(source, activityChoicesSource) &&
+                string.Equals(routePath, activityChoicesRoute, StringComparison.Ordinal))
+                return activityChoicesCache;
+            activityChoicesSource = source;
+            activityChoicesRoute = routePath;
+            activityChoicesCache = source is not null && routePath is not null
+                ? ActivityFileLocator.FindForRoute(source.Paths, routePath)
+                : Array.Empty<string>();
+            return activityChoicesCache;
+        }
+    }
 
     private string SimulationSnapshotKey => string.Join("|",
         activeProfileId,
@@ -1900,10 +1979,23 @@
     private int RatedCouplerLimitCount => simulationSetup?.CouplerForceLimits.Count(limit =>
         limit.MaximumCompressionNewtons < double.MaxValue || limit.MaximumTensionNewtons < double.MaxValue) ?? 0;
 
-    private IReadOnlyList<TrackVectorPath> RouteStartOptions => loadedRoute is null
-        ? Array.Empty<TrackVectorPath>()
-        : new RouteStartVectorSelector().SelectNearest(
-            loadedRoute.TrackNetwork, loadedRoute.Metadata.RouteStart, maximumResults: 100);
+    private RouteLoadResult? routeStartOptionsSource;
+    private IReadOnlyList<TrackVectorPath> routeStartOptionsCache = Array.Empty<TrackVectorPath>();
+    private IReadOnlyList<TrackVectorPath> RouteStartOptions
+    {
+        get
+        {
+            if (!ReferenceEquals(routeStartOptionsSource, loadedRoute))
+            {
+                routeStartOptionsSource = loadedRoute;
+                routeStartOptionsCache = loadedRoute is null
+                    ? Array.Empty<TrackVectorPath>()
+                    : new RouteStartVectorSelector().SelectNearest(
+                        loadedRoute.TrackNetwork, loadedRoute.Metadata.RouteStart, maximumResults: 100);
+            }
+            return routeStartOptionsCache;
+        }
+    }
 
     private IReadOnlyList<TrackVectorPath> RouteBranchOptions
     {
