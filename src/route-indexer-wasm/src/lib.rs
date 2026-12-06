@@ -16,6 +16,7 @@ struct Entry {
     uncompressed_size: u64,
     compressed_size: u64,
     compression_method: u16,
+    flags: u16,
     crc32: u32,
     local_offset: u64,
 }
@@ -135,7 +136,7 @@ fn parse(central: &[u8], archive_size: u64, central_offset: u64, count: u64) -> 
             let data_end = data_start.checked_add(compressed).ok_or("ZIP entry data offset overflow")?;
             if data_end > central_offset { return Err(format!("ZIP entry data overlaps central directory: {path}")); }
             entries.push(Entry { path, uncompressed_size: uncompressed, compressed_size: compressed,
-                compression_method: method, crc32: crc, local_offset });
+                compression_method: method, flags, crc32: crc, local_offset });
         }
         cursor = end;
         if i % 128 == 0 { /* bounded parser loop; caller runs this in a worker */ }
