@@ -12,7 +12,7 @@ public static class BrowserPackageArchiveIndexer
     {
         ArgumentNullException.ThrowIfNull(js);
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-indexer.js?v=rust-wasm-index-v3");
+        var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/route-package-indexer.js?v=route-entry-worker-v4");
         try
         {
             return await module.InvokeAsync<BrowserPackageArchiveIndex>("inspectArchive", id, profileId);
