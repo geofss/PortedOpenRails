@@ -2,14 +2,9 @@ use encoding_rs::WINDOWS_1252;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-const EOCD: u32 = 0x06054b50;
-const ZIP64_EOCD: u32 = 0x06064b50;
-const ZIP64_LOCATOR: u32 = 0x07064b50;
 const CENTRAL: u32 = 0x02014b50;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_DIRECTORY_BYTES: usize = 256 * 1024 * 1024;
-const U16_MAX: u16 = u16::MAX;
-const U32_MAX: u32 = u32::MAX;
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -38,23 +33,12 @@ fn u32_at(b: &[u8], p: usize) -> Result<u32, String> {
     let s = b.get(p..p + 4).ok_or("Truncated ZIP field")?;
     Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
-fn u64_at(b: &[u8], p: usize) -> Result<u64, String> {
-    let s = b.get(p..p + 8).ok_or("Truncated ZIP64 field")?;
-    Ok(u64::from_le_bytes(s.try_into().unwrap()))
-}
-fn find_eocd(tail: &[u8]) -> Result<usize, String> {
-    if tail.len() < 22 { return Err("ZIP end-of-central-directory record was not found".into()); }
-    for p in (0..=tail.len() - 22).rev() {
-        if u32_at(tail, p)? == EOCD {
-            let comment = u16_at(tail, p + 20)? as usize;
-            if p + 22 + comment == tail.len() { return Ok(p); }
-        }
-    }
-    Err("ZIP end-of-central-directory record was not found".into())
-}
-fn zip64_value(extra: &[u8], mut pos: usize, end: usize, width: usize) -> Result<u64, String> {
+fn zip64_value(extra: &[u8], pos: usize, end: usize, width: usize) -> Result<u64, String> {
     if pos + width > end { return Err("Incomplete ZIP64 extended information".into()); }
-    if width == 4 { Ok(u32_at(extra, pos)? as u64) } else { u64_at(extra, pos) }
+    if width == 4 { Ok(u32_at(extra, pos)? as u64) } else {
+        let s = extra.get(pos..pos + 8).ok_or("Truncated ZIP64 field")?;
+        Ok(u64::from_le_bytes(s.try_into().unwrap()))
+    }
 }
 fn zip64_fields(extra: &[u8], need_u: bool, need_c: bool, need_o: bool, need_d: bool)
     -> Result<(Option<u64>, Option<u64>, Option<u64>, Option<u64>), String> {
@@ -103,29 +87,10 @@ fn normalize_path(raw: &str) -> Result<Option<String>, String> {
     Ok(Some(parts.join("/")))
 }
 
-fn parse(tail: &[u8], central: &[u8], archive_size: u64) -> Result<ParsedIndex, String> {
-    if tail.len() > 65_557 { return Err("ZIP tail exceeds EOCD scan limit".into()); }
+fn parse(central: &[u8], archive_size: u64, central_offset: u64, count: u64) -> Result<ParsedIndex, String> {
     if central.len() > MAX_DIRECTORY_BYTES { return Err("ZIP central directory exceeds 256 MiB".into()); }
-    let eocd = find_eocd(tail)?;
-    let disk = u16_at(tail, eocd + 4)?;
-    let central_disk = u16_at(tail, eocd + 6)?;
-    let mut count = u16_at(tail, eocd + 10)? as u64;
-    let mut central_size = u32_at(tail, eocd + 12)? as u64;
-    let mut central_offset = u32_at(tail, eocd + 16)? as u64;
-    if disk != 0 || central_disk != 0 || u16_at(tail, eocd + 8)? != u16_at(tail, eocd + 10)? {
-        return Err("Multi-disk ZIP archives are not supported".into());
-    }
-    if count == U16_MAX as u64 || central_size == U32_MAX as u64 || central_offset == U32_MAX as u64 {
-        let tail_start = archive_size.saturating_sub(tail.len() as u64);
-        let loc_abs = tail_start + eocd as u64 - 20;
-        if loc_abs + 20 > archive_size { return Err("ZIP64 locator is missing".into()); }
-        // ZIP64 locator/header are read by the caller and passed as the first 56 bytes
-        // of the tail-independent metadata trailer in the expanded tail format.
-        return Err("ZIP64 archives require the extended metadata parser".into());
-    }
     if count as usize > MAX_ENTRIES { return Err("Archive contains more than 100000 entries".into()); }
-    if central_size as usize != central.len() { return Err("ZIP central-directory length does not match EOCD".into()); }
-    if central_offset.checked_add(central_size).filter(|v| *v <= archive_size).is_none() {
+    if central_offset.checked_add(central.len() as u64).filter(|v| *v <= archive_size).is_none() {
         return Err("ZIP central directory extends beyond archive".into());
     }
     let mut cursor = 0usize;
@@ -181,8 +146,8 @@ fn parse(tail: &[u8], central: &[u8], archive_size: u64) -> Result<ParsedIndex, 
 /// never the complete route archive. Local headers are independently validated by
 /// the browser storage layer before descriptors are persisted.
 #[wasm_bindgen]
-pub fn parse_central_directory(tail: &[u8], central: &[u8], archive_size: u64) -> Result<JsValue, JsValue> {
-    let parsed = parse(tail, central, archive_size).map_err(|e| JsValue::from_str(&e))?;
+pub fn parse_central_directory(central: &[u8], archive_size: u64, central_offset: u64, entry_count: u32) -> Result<JsValue, JsValue> {
+    let parsed = parse(central, archive_size, central_offset, entry_count as u64).map_err(|e| JsValue::from_str(&e))?;
     serde_wasm_bindgen::to_value(&parsed).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
@@ -209,6 +174,6 @@ mod tests {
         tail[10..12].copy_from_slice(&1u16.to_le_bytes());
         tail[12..16].copy_from_slice(&(47u32).to_le_bytes());
         tail[16..20].copy_from_slice(&(0u32).to_le_bytes());
-        assert!(parse(&tail, &central, 69).unwrap_err().contains("Unsupported ZIP compression"));
+        assert!(parse(&central, 69, 0, 1).unwrap_err().contains("Unsupported ZIP compression"));
     }
 }
