@@ -130,7 +130,8 @@ async function parseCentralDirectoryOffThread(centralBytes, archiveSize, central
             centralBuffer: centralBytes.buffer,
             archiveSize,
             centralOffset,
-            entryCount
+            entryCount,
+            archiveFile
         }, [centralBytes.buffer]);
     });
 }
@@ -223,59 +224,9 @@ export async function inspectArchive(id, profileId = "default") {
         throw new Error("ZIP central directory extends beyond the archive or safe offset range.");
     }
     const centralBytes = new Uint8Array(await archiveFile.slice(centralOffset, centralOffset + centralSize).arrayBuffer());
-    const parsedIndex = await parseCentralDirectoryOffThread(centralBytes, archiveFile.size, centralOffset, entryCount);
+    const parsedIndex = await parseCentralDirectoryOffThread(centralBytes, archiveFile, archiveFile.size, centralOffset, entryCount);
     const entries = parsedIndex.entries;
     const totalUncompressed = parsedIndex.totalUncompressedBytes;
-    const localRecordRanges = [];
-
-    // Rust validates the central directory off-thread. Keep browser-side validation
-    // of each corresponding local header before persisting any descriptor.
-    for (let index = 0; index < entries.length; index++) {
-        const entry = entries[index];
-        const localOffset = entry.localOffset;
-        const localHeader = new DataView(await archiveFile.slice(localOffset, localOffset + 30).arrayBuffer());
-        if (localHeader.byteLength !== 30 || localHeader.getUint32(0, true) !== LOCAL_SIGNATURE) {
-            throw new Error("Invalid local ZIP header for " + entry.path);
-        }
-        const flags = localHeader.getUint16(6, true);
-        const method = localHeader.getUint16(8, true);
-        if (flags !== entry.flags || (flags & 1) !== 0 || (method !== 0 && method !== 8) || method !== entry.compressionMethod) {
-            throw new Error("Inconsistent local ZIP flags or compression method for " + entry.path);
-        }
-        const localNameLength = localHeader.getUint16(26, true);
-        const localExtraLength = localHeader.getUint16(28, true);
-        const localNameBytes = new Uint8Array(await archiveFile.slice(
-            localOffset + 30, localOffset + 30 + localNameLength).arrayBuffer());
-        if (localNameBytes.byteLength !== localNameLength) {
-            throw new Error("Truncated local ZIP filename for " + entry.path);
-        }
-        let localName;
-        try {
-            localName = new TextDecoder((flags & 0x800) !== 0 ? "utf-8" : "windows-1252", { fatal: true }).decode(localNameBytes);
-        } catch {
-            throw new Error("Local ZIP filename cannot be decoded safely: " + entry.path);
-        }
-        if (normalizeEntryPath(localName) !== entry.path) {
-            throw new Error("Local and central ZIP filenames do not match: " + entry.path);
-        }
-        const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
-        const dataEnd = dataOffset + entry.compressedSize;
-        if (!Number.isSafeInteger(dataOffset) || !Number.isSafeInteger(dataEnd) ||
-            dataOffset > centralOffset || dataEnd > centralOffset) {
-            throw new Error("ZIP entry data overlaps or extends beyond the central directory: " + entry.path);
-        }
-        entry.dataOffset = dataOffset;
-        localRecordRanges.push({ start: localOffset, end: dataEnd, path: entry.path });
-        if ((index + 1) % INDEX_YIELD_INTERVAL === 0) await yieldToBrowser();
-    }
-    localRecordRanges.sort((a, b) => a.start - b.start);
-    for (let index = 1; index < localRecordRanges.length; index++) {
-        if (localRecordRanges[index].start < localRecordRanges[index - 1].end) {
-            throw new Error("ZIP local records overlap: " +
-                localRecordRanges[index - 1].path + " and " + localRecordRanges[index].path);
-        }
-    }
-    entries.sort((a, b) => a.path.localeCompare(b.path, "en"));
     const indexHandle = await directory.getFileHandle(id + ".index.json", { create: true });
     const indexWriter = await indexHandle.createWritable();
     try {
