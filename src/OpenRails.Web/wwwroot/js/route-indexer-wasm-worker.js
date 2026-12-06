@@ -17,6 +17,7 @@ self.onmessage = async event => {
                 uncompressedSize: Number(entry.uncompressedSize),
                 compressedSize: Number(entry.compressedSize),
                 compressionMethod: Number(entry.compressionMethod),
+                flags: Number(entry.flags),
                 crc32: Number(entry.crc32),
                 localOffset: Number(entry.localOffset)
             }))
