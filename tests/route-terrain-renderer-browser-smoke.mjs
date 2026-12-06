@@ -152,8 +152,18 @@ try {
       launcherState.activityRadio.visibility === "hidden" || launcherState.activityRadio.rect?.width === 0) {
     throw new Error("Launcher is not available after route indexing; UI state: " + JSON.stringify(launcherState));
   }
-  await activityMode.waitFor({ state: "visible", timeout: boundedTimeout(10000) });
-  if (!(await activityMode.isChecked())) await activityMode.check();
+  // Interact with the visible label rather than requiring the native radio
+  // input itself to be visible. Browsers may render the input as a tiny or
+  // visually-hidden control while the associated label remains clickable.
+  if (!(await activityMode.isChecked())) {
+    const activityLabel = page.locator(".or-mode-switch label").filter({ has: activityMode });
+    await activityLabel.waitFor({ state: "visible", timeout: boundedTimeout(10000) });
+    await activityLabel.click();
+  }
+  await page.waitForFunction(() => {
+    const radio = document.querySelector('input[name="or-mode"][value="activity"]');
+    return radio?.checked === true;
+  }, null, { timeout: boundedTimeout(10000) });
 
   const activity = page.locator("#or-main-activity");
   markStage("wait for activity selector");
