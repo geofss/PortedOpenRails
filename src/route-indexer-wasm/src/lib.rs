@@ -3,6 +3,9 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 const CENTRAL: u32 = 0x02014b50;
+const U16_MAX: u16 = u16::MAX;
+const U32_MAX: u32 = u32::MAX;
+const EOCD: u32 = 0x06054b50;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_DIRECTORY_BYTES: usize = 256 * 1024 * 1024;
 
