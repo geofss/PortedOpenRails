@@ -94,6 +94,9 @@ jobs:
           cp ~/.cache/ported-open-rails/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.zip
           python3 tools/build_demo_model_1_index.py artifacts/publish/wwwroot/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.index.json
 
+      - name: Verify Rust WebAssembly index against real Demo Model 1
+        run: node tests/route-indexer-wasm-demo-model-1.test.mjs artifacts/publish/wwwroot/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.index.json
+
       - name: Restore cached Demo Model 1 browser storage
         uses: actions/cache@v4
         with:
