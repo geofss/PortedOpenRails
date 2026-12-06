@@ -1,4 +1,4 @@
-import init, { parse_central_directory } from "../wasm/route-indexer/route_indexer.js";
+import init, { parse_central_directory } from "../wasm/route-indexer/route_indexer.js?v=rust-wasm-index-v1";
 
 let initialized;
 self.onmessage = async event => {
