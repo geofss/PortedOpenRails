@@ -110,7 +110,7 @@ function parseZip64Extra(extra, needs) {
     return {};
 }
 
-async function parseCentralDirectoryOffThread(centralBytes, archiveSize, centralOffset, entryCount) {
+async function parseCentralDirectoryOffThread(centralBytes, archiveFile, archiveSize, centralOffset, entryCount) {
     if (typeof Worker === "undefined") {
         throw new Error("This browser does not support the background Rust route indexer.");
     }
