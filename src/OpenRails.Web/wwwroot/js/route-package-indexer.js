@@ -110,6 +110,31 @@ function parseZip64Extra(extra, needs) {
     return {};
 }
 
+async function parseCentralDirectoryOffThread(centralBytes, archiveSize, centralOffset, entryCount) {
+    if (typeof Worker === "undefined") {
+        throw new Error("This browser does not support the background Rust route indexer.");
+    }
+    return new Promise((resolve, reject) => {
+        const worker = new Worker(new URL("./route-indexer-wasm-worker.js", import.meta.url), { type: "module" });
+        const cleanup = () => worker.terminate();
+        worker.onmessage = event => {
+            cleanup();
+            if (event.data?.ok) resolve(event.data.index);
+            else reject(new Error(event.data?.error || "Rust route indexer failed."));
+        };
+        worker.onerror = event => {
+            cleanup();
+            reject(new Error("Rust route-indexer worker failed: " + (event.message || "unknown worker error")));
+        };
+        worker.postMessage({
+            centralBuffer: centralBytes.buffer,
+            archiveSize,
+            centralOffset,
+            entryCount
+        }, [centralBytes.buffer]);
+    });
+}
+
 export async function inspectArchive(id, profileId = "default") {
     validateId(id);
     if (!navigator.storage?.getDirectory) throw new Error("OPFS is unavailable in this browser.");
@@ -198,107 +223,50 @@ export async function inspectArchive(id, profileId = "default") {
         throw new Error("ZIP central directory extends beyond the archive or safe offset range.");
     }
     const centralBytes = new Uint8Array(await archiveFile.slice(centralOffset, centralOffset + centralSize).arrayBuffer());
-    const central = new DataView(centralBytes.buffer, centralBytes.byteOffset, centralBytes.byteLength);
-    const seen = new Set();
-    const entries = [];
+    const parsedIndex = await parseCentralDirectoryOffThread(centralBytes, archiveFile.size, centralOffset, entryCount);
+    const entries = parsedIndex.entries;
     const localRecordRanges = [];
-    let cursor = 0;
-    let totalUncompressed = 0;
 
-    for (let index = 0; index < entryCount; index++) {
-        if (cursor + 46 > central.byteLength || central.getUint32(cursor, true) !== CENTRAL_SIGNATURE) {
-            throw new Error("Malformed ZIP central-directory entry at index " + index + ".");
+    // Rust validates the central directory off-thread. Keep browser-side validation
+    // of each corresponding local header before persisting any descriptor.
+    for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index];
+        const localOffset = entry.localOffset;
+        const localHeader = new DataView(await archiveFile.slice(localOffset, localOffset + 30).arrayBuffer());
+        if (localHeader.byteLength !== 30 || localHeader.getUint32(0, true) !== LOCAL_SIGNATURE) {
+            throw new Error("Invalid local ZIP header for " + entry.path);
         }
-        const flags = central.getUint16(cursor + 8, true);
-        const method = central.getUint16(cursor + 10, true);
-        const crc32 = central.getUint32(cursor + 16, true);
-        let compressedSize = central.getUint32(cursor + 20, true);
-        let uncompressedSize = central.getUint32(cursor + 24, true);
-        const nameLength = central.getUint16(cursor + 28, true);
-        const extraLength = central.getUint16(cursor + 30, true);
-        const commentLength = central.getUint16(cursor + 32, true);
-        let diskStart = central.getUint16(cursor + 34, true);
-        let localOffset = central.getUint32(cursor + 42, true);
-        const end = cursor + 46 + nameLength + extraLength + commentLength;
-        if (end > central.byteLength) throw new Error("Truncated ZIP central-directory entry.");
-        if ((flags & 1) !== 0) throw new Error("Encrypted ZIP entries are not supported.");
-        if (method !== 0 && method !== 8) throw new Error("Unsupported ZIP compression method " + method + ".");
-        const nameBytes = centralBytes.subarray(cursor + 46, cursor + 46 + nameLength);
-        let rawName;
+        const flags = localHeader.getUint16(6, true);
+        const method = localHeader.getUint16(8, true);
+        if ((flags & 1) !== 0 || (method !== 0 && method !== 8) || method !== entry.compressionMethod) {
+            throw new Error("Inconsistent local ZIP flags or compression method for " + entry.path);
+        }
+        const localNameLength = localHeader.getUint16(26, true);
+        const localExtraLength = localHeader.getUint16(28, true);
+        const localNameBytes = new Uint8Array(await archiveFile.slice(
+            localOffset + 30, localOffset + 30 + localNameLength).arrayBuffer());
+        if (localNameBytes.byteLength !== localNameLength) {
+            throw new Error("Truncated local ZIP filename for " + entry.path);
+        }
+        let localName;
         try {
-            rawName = new TextDecoder((flags & 0x800) !== 0 ? "utf-8" : "windows-1252", { fatal: true }).decode(nameBytes);
+            localName = new TextDecoder((flags & 0x800) !== 0 ? "utf-8" : "windows-1252", { fatal: true }).decode(localNameBytes);
         } catch {
-            throw new Error("Archive contains a filename that cannot be decoded safely.");
+            throw new Error("Local ZIP filename cannot be decoded safely: " + entry.path);
         }
-        const isDirectory = rawName.endsWith("/") || rawName.endsWith("\\");
-        const path = normalizeEntryPath(rawName);
-        const extraView = new DataView(centralBytes.buffer, centralBytes.byteOffset + cursor + 46 + nameLength, extraLength);
-        const zip64 = parseZip64Extra(extraView, {
-            uncompressedSize: uncompressedSize === UINT32_MAX,
-            compressedSize: compressedSize === UINT32_MAX,
-            localOffset: localOffset === UINT32_MAX,
-            diskStart: diskStart === UINT16_MAX
-        });
-        if (zip64.uncompressedSize !== undefined && zip64.uncompressedSize !== null) uncompressedSize = zip64.uncompressedSize;
-        if (zip64.compressedSize !== undefined && zip64.compressedSize !== null) compressedSize = zip64.compressedSize;
-        if (zip64.localOffset !== undefined && zip64.localOffset !== null) localOffset = zip64.localOffset;
-        if (zip64.diskStart !== undefined && zip64.diskStart !== null) diskStart = zip64.diskStart;
-        if (diskStart !== 0) throw new Error("Multi-disk ZIP entries are not supported.");
-        if (!isDirectory) {
-            const key = path.toLocaleLowerCase("en-US");
-            if (seen.has(key)) throw new Error("Archive contains duplicate virtual path: " + path);
-            seen.add(key);
-            if (uncompressedSize > 30_000_000_000 || compressedSize > 30_000_000_000) {
-                throw new Error("An archive entry exceeds the 30 GB supported limit: " + path);
-            }
-            totalUncompressed += uncompressedSize;
-            if (!Number.isSafeInteger(totalUncompressed)) throw new Error("Archive uncompressed size exceeds safe indexing limits.");
-            const localHeader = new DataView(await archiveFile.slice(localOffset, localOffset + 30).arrayBuffer());
-            if (localHeader.byteLength !== 30 || localHeader.getUint32(0, true) !== LOCAL_SIGNATURE ||
-                localHeader.getUint16(6, true) !== flags ||
-                localHeader.getUint16(8, true) !== method) {
-                throw new Error("Invalid or inconsistent local ZIP header for " + path);
-            }
-            const localNameLength = localHeader.getUint16(26, true);
-            const localExtraLength = localHeader.getUint16(28, true);
-            const localNameBytes = new Uint8Array(await archiveFile.slice(
-                localOffset + 30, localOffset + 30 + localNameLength).arrayBuffer());
-            if (localNameBytes.byteLength !== localNameLength) {
-                throw new Error("Truncated local ZIP filename for " + path);
-            }
-            let localName;
-            try {
-                localName = new TextDecoder((flags & 0x800) !== 0 ? "utf-8" : "windows-1252", { fatal: true }).decode(localNameBytes);
-            } catch {
-                throw new Error("Local ZIP filename cannot be decoded safely: " + path);
-            }
-            if (localName !== rawName) {
-                throw new Error("Local and central ZIP filenames do not match: " + path);
-            }
-            const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
-            const dataEnd = dataOffset + compressedSize;
-            if (!Number.isSafeInteger(dataOffset) || !Number.isSafeInteger(dataEnd) ||
-                dataOffset > centralOffset || dataEnd > centralOffset) {
-                throw new Error("ZIP entry data overlaps or extends beyond the central directory: " + path);
-            }
-            localRecordRanges.push({
-                start: localOffset,
-                end: dataOffset + compressedSize,
-                path
-            });
-            entries.push({
-                path,
-                uncompressedSize,
-                compressedSize,
-                compressionMethod: method,
-                crc32,
-                dataOffset
-            });
+        if (normalizeEntryPath(localName) !== entry.path) {
+            throw new Error("Local and central ZIP filenames do not match: " + entry.path);
         }
-        cursor = end;
+        const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+        const dataEnd = dataOffset + entry.compressedSize;
+        if (!Number.isSafeInteger(dataOffset) || !Number.isSafeInteger(dataEnd) ||
+            dataOffset > centralOffset || dataEnd > centralOffset) {
+            throw new Error("ZIP entry data overlaps or extends beyond the central directory: " + entry.path);
+        }
+        entry.dataOffset = dataOffset;
+        localRecordRanges.push({ start: localOffset, end: dataEnd, path: entry.path });
         if ((index + 1) % INDEX_YIELD_INTERVAL === 0) await yieldToBrowser();
     }
-    if (cursor !== central.byteLength) throw new Error("Unexpected trailing bytes in the ZIP central directory.");
     localRecordRanges.sort((a, b) => a.start - b.start);
     for (let index = 1; index < localRecordRanges.length; index++) {
         if (localRecordRanges[index].start < localRecordRanges[index - 1].end) {
