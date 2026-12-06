@@ -1792,6 +1792,7 @@
     private readonly Dictionary<string, string> loadedStagedPackageNames = new(StringComparer.Ordinal);
     private bool selectedDefault;
     private bool isBuildingRoute;
+    private CancellationTokenSource? routeLoadCancellation;
     private string? routeBuildMessage;
     private readonly List<string> routeDiagnostics = [];
     private RouteLoadResult? loadedRoute;
@@ -2180,6 +2181,12 @@
 
     private async Task BuildRouteNetworkAsync(RouteChoice route)
     {
+        routeLoadCancellation?.Cancel();
+        routeLoadCancellation?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        routeLoadCancellation = cancellation;
+        var cancellationToken = cancellation.Token;
+
         loadedRoute = null;
         traversedRoute = null;
         simulationSetup = null;
@@ -2189,6 +2196,7 @@
         reverseRouteStart = false;
         routeBuildMessage = null;
         isBuildingRoute = true;
+        await InvokeAsync(StateHasChanged);
         await Task.Yield();
 
         try
@@ -2196,7 +2204,11 @@
             if (composite is null)
                 throw new InvalidDataException("No route content package is loaded.");
 
-            loadedRoute = new RouteLoader().Load(composite, route.MetadataFile, route.Metadata, RouteLoadOptions.ViewportStreaming);
+            loadedRoute = await new RouteLoader().LoadAsync(
+                composite, route.MetadataFile, route.Metadata,
+                RouteLoadOptions.ViewportStreaming, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
             var traversalStart = RouteStartOptions.FirstOrDefault();
             selectedTrackNodeIndex = traversalStart?.TrackNodeIndex ?? 0;
             reverseRouteStart = traversalStart is not null &&
@@ -2206,13 +2218,23 @@
             routeBuildMessage = $"Route track network built from {loadedRoute.Assets.TrackDatabasePath}.";
             BuildConnectedRoute();
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // A newer route selection superseded this load. Do not surface it as an error.
+        }
         catch (Exception exception)
         {
             routeBuildMessage = $"Route network could not be built: {exception.Message}";
         }
         finally
         {
-            isBuildingRoute = false;
+            if (ReferenceEquals(routeLoadCancellation, cancellation))
+            {
+                isBuildingRoute = false;
+                routeLoadCancellation = null;
+            }
+            cancellation.Dispose();
+            await InvokeAsync(StateHasChanged);
         }
     }
 
