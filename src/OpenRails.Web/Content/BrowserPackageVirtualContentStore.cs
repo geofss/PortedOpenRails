@@ -35,7 +35,7 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
         ArgumentException.ThrowIfNullOrWhiteSpace(archiveId);
 
         var module = await js.InvokeAsync<IJSObjectReference>(
-            "import", cancellationToken, "./js/route-package-indexer.js?v=rust-wasm-index-v1");
+            "import", cancellationToken, "./js/route-package-indexer.js?v=rust-wasm-index-v2");
         var loaded = new Dictionary<string, (byte[] Buffer, int Length)>(StringComparer.OrdinalIgnoreCase);
         long totalBytes = 0;
         try
