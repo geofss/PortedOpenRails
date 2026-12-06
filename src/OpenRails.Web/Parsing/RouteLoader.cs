@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using OpenRails.Web.Content;
 using OpenRails.Web.Simulation;
 
@@ -9,6 +10,24 @@ namespace OpenRails.Web.Parsing;
 /// </summary>
 public sealed class RouteLoader
 {
+    private static T Measure<T>(string stage, Func<T> operation)
+    {
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            var result = operation();
+            timer.Stop();
+            Console.WriteLine($"[route-load] {stage}: {timer.Elapsed.TotalMilliseconds:F1} ms");
+            return result;
+        }
+        catch (Exception exception)
+        {
+            timer.Stop();
+            Console.Error.WriteLine($"[route-load] {stage} failed after {timer.Elapsed.TotalMilliseconds:F1} ms: {exception.GetType().Name}");
+            throw;
+        }
+    }
+
     public RouteLoadResult Load(
         IVirtualContentStore store,
         string routeFilePath,
@@ -19,25 +38,25 @@ public sealed class RouteLoader
         ArgumentNullException.ThrowIfNull(metadata);
         options ??= RouteLoadOptions.Eager;
 
-        var assets = new RouteAssetLocator().Locate(store, routeFilePath, metadata);
-        var database = new TrackDatabaseReader().Read(store, assets.TrackDatabasePath);
+        var assets = Measure("asset discovery", () => new RouteAssetLocator().Locate(store, routeFilePath, metadata));
+        var database = Measure("TDB parse and validation", () => new TrackDatabaseReader().Read(store, assets.TrackDatabasePath));
 
         var geometryReader = new TrackSectionGeometryReader();
-        var globalSections = geometryReader.ReadGlobal(store, assets.GlobalTrackSectionsPath);
+        var globalSections = Measure("global TSECTION parse", () => geometryReader.ReadGlobal(store, assets.GlobalTrackSectionsPath));
         var routeSections = assets.RouteTrackSectionsPath is null
             ? null
-            : geometryReader.ReadRouteSections(store, assets.RouteTrackSectionsPath);
+            : Measure("route TSECTION parse", () => geometryReader.ReadRouteSections(store, assets.RouteTrackSectionsPath));
 
-        var network = new TrackNetworkBuilder().Build(database, globalSections, routeSections);
+        var network = Measure("track network build", () => new TrackNetworkBuilder().Build(database, globalSections, routeSections));
         var signalConfigurationPath = SignalConfigurationLocator.FindForRoute(store.Paths, assets.RouteRoot);
         var signalConfiguration = signalConfigurationPath is null
             ? null
-            : new SignalConfigurationReader().Read(store, signalConfigurationPath);
-        var signalScripts = signalConfiguration is null ? null : new SignalScriptLibraryReader().Read(store, assets.RouteRoot, signalConfiguration);
-        var signalling = new SignalNetworkBuilder().Build(database, network, signalConfiguration);
-        var trackItemPlacements = new RouteTrackItemPlacementBuilder().Build(network);
-        var terrainTiles = new RouteTerrainTileLocator().Locate(store, assets.RouteRoot, network);
-        var trackShapeAssets = new TrackShapeAssetLocator().Locate(store, assets.RouteRoot, network);
+            : Measure("signal configuration parse", () => new SignalConfigurationReader().Read(store, signalConfigurationPath));
+        var signalScripts = signalConfiguration is null ? null : Measure("signal script library parse", () => new SignalScriptLibraryReader().Read(store, assets.RouteRoot, signalConfiguration));
+        var signalling = Measure("signal network build", () => new SignalNetworkBuilder().Build(database, network, signalConfiguration));
+        var trackItemPlacements = Measure("track item placement build", () => new RouteTrackItemPlacementBuilder().Build(network));
+        var terrainTiles = Measure("terrain tile discovery", () => new RouteTerrainTileLocator().Locate(store, assets.RouteRoot, network));
+        var trackShapeAssets = Measure("track shape discovery", () => new TrackShapeAssetLocator().Locate(store, assets.RouteRoot, network));
         var trackShapeMeshes = options.LoadTrackShapeMeshes
             ? new RouteTrackShapeMeshLoader().Load(store, assets.RouteRoot, trackShapeAssets, options.MaximumTrackShapeTextureBytes)
             : new RouteTrackShapeMeshLoadResult(
@@ -51,8 +70,8 @@ public sealed class RouteLoader
                     Array.Empty<LoadedTrackShapeTexture>(),
                     Array.Empty<TrackShapeTextureAssetIssue>(),
                     Array.Empty<TrackShapeTextureLoadIssue>()));
-        var trackShapePlacements = new TrackShapePlacementBuilder().Build(network, trackShapeMeshes.LoadedMeshes);
-        var worldTiles = new RouteWorldTileLocator().Locate(store, assets.RouteRoot, network);
+        var trackShapePlacements = Measure("track shape placement build", () => new TrackShapePlacementBuilder().Build(network, trackShapeMeshes.LoadedMeshes));
+        var worldTiles = Measure("WORLD tile discovery", () => new RouteWorldTileLocator().Locate(store, assets.RouteRoot, network));
         var terrainMeshes = options.LoadTerrainMeshes
             ? new RouteTerrainMeshLoader().Load(store, terrainTiles)
             : new RouteTerrainMeshLoadResult(
@@ -77,7 +96,8 @@ public sealed class RouteLoader
                 Array.Empty<LoadedWorldSceneryTile>(),
                 worldTiles.Missing,
                 Array.Empty<RouteWorldSceneryIssue>());
-        var validation = RouteValidationReport.Build(database, network, terrainTiles, terrainMeshes, trackShapeAssets, trackShapeMeshes, worldTiles, worldScenery, terrainTextures, trackItemPlacements);
+        var validation = Measure("route validation report", () => RouteValidationReport.Build(database, network, terrainTiles, terrainMeshes, trackShapeAssets, trackShapeMeshes, worldTiles, worldScenery, terrainTextures, trackItemPlacements));
+        Console.WriteLine($"[route-load] inventory: nodes={database.EnumerateNodes().Count()}, vectorPaths={network.VectorPaths.Count}, signals={signalling.Signals.Count}, terrainTiles={terrainTiles.Found.Count}, worldTiles={worldTiles.Found.Count}, trackShapes={trackShapeAssets.Found.Count}");
 
         return new RouteLoadResult(
             metadata,
