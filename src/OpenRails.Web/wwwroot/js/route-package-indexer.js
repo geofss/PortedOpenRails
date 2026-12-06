@@ -43,6 +43,35 @@ const UINT32_MAX = 0xffffffff;
 // lookup map, metadata, and immutable OPFS File so each entry is O(1) to locate.
 const archiveContextCache = new Map();
 const MAX_CACHED_ARCHIVE_CONTEXTS = 2;
+let entryReaderWorker = null;
+let entryReaderRequestId = 0;
+const entryReaderPending = new Map();
+const entryReaderRegisteredArchives = new Set();
+
+function getEntryReaderWorker() {
+    if (entryReaderWorker) return entryReaderWorker;
+    const worker = new Worker(new URL("./route-entry-reader-worker.js?v=background-entry-reader-v1", import.meta.url), { type: "module" });
+    worker.onmessage = event => {
+        const message = event.data;
+        if (message?.type === "read-batch-result") {
+            const pending = entryReaderPending.get(message.requestId);
+            if (!pending) return;
+            entryReaderPending.delete(message.requestId);
+            if (message.error) pending.reject(new Error(message.error));
+            else pending.resolve(new Uint8Array(message.buffer));
+        }
+    };
+    worker.onerror = event => {
+        const error = new Error("Background route-entry worker failed: " + (event.message || "unknown worker error"));
+        for (const pending of entryReaderPending.values()) pending.reject(error);
+        entryReaderPending.clear();
+        entryReaderRegisteredArchives.clear();
+        worker.terminate();
+        if (entryReaderWorker === worker) entryReaderWorker = null;
+    };
+    entryReaderWorker = worker;
+    return worker;
+}
 const INDEX_YIELD_INTERVAL = 128;
 function yieldToBrowser() { return new Promise(resolve => setTimeout(resolve, 0)); }
 
@@ -457,36 +486,53 @@ export async function readEntryBatchBytes(
     maximumBatchBytes = 8 * 1024 * 1024
 ) {
     validateId(id);
-    if (!Array.isArray(requestedPaths) || requestedPaths.length === 0 || requestedPaths.length > 512)
-        throw new Error("Route-entry batch must contain between 1 and 512 paths.");
+    if (!Array.isArray(requestedPaths) || requestedPaths.length === 0 || requestedPaths.length > 32)
+        throw new Error("Route-entry batch must contain between 1 and 32 paths.");
     if (!Number.isSafeInteger(maximumEntryBytes) || maximumEntryBytes <= 0 ||
         !Number.isSafeInteger(maximumBatchBytes) || maximumBatchBytes <= 0)
         throw new Error("Route-entry batch limits are invalid.");
 
-    const blobs = [];
-    let packedLength = requestedPaths.length * 4;
-    for (const path of requestedPaths) {
-        const blob = await readValidatedEntryBlob(id, path, profileId, maximumEntryBytes);
-        if (blob.size > maximumEntryBytes)
-            throw new Error("ZIP entry exceeds the configured batch-entry limit: " + path);
-        packedLength += blob.size;
-        if (!Number.isSafeInteger(packedLength) ||
-            packedLength > maximumBatchBytes + maximumEntryBytes + requestedPaths.length * 4)
-            throw new Error("Route-entry batch exceeds its bounded transfer size.");
-        blobs.push(blob);
+    const cacheKey = profileDirectoryName(profileId) + ":" + id;
+    let context = archiveContextCache.get(cacheKey);
+    if (!context) {
+        const root = await navigator.storage.getDirectory();
+        const directory = await resolveArchiveDirectory(root, id, profileId);
+        context = await readStoredIndex(directory, id, profileId);
+    }
+    const entries = requestedPaths.map(path => {
+        const normalized = normalizeEntryPath(path);
+        const entry = context.entriesByPath.get(normalized.toLocaleLowerCase("en-US"));
+        if (!entry) throw new Error("Archive entry was not found: " + normalized);
+        if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize > maximumEntryBytes)
+            throw new Error("ZIP entry exceeds the configured batch-entry limit: " + normalized);
+        return entry;
+    });
+
+    const worker = getEntryReaderWorker();
+    if (!entryReaderRegisteredArchives.has(cacheKey)) {
+        // File is structured-cloned as a lightweight immutable handle; its archive
+        // bytes are read and decompressed only inside the dedicated worker.
+        worker.postMessage({ type: "register", key: cacheKey, archiveFile: context.archiveFile });
+        entryReaderRegisteredArchives.add(cacheKey);
     }
 
-    const packed = new Uint8Array(packedLength);
-    const view = new DataView(packed.buffer);
-    let offset = 0;
-    for (const blob of blobs) {
-        view.setUint32(offset, blob.size, true);
-        offset += 4;
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        packed.set(bytes, offset);
-        offset += bytes.byteLength;
-    }
-    return packed;
+    const requestId = ++entryReaderRequestId;
+    return new Promise((resolve, reject) => {
+        entryReaderPending.set(requestId, { resolve, reject });
+        try {
+            worker.postMessage({
+                type: "read-batch",
+                requestId,
+                key: cacheKey,
+                entries,
+                maximumEntryBytes,
+                maximumBatchBytes
+            });
+        } catch (error) {
+            entryReaderPending.delete(requestId);
+            reject(error);
+        }
+    });
 }
 
 export async function readEntryBytes(id, requestedPath, profileId = "default", maximumBytes = 16 * 1024 * 1024) {
