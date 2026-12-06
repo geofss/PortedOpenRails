@@ -48,19 +48,47 @@ public sealed class SignalNetworkBuilder
             }
         }
 
-        var signals = new List<RouteSignalHead>();
         var diagnostics = new List<string>();
-        foreach (var item in database.TrackItems.Where(item => item?.Type == "signal").Cast<TrackItem>())
-        {
-            var hostingPaths = database.EnumerateNodes()
-                .Where(node => node.Kind == TrackNodeKind.Vector && node.TrackItemReferences.Contains(item.Index))
-                .ToArray();
 
-            if (hostingPaths.Length == 0)
+        // Build the TDB item-to-vector index once. The former implementation
+        // rescanned every TrackNode for every signal item (O(signals × nodes)),
+        // then rescanned every signal for every vector path (O(signals × paths)).
+        // Large routes therefore monopolized the single-threaded WebAssembly UI.
+        var hostsByItem = new Dictionary<int, List<TrackNode>>();
+        foreach (var node in database.EnumerateNodes())
+        {
+            if (node.Kind != TrackNodeKind.Vector)
+                continue;
+            foreach (var itemIndex in node.TrackItemReferences)
+            {
+                if (!hostsByItem.TryGetValue(itemIndex, out var hosts))
+                    hostsByItem[itemIndex] = hosts = new List<TrackNode>(1);
+                hosts.Add(node);
+            }
+        }
+
+        var signalsByTrackNode = new Dictionary<uint, List<RouteSignalHead>>();
+        foreach (var item in database.TrackItems)
+        {
+            if (item?.Type != "signal")
+                continue;
+            if (!hostsByItem.TryGetValue(item.Index, out var hostingPaths) || hostingPaths.Count == 0)
             {
                 diagnostics.Add($"Signal item {item.Index} is not referenced by any vector TrackNode.");
                 continue;
             }
+
+            var directions = item.SignalDirections ?? Array.Empty<TrackSignalDirection>();
+            foreach (var direction in directions)
+            {
+                if (!database.TryGetNode((int)direction.TrackNode, out var junction) || junction?.Kind != TrackNodeKind.Junction)
+                    diagnostics.Add($"Signal item {item.Index} has a direction record referencing non-junction TrackNode {direction.TrackNode}.");
+            }
+
+            SignalTypeDefinition? configuredType = null;
+            if (configuration is not null &&
+                !configuration.SignalTypes.TryGetValue(item.SignalType ?? string.Empty, out configuredType))
+                diagnostics.Add($"Signal item {item.Index} references undefined SIGCFG type '{item.SignalType}'.");
 
             foreach (var host in hostingPaths)
             {
@@ -70,19 +98,9 @@ public sealed class SignalNetworkBuilder
                     continue;
                 }
 
-                var directions = item.SignalDirections ?? Array.Empty<TrackSignalDirection>();
-                foreach (var direction in directions)
-                {
-                    if (!database.TryGetNode((int)direction.TrackNode, out var junction) || junction?.Kind != TrackNodeKind.Junction)
-                        diagnostics.Add($"Signal item {item.Index} has a direction record referencing non-junction TrackNode {direction.TrackNode}.");
-                }
-
-                SignalTypeDefinition? configuredType = null;
-                if (configuration is not null &&
-                    !configuration.SignalTypes.TryGetValue(item.SignalType ?? string.Empty, out configuredType))
-                    diagnostics.Add($"Signal item {item.Index} references undefined SIGCFG type '{item.SignalType}'.");
-
-                signals.Add(new RouteSignalHead(
+                if (!signalsByTrackNode.TryGetValue(host.Index, out var hostedSignals))
+                    signalsByTrackNode[host.Index] = hostedSignals = new List<RouteSignalHead>();
+                hostedSignals.Add(new RouteSignalHead(
                     item.Index,
                     item.SignalType ?? string.Empty,
                     item.SignalFlags ?? string.Empty,
@@ -100,12 +118,14 @@ public sealed class SignalNetworkBuilder
             var junctionNodes = path.ConnectedNodeIndices
                 .Where(endpoint => database.TryGetNode(endpoint, out var node) && node?.Kind == TrackNodeKind.Junction)
                 .Select(endpoint => checked((uint)endpoint)).Distinct().OrderBy(id => id).ToArray();
+            var pathSignals = signalsByTrackNode.TryGetValue(path.TrackNodeIndex, out var hostedSignals)
+                ? hostedSignals.OrderBy(signal => signal.DistanceMeters).ToArray()
+                : Array.Empty<RouteSignalHead>();
             return new SignalTrackCircuit(
                 path.TrackNodeIndex,
                 path.LengthMeters,
                 Array.AsReadOnly(adjacency[path.TrackNodeIndex].OrderBy(id => id).ToArray()),
-                Array.AsReadOnly(signals.Where(signal => signal.TrackNodeIndex == path.TrackNodeIndex)
-                    .OrderBy(signal => signal.DistanceMeters).ToArray()),
+                Array.AsReadOnly(pathSignals),
                 Array.AsReadOnly(junctionNodes));
         }).ToArray();
 
