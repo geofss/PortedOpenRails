@@ -38,7 +38,8 @@ public sealed class DemoModel1AcceptanceTests
         Assert.False(metadata.Electrified);
         Assert.Equal(new RouteStartCoordinates(-6144, 15144, 877.176, -869.309), metadata.RouteStart);
 
-        var route = new RouteLoader().Load(store, routePath, metadata, RouteLoadOptions.ViewportStreaming);
+        var route = await new RouteLoader().LoadAsync(
+            store, routePath, metadata, RouteLoadOptions.ViewportStreaming);
 
         Assert.True(route.TrackDatabase.NodeCount > 1000,
             $"Expected the real SCE track database, got {route.TrackDatabase.NodeCount} nodes.");
