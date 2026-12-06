@@ -42,29 +42,73 @@ public sealed class BrowserPackageVirtualContentStore : IVirtualContentStore, ID
         {
             var descriptors = await module.InvokeAsync<BrowserPackageEntryDescriptor[]>(
                 "listEntryDescriptors", cancellationToken, archiveId, profileId);
-            foreach (var descriptor in descriptors)
+            // Thousands of individual JS/.NET calls made Demo Model 1 appear to
+            // freeze after indexing. Read bounded batches through Blazor's optimized
+            // byte[] interop path instead: 8 MiB per batch (or one larger entry),
+            // at most 32 entries per call. This preserves per-entry CRC/size checks
+            // in the JS archive reader while cutting thousands of interop calls to
+            // a few dozen and returning control to the renderer between batches.
+            const int maximumBatchBytes = 8 * 1024 * 1024;
+            var descriptorIndex = 0;
+            while (descriptorIndex < descriptors.Length)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var path = VirtualPath.Normalize(descriptor.Path);
-                if (descriptor.UncompressedSize < 0 || descriptor.UncompressedSize > MaximumEntryBytes)
-                    throw new InvalidDataException($"Route package entry exceeds the supported size: {path}");
-                if (descriptor.UncompressedSize > MaximumExpandedPackageBytes - totalBytes)
-                    throw new InvalidDataException(
-                        $"Expanded route package exceeds the {MaximumExpandedPackageBytes / (1024d * 1024 * 1024):N0} GiB browser compatibility budget.");
+                var batch = new List<BrowserPackageEntryDescriptor>(32);
+                long batchBytes = 0;
+                while (descriptorIndex < descriptors.Length && batch.Count < 32)
+                {
+                    var candidate = descriptors[descriptorIndex];
+                    var path = VirtualPath.Normalize(candidate.Path);
+                    if (candidate.UncompressedSize < 0 || candidate.UncompressedSize > MaximumEntryBytes)
+                        throw new InvalidDataException($"Route package entry exceeds the supported size: {path}");
+                    if (candidate.UncompressedSize > MaximumExpandedPackageBytes - totalBytes)
+                        throw new InvalidDataException(
+                            $"Expanded route package exceeds the {MaximumExpandedPackageBytes / (1024d * 1024 * 1024):N0} GiB browser compatibility budget.");
 
-                // Use Blazor's optimized byte[] interop instead of JSStreamReference.
-                // The latter fails in some WebAssembly browser runtimes when the JS
-                // stream marker crosses the module boundary ("not a typed array or blob").
-                // readEntryBytes returns a native Uint8Array, which Blazor maps directly
-                // to byte[] without DotNet.createJSStreamReference.
-                var bytes = await module.InvokeAsync<byte[]>(
-                    "readEntryBytes", cancellationToken, archiveId, path, profileId, MaximumEntryBytes);
-                if (bytes.LongLength != descriptor.UncompressedSize)
-                    throw new InvalidDataException($"Route package entry size did not match its indexed size: {path}");
-                totalBytes = checked(totalBytes + bytes.LongLength);
-                if (!loaded.TryAdd(path, (bytes, bytes.Length)))
-                    throw new InvalidDataException($"Duplicate virtual content path in staged archive: {path}");
-                progress?.Report((loaded.Count, descriptors.Length));
+                    var candidateTransferBytes = checked(candidate.UncompressedSize + sizeof(int));
+                    if (batch.Count > 0 && batchBytes + candidateTransferBytes > maximumBatchBytes)
+                        break;
+                    batch.Add(candidate);
+                    batchBytes = checked(batchBytes + candidateTransferBytes);
+                    descriptorIndex++;
+                    // A single entry may exceed the normal batch target, but it is
+                    // still bounded by MaximumEntryBytes and handled alone.
+                    if (batchBytes > maximumBatchBytes)
+                        break;
+                }
+
+                if (batch.Count == 0)
+                    throw new InvalidDataException("The route archive index contains an entry that cannot be batched safely.");
+
+                var paths = batch.Select(item => VirtualPath.Normalize(item.Path)).ToArray();
+                var packed = await module.InvokeAsync<byte[]>(
+                    "readEntryBatchBytes", cancellationToken, archiveId, paths, profileId,
+                    MaximumEntryBytes, maximumBatchBytes);
+                var offset = 0;
+                foreach (var descriptor in batch)
+                {
+                    if (packed.Length - offset < sizeof(int))
+                        throw new InvalidDataException("The route-entry batch ended before its length header.");
+                    var length = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(
+                        packed.AsSpan(offset, sizeof(int)));
+                    offset += sizeof(int);
+                    if (length < 0 || length != descriptor.UncompressedSize || length > packed.Length - offset)
+                        throw new InvalidDataException($"Route package entry size did not match its indexed size: {descriptor.Path}");
+
+                    var path = VirtualPath.Normalize(descriptor.Path);
+                    var bytes = packed.AsSpan(offset, length).ToArray();
+                    offset += length;
+                    totalBytes = checked(totalBytes + bytes.LongLength);
+                    if (!loaded.TryAdd(path, (bytes, bytes.Length)))
+                        throw new InvalidDataException($"Duplicate virtual content path in staged archive: {path}");
+                    progress?.Report((loaded.Count, descriptors.Length));
+                }
+
+                if (offset != packed.Length)
+                    throw new InvalidDataException("The route-entry batch contained unexpected trailing bytes.");
+                // Explicitly yield between batches so the browser can paint progress
+                // and process input even while a large route is being materialized.
+                await Task.Yield();
             }
 
             if (loaded.Count == 0)
