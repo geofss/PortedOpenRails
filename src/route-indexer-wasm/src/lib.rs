@@ -9,7 +9,7 @@ const EOCD: u32 = 0x06054b50;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_DIRECTORY_BYTES: usize = 256 * 1024 * 1024;
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 struct Entry {
     path: String,
@@ -21,7 +21,7 @@ struct Entry {
     local_offset: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct ParsedIndex {
     entry_count: usize,
