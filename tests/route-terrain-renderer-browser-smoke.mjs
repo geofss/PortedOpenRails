@@ -93,9 +93,24 @@ try {
   const routeOptions = await page.locator("#or-main-route option").evaluateAll(os => os.map(o => ({ value: o.value, text: o.textContent?.trim() })).filter(o => o.value && o.value !== "-1"));
   assert.ok(routeOptions.length, "Demo Model 1 must be indexed and selectable in the real app");
 
+  // The persistent Chromium profile also persists launcher preferences. A prior
+  // test/user session may have left the app in Timetable mode, which intentionally
+  // hides the Activity selector. Force Activity mode through the real UI before
+  // querying that conditional control; do not treat the hidden selector as a route
+  // loading failure.
+  markStage("select Activity mode");
+  const activityMode = page.locator('input[name="or-mode"][value="activity"]');
+  await activityMode.waitFor({ state: "visible", timeout: boundedTimeout(10000) });
+  if (!(await activityMode.isChecked())) await activityMode.check();
+
   const activity = page.locator("#or-main-activity");
   markStage("wait for activity selector");
-  await activity.waitFor({ state: "visible", timeout: boundedTimeout(30000) });
+  await activity.waitFor({ state: "visible", timeout: boundedTimeout(10000) });
+  await activity.waitFor({ state: "attached", timeout: boundedTimeout(10000) });
+  await page.waitForFunction(() => {
+    const selector = document.querySelector("#or-main-activity");
+    return selector && !selector.disabled;
+  }, null, { timeout: boundedTimeout(10000) });
   const activities = await activity.locator("option").evaluateAll(os => os.map(o => o.value).filter(v => v && v !== "__explore__"));
   if (activities.length) {
     await activity.selectOption(activities[0]);
