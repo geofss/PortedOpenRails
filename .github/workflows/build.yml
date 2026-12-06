@@ -50,7 +50,7 @@ jobs:
         run: cargo test --manifest-path src/route-indexer-wasm/Cargo.toml
 
       - name: Compile Rust route indexer to WebAssembly
-        run: wasm-pack build src/route-indexer-wasm --target web --release --out-dir ../OpenRails.Web/wwwroot/wasm/route-indexer --out-name route_indexer
+        run: cd src/route-indexer-wasm && wasm-pack build --target web --release --out-dir ../OpenRails.Web/wwwroot/wasm/route-indexer --out-name route_indexer
 
       - name: Validate renderer JavaScript syntax
         run: node --check src/OpenRails.Web/wwwroot/js/route-terrain-renderer.js && node --check src/OpenRails.Web/wwwroot/js/train-driving-gamepad.js && node --check src/OpenRails.Web/wwwroot/js/train-driving-audio.js && node --check src/OpenRails.Web/wwwroot/js/train-driving-settings.js && node --check src/OpenRails.Web/wwwroot/js/route-package-storage.js && node --check src/OpenRails.Web/wwwroot/js/route-package-indexer.js && node --check src/OpenRails.Web/wwwroot/js/route-indexer-wasm-worker.js
