@@ -144,6 +144,15 @@ try {
   const routeOptions = await page.locator("#or-main-route option").evaluateAll(os => os.map(o => ({ value: o.value, text: o.textContent?.trim() })).filter(o => o.value && o.value !== "-1"));
   assert.ok(routeOptions.length, "Demo Model 1 must be indexed and selectable in the real app");
 
+  // A route option is added before SelectRoute finishes parsing route metadata,
+  // building the TDB network, resolving the Explore path and creating the
+  // connected traversal. Do not mistake that early option for a ready route.
+  markStage("wait for complete route loading");
+  await page.waitForFunction(() => {
+    const route = document.querySelector("#or-main-route");
+    return route && !route.disabled;
+  }, null, { timeout: remainingTimeout() });
+
   // The persistent Chromium profile also persists launcher preferences. A prior
   // test/user session may have left the app in Timetable mode, which intentionally
   // hides the Activity selector. Force Activity mode through the real UI before
