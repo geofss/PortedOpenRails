@@ -1061,16 +1061,20 @@
 
         try
         {
+            Console.WriteLine("[route-load] BEGIN Explore native path trace");
             var trace = path.TraceMainRoute();
+            Console.WriteLine($"[route-load] END Explore native path trace points={trace.Points.Count}");
             if (!trace.IsComplete || trace.Points.Count == 0 || trace.Points[0].IsInvalid)
             {
                 explorePathWarning = $"Explore path '{path.Name}' has no valid, complete native starting point: {string.Join(" ", trace.Diagnostics)}";
                 return;
             }
 
+            Console.WriteLine("[route-load] BEGIN Explore TDB start alignment");
             var selector = new RouteStartVectorSelector();
             var pathStart = trace.Points[0];
             var nearestVector = selector.SelectNearest(loadedRoute.TrackNetwork, pathStart, maximumResults: 1).FirstOrDefault();
+            Console.WriteLine("[route-load] END Explore TDB start alignment");
             var offset = nearestVector is null ? double.PositiveInfinity : selector.DistanceToStart(nearestVector, pathStart);
             if (nearestVector is null || !double.IsFinite(offset) || offset > 25)
             {
@@ -2266,11 +2270,13 @@
 
     private async Task RebuildConnectedRouteAsync()
     {
+        Console.WriteLine("[route-load] BEGIN connected route rebuild");
         isBuildingRoute = true;
         await Task.Yield();
         try
         {
             BuildConnectedRoute();
+            Console.WriteLine("[route-load] END connected route rebuild");
         }
         catch (Exception exception)
         {
@@ -2300,6 +2306,7 @@
         var routeBuildTimer = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            Console.WriteLine("[route-load] BEGIN TrackNetworkRouteBuilder.Build");
             var routeBuilder = new TrackNetworkRouteBuilder();
             var automaticallySelectedStart = false;
             var hasNativeSessionStart = isActivityMode
