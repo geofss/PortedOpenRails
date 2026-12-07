@@ -12,6 +12,7 @@ public sealed class RouteLoader
 {
     private static T Measure<T>(string stage, Func<T> operation)
     {
+        Console.WriteLine($"[route-load] BEGIN {stage}");
         var timer = Stopwatch.StartNew();
         try
         {
