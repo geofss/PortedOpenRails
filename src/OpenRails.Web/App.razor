@@ -2124,6 +2124,7 @@
         activityPathWarning = null;
         selectedDefault = false;
         routeDiagnostics.Clear();
+        Console.WriteLine("[route-load] BEGIN launcher service discovery and parsing");
         var routeMetadataTimer = System.Diagnostics.Stopwatch.StartNew();
         serviceChoices = ServiceFileLocator.FindServices(composite?.Paths ?? Array.Empty<string>());
         loadedServices = serviceChoices.Select(path =>
@@ -2136,6 +2137,7 @@
             }
         }).Where(service => service is not null).Cast<ServiceMetadata>().ToArray();
         Console.WriteLine($"[route-load] service discovery and parsing: {routeMetadataTimer.Elapsed.TotalMilliseconds:F1} ms ({serviceChoices.Count} files)");
+        Console.WriteLine("[route-load] BEGIN launcher route-path discovery and parsing");
         routeMetadataTimer.Restart();
         availableRoutePathIds = ServiceFileLocator.FindPaths(composite?.Paths ?? Array.Empty<string>(),
             selectedRoute?.MetadataFile ?? string.Empty)
@@ -2153,6 +2155,7 @@
                 }
             }).Where(path => path is not null).Cast<RoutePathDefinition>().ToArray();
         Console.WriteLine($"[route-load] route path discovery and parsing: {routeMetadataTimer.Elapsed.TotalMilliseconds:F1} ms ({loadedRoutePaths.Count} paths)");
+        Console.WriteLine("[route-load] BEGIN launcher service/path binding resolution");
         serviceRouteBindings = ServiceRouteBindingResolver.Resolve(
             loadedServices, loadedRoutePaths, consistCatalog?.Consists ?? Array.Empty<ConsistMetadata>());
         selectedExploreStart = ExploreStartChoices.FirstOrDefault();
