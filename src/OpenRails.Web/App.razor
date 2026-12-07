@@ -745,21 +745,24 @@
     <section class="simulation-screen @(simulationPreflight ? "simulation-preflight" : "")" hidden="@(!simulationStarted && !simulationPreflight)" aria-label="Open Rails running simulation">
         <ErrorBoundary>
             <ChildContent>
-                <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" Route="loadedRoute" Store="composite"
-                    SessionStartTrackNodeIndex="@(isActivityMode ? (isExploreMode ? selectedExploreStartTrackNodeIndex : selectedActivityStartTrackNodeIndex) : timetableStartTrackNodeIndex)"
-                    SessionStartReversed="@(isActivityMode ? (isExploreMode ? selectedExploreStartReversed : selectedActivityStartReversed) : timetableStartReversed)"
-                    IsVisible="@(simulationStarted || simulationPreflight)"
-                    GraphicsQuality="@browserGraphicsQuality"
-                    GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
-                    Consist="SelectedConsist"
-                    CarAssets="SelectedConsistCarAssets"
-                    MotionRoute="traversedRoute"
-                    MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
-                    SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
-                    SessionTerrainSeasonFolder="@ActivityTerrainSeasonFolder"
-                    SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
-                    SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
-                    ViewDistanceKm="@browserViewDistanceKm" />
+                @if (simulationStarted || simulationPreflight)
+                {
+                    <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" Route="loadedRoute" Store="composite"
+                        SessionStartTrackNodeIndex="@(isActivityMode ? (isExploreMode ? selectedExploreStartTrackNodeIndex : selectedActivityStartTrackNodeIndex) : timetableStartTrackNodeIndex)"
+                        SessionStartReversed="@(isActivityMode ? (isExploreMode ? selectedExploreStartReversed : selectedActivityStartReversed) : timetableStartReversed)"
+                        IsVisible="true"
+                        GraphicsQuality="@browserGraphicsQuality"
+                        GraphicsQualityChanged="SetBrowserGraphicsQualityAsync"
+                        Consist="SelectedConsist"
+                        CarAssets="SelectedConsistCarAssets"
+                        MotionRoute="traversedRoute"
+                        MotionState="drivingController?.InterpolatedState ?? currentMotionState ?? simulationSetup?.InitialState"
+                        SimulationTimeSeconds="drivingController?.SimulationTimeSeconds ?? 0"
+                        SessionTerrainSeasonFolder="@ActivityTerrainSeasonFolder"
+                        SessionWeather="@(selectedActivityMetadata is not null || (!isActivityMode && selectedTimetableTrainDefinition is not null) ? EffectiveSessionWeatherName : null)"
+                        SessionClockOffsetSeconds="@(timetableStartClockSeconds ?? 0)"
+                        ViewDistanceKm="@browserViewDistanceKm" />
+                }
             </ChildContent>
             <ErrorContent Context="routeViewerException">
                 <section class="route-world-view route-viewer-fatal-error" role="alert">
