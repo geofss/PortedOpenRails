@@ -2212,14 +2212,18 @@
                 RouteLoadOptions.ViewportStreaming, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
+            Console.WriteLine("[route-load] BEGIN route-start candidate selection");
             var traversalStart = RouteStartOptions.FirstOrDefault();
+            Console.WriteLine("[route-load] END route-start candidate selection");
             selectedTrackNodeIndex = traversalStart?.TrackNodeIndex ?? 0;
             reverseRouteStart = traversalStart is not null &&
                 new RouteStartVectorSelector().IsStartReversed(
                     traversalStart, loadedRoute.Metadata.RouteStart);
             selectedBranchTrackNodeIndices.Clear();
             routeBuildMessage = $"Route track network built from {loadedRoute.Assets.TrackDatabasePath}.";
+            Console.WriteLine("[route-load] BEGIN connected route traversal and simulation setup");
             BuildConnectedRoute();
+            Console.WriteLine("[route-load] END connected route traversal and simulation setup");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
