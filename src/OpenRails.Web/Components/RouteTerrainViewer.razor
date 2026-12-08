@@ -849,6 +849,7 @@
                     rollingStockGeometry.WasTruncated;
                 trackShapeBatchCount = trackShapeGeometry.Batches.Count + worldShapeGeometry.Batches.Count +
                     rollingStockGeometry.Batches.Count;
+                TraceRendererStage("marshal track, world and rolling stock geometry", true);
                 var shapeBatches = trackShapeGeometry.Batches.Select(batch => (object)new
                 {
                     vertices = batch.Vertices,
@@ -885,13 +886,16 @@
                     zBias = batch.ZBias
                 }).ToArray();
                 rollingStockGeometryBatchCount = rollingStockBatches.Length;
+                TraceRendererStage("marshal track, world and rolling stock geometry", false);
                 await ReportLoadingProgressAsync(87);
                 terrainTilesSent = terrainSelection.Tiles;
                 terrainPatchesSent = terrainSelection.PatchCount;
                 terrainVerticesSent = terrainSelection.Vertices;
                 await module.InvokeVoidAsync("setCameraFocus", rollingStockPlacements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
+                TraceRendererStage("upload and draw first WebGL frame", true);
         await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
                     null, shapeBatches, shapeTextures, rollingStockBatches);
+                TraceRendererStage("upload and draw first WebGL frame", false);
                 await ReportLoadingProgressAsync(96);
                 var frameDiagnostics = await module.InvokeAsync<System.Text.Json.JsonElement>("getRendererDiagnostics");
                 var frameCanvas = frameDiagnostics.TryGetProperty("canvas", out var canvasValue) &&
