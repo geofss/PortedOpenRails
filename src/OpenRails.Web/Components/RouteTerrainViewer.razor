@@ -605,6 +605,22 @@
 
     private int reportedLoadingProgress;
 
+    private static long rendererStageStarted;
+
+    private static void TraceRendererStage(string stage, bool begin)
+    {
+        if (begin)
+        {
+            rendererStageStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            Console.WriteLine($"[renderer-load] BEGIN {stage}");
+        }
+        else
+        {
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(rendererStageStarted).TotalMilliseconds;
+            Console.WriteLine($"[renderer-load] END {stage}: {elapsed:F1} ms");
+        }
+    }
+
     private async Task ReportLoadingProgressAsync(int progress)
     {
         var next = Math.Clamp(progress, reportedLoadingProgress, 100);
@@ -641,7 +657,9 @@
                 var initialCamera = await module.InvokeAsync<double[]?>("getCameraWorldPosition");
                 // A saved/free camera can point at an unrelated tile. The selected
                 // session's native TDB start is authoritative for the first train view.
+                TraceRendererStage("resolve session motion route", true);
                 var sessionStartPath = ResolveSessionMotionRoute()?.Segments.FirstOrDefault()?.Path;
+                TraceRendererStage("resolve session motion route", false);
                 var sessionStart = sessionStartPath?.Sections.FirstOrDefault()?.Start;
                 if (sessionStart is { } start)
                 {
@@ -667,15 +685,21 @@
                 await ReportLoadingProgressAsync(18);
                 if (Store is not null && cameraPosition is { } initialPosition)
                 {
+                    TraceRendererStage("terrain and world viewport streaming", true);
                     await Task.WhenAll(
                         UpdateTerrainViewportAsync(initialPosition),
                         UpdateWorldViewportAsync(initialPosition));
+                    TraceRendererStage("terrain and world viewport streaming", false);
                     await ReportLoadingProgressAsync(34);
+                    TraceRendererStage("track shape viewport streaming", true);
                     await UpdateTrackShapeViewportAsync(initialPosition, force: true);
+                    TraceRendererStage("track shape viewport streaming", false);
                     await ReportLoadingProgressAsync(43);
                 }
 
+                TraceRendererStage("build terrain patches and texture payloads", true);
                 var terrainSelection = BuildTerrainPatches();
+                TraceRendererStage("build terrain patches and texture payloads", false);
                 await ReportLoadingProgressAsync(52);
                 // BuildTerrainPatches now materializes only the textures referenced
                 // by the selected camera-visible terrain LODs, not every route texture.
@@ -683,18 +707,24 @@
                 var patches = terrainSelection.Patches;
                 routeTrackLines = BuildViewportTrackLines(cameraPosition);
                 var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(ActiveTrackShapeMeshes.Textures.Loaded).ToArray();
+                TraceRendererStage("build track shape geometry", true);
                 var trackShapeGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .BuildTextured(FilterTrackShapePlacements(ActiveTrackShapePlacements, cameraPosition), trackTextureAssets,
                         cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
+                TraceRendererStage("build track shape geometry", false);
+                TraceRendererStage("build world scenery geometry", true);
                 var worldShapeGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
                         elapsedSeconds: SceneAnimationTimeSeconds);
+                TraceRendererStage("build world scenery geometry", false);
 
                 await ReportLoadingProgressAsync(61);
                 var rollingStockPlacements = new List<TrackShapePlacement>();
                 rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
+                TraceRendererStage("build empty rolling stock geometry", true);
                 var rollingStockGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit).BuildTextured(
                     rollingStockPlacements, rollingStockTextureAssets);
+                TraceRendererStage("build empty rolling stock geometry", false);
 
                 if (Store is not null && Consist is not null)
                 {
@@ -718,13 +748,17 @@
                             var shapeReference = new RollingStockShapeAssetReference(
                                 reference.Metadata?.ShapeFileName ?? Path.GetFileName(reference.ShapeAssetPath),
                                 reference.ShapeAssetPath);
+                            TraceRendererStage($"load rolling stock shape {reference.ShapeAssetPath}", true);
                             var mesh = shapeLoader.Load(Store, shapeReference);
+                            TraceRendererStage($"load rolling stock shape {reference.ShapeAssetPath}", false);
                             var asset = new TrackShapeAssetMesh(
                                 shapeIndex++, Path.GetFileName(reference.ShapeAssetPath),
                                 reference.ShapeAssetPath, mesh);
                             rollingStockMeshesByUid[car.Uid] = asset;
+                            TraceRendererStage($"locate rolling stock textures {reference.ShapeAssetPath}", true);
                             textureDiscoveries.Add(new RollingStockTextureAssetLocator().Locate(
                                 Store, reference.Folder, new[] { asset }));
+                            TraceRendererStage($"locate rolling stock textures {reference.ShapeAssetPath}", false);
                         }
                         catch (Exception exception) when (exception is InvalidDataException or IOException or ArgumentException)
                         {
