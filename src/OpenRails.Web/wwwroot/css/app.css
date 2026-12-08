@@ -1578,3 +1578,18 @@ body { display: block; place-items: initial; overflow-x: hidden; }
     max-height: calc(100vh - 24px);
     overflow: auto;
 }
+
+
+/* Open Rails first-frame loading overlay. */
+.or-simulation-loading {
+    position: fixed; inset: 0; z-index: 1200;
+    display: grid; grid-template-rows: 1fr auto auto; align-content: end;
+    gap: 8px; padding: 0 2.3vw 2.2vh;
+    background: rgb(0 0 0 / 48%); color: #fff;
+    font-family: Arial, Helvetica, sans-serif; text-shadow: 0 1px 2px #000;
+    pointer-events: none;
+}
+.or-simulation-loading-title { align-self: end; font-size: clamp(20px, 2vw, 30px); font-weight: 700; line-height: 1.1; }
+.or-simulation-loading-track { height: 17px; width: 100%; border: 2px solid #f2f2f2; background: rgb(20 20 20 / 75%); box-shadow: 0 1px 3px #000; }
+.or-simulation-loading-fill { height: 100%; background: #38c943; transition: width 120ms linear; }
+.or-simulation-loading-percent { justify-self: end; min-width: 3.5em; text-align: right; font-size: clamp(18px, 1.8vw, 27px); font-weight: 700; font-variant-numeric: tabular-nums; }
