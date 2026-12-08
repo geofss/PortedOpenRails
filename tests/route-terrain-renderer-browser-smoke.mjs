@@ -11,6 +11,7 @@ let currentStage = "initializing";
 const stageTimings = [];
 const errors = { page: [], console: [], failedRequests: [] };
 const routeLoadLog = [];
+const rendererLoadLog = [];
 const pageShot = screenshotDir + "/real-demo-model-1-page.png";
 const viewportShot = screenshotDir + "/real-demo-model-1-3d-viewport.png";
 const diagnosticsPath = screenshotDir + "/real-demo-model-1-diagnostics.json";
@@ -30,6 +31,7 @@ const hardWatchdog = setTimeout(async () => {
     stageTimings,
     errors,
     routeLoadLog: routeLoadLog.slice(-100),
+    rendererLoadLog: rendererLoadLog.slice(-100),
     note: "Node.js watchdog fired independently of Chromium; renderer or Playwright operation did not return in time."
   };
   await writeFile(diagnosticsPath, JSON.stringify(diagnostic, null, 2)).catch(() => {});
@@ -62,6 +64,7 @@ page.on("console", m => {
   const message = m.text();
   if (m.type() === "error") errors.console.push(message);
   if (message.includes("[route-load]")) routeLoadLog.push({ atMs: Date.now() - startedAt, type: m.type(), message });
+  if (message.includes("[renderer-load]")) rendererLoadLog.push({ atMs: Date.now() - startedAt, type: m.type(), message });
 });
 page.on("requestfailed", r => errors.failedRequests.push({ url: r.url(), error: r.failure()?.errorText }));
 async function captureUiState() {
@@ -124,7 +127,7 @@ async function saveEvidence(stage) {
       visibleErrors: [...document.querySelectorAll('[role="alert"], .error')].map(e => e.textContent).filter(Boolean)
     })).catch(e => ({ evaluationError: e.message }))
   ]);
-  const evidence = { uiState, ...rendererEvidence, routeLoadLog: routeLoadLog.slice(-100) };
+  const evidence = { uiState, ...rendererEvidence, routeLoadLog: routeLoadLog.slice(-100), rendererLoadLog: rendererLoadLog.slice(-100) };
   const finishedAt = Date.now();
   if (stageTimings.length && !stageTimings[stageTimings.length - 1].durationMs) stageTimings[stageTimings.length - 1].durationMs = finishedAt - stageTimings[stageTimings.length - 1].startedAtMs;
   await writeFile(diagnosticsPath, JSON.stringify({ stage, currentStage, elapsedMs: finishedAt - startedAt, stageTimings, evidence, errors }, null, 2));
