@@ -135,7 +135,16 @@ try {
   markStage("load application shell");
   await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: boundedTimeout(90000) });
   const warning = page.getByRole("dialog", { name: /Hardware compatibility notice/i });
-  if (await warning.isVisible({ timeout: 15000 }).catch(() => false))
+  // HardwareWarningDialog reads localStorage in OnAfterRenderAsync, so it can
+  // appear after the initial DOMContentLoaded event. Wait for that async render
+  // instead of checking visibility once and racing the component lifecycle.
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector(".hardware-warning-dialog");
+    let dismissed = false;
+    try { dismissed = localStorage.getItem("portedOpenRails.hardwareWarning.dismissed") === "true"; } catch {}
+    return Boolean(dialog) || dismissed;
+  }, null, { timeout: boundedTimeout(15000) });
+  if (await warning.isVisible().catch(() => false))
     await warning.getByRole("button", { name: /Okay, thanks/i }).click();
 
   // Persistent cached Chromium profile keeps Demo Model 1 in OPFS between CI runs.
