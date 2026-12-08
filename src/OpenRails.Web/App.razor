@@ -743,11 +743,21 @@
 @if (loadedRoute is not null)
 {
     <section class="simulation-screen @(simulationPreflight ? "simulation-preflight" : "")" hidden="@(!simulationStarted && !simulationPreflight)" aria-label="Open Rails running simulation">
+        @if (simulationPreflight && !simulationStarted)
+        {
+            <div class="or-simulation-loading" role="status" aria-live="polite" aria-label="Loading simulation">
+                <div class="or-simulation-loading-title">Loading..</div>
+                <div class="or-simulation-loading-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@simulationLoadingProgress">
+                    <div class="or-simulation-loading-fill" style="width: @simulationLoadingProgress%"></div>
+                </div>
+                <div class="or-simulation-loading-percent">@simulationLoadingProgress%</div>
+            </div>
+        }
         <ErrorBoundary>
             <ChildContent>
                 @if (simulationStarted || simulationPreflight)
                 {
-                    <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" Route="loadedRoute" Store="composite"
+                    <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" LoadingProgressChanged="OnSimulationLoadingProgressChanged" Route="loadedRoute" Store="composite"
                         SessionStartTrackNodeIndex="@(isActivityMode ? (isExploreMode ? selectedExploreStartTrackNodeIndex : selectedActivityStartTrackNodeIndex) : timetableStartTrackNodeIndex)"
                         SessionStartReversed="@(isActivityMode ? (isExploreMode ? selectedExploreStartReversed : selectedActivityStartReversed) : timetableStartReversed)"
                         IsVisible="@(simulationStarted || simulationPreflight)"
@@ -1132,6 +1142,14 @@
         InitializeSimulationSetup();
     }
 
+    private int simulationLoadingProgress;
+
+    private Task OnSimulationLoadingProgressChanged(int progress)
+    {
+        simulationLoadingProgress = Math.Clamp(progress, 0, 100);
+        return InvokeAsync(StateHasChanged);
+    }
+
     private Task OnSimulationRunningChanged(bool running)
     {
         if (simulationPreflight && running)
@@ -1173,6 +1191,7 @@
 
         simulationPreflight = true;
         simulationStarted = false;
+        simulationLoadingProgress = 0;
         await InvokeAsync(StateHasChanged);
         await drivingControls.StartFromMainMenuAsync();
         if (!drivingControls.IsRunning) simulationPreflight = false;
