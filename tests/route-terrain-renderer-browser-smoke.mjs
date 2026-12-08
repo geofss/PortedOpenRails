@@ -222,7 +222,13 @@ try {
     return b && !b.disabled;
   }, null, { timeout: remainingTimeout() });
   markStage("start real simulator");
-  await page.getByRole("button", { name: /^Start$/ }).first().click();
+  await page.getByRole("button", { name: /^Start$/ }).first().click({ noWaitAfter: true });
+  await page.locator(".or-simulation-loading").waitFor({ state: "visible", timeout: remainingTimeout() });
+  await page.waitForFunction(() => {
+    const overlay = document.querySelector(".or-simulation-loading");
+    const bar = overlay?.querySelector('[role="progressbar"]');
+    return !!overlay && !!bar && overlay.textContent?.includes("Loading..");
+  }, null, { timeout: remainingTimeout() });
 
   markStage("wait for 3D viewport canvas");
   await page.locator(".route-world-canvas").waitFor({ state: "visible", timeout: remainingTimeout() });
