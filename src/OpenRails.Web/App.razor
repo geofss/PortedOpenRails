@@ -755,7 +755,7 @@
         }
         <ErrorBoundary>
             <ChildContent>
-                @if (simulationStarted || simulationPreflight)
+                @if (simulationStarted || simulationRendererMountRequested)
                 {
                     <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" LoadingProgressChanged="OnSimulationLoadingProgressChanged" Route="loadedRoute" Store="composite"
                         SessionStartTrackNodeIndex="@(isActivityMode ? (isExploreMode ? selectedExploreStartTrackNodeIndex : selectedActivityStartTrackNodeIndex) : timetableStartTrackNodeIndex)"
@@ -819,6 +819,7 @@
     private TrainDrivingControls? drivingControls;
     private bool simulationStarted;
     private bool simulationPreflight;
+    private bool simulationRendererMountRequested;
     private bool isActivityMode = true;
     private bool isExploreMode;
     private bool showOptionsDialog;
@@ -1155,7 +1156,11 @@
         if (simulationPreflight && running)
             return InvokeAsync(StateHasChanged);
         simulationStarted = running;
-        if (!running) simulationPreflight = false;
+        if (!running)
+        {
+            simulationPreflight = false;
+            simulationRendererMountRequested = false;
+        }
         return InvokeAsync(StateHasChanged);
     }
 
@@ -1164,6 +1169,7 @@
         if (!simulationPreflight) return Task.CompletedTask;
         simulationPreflight = false;
         simulationStarted = true;
+        simulationRendererMountRequested = true;
         return InvokeAsync(StateHasChanged);
     }
 
@@ -1191,9 +1197,15 @@
 
         simulationPreflight = true;
         simulationStarted = false;
+        simulationRendererMountRequested = false;
         simulationLoadingProgress = 0;
         await InvokeAsync(StateHasChanged);
         await drivingControls.StartFromMainMenuAsync();
+        // Give the browser a complete event-loop turn to paint the loading overlay
+        // before RouteTerrainViewer mounts and begins its first-frame work.
+        await Task.Delay(50);
+        simulationRendererMountRequested = true;
+        await InvokeAsync(StateHasChanged);
         if (!drivingControls.IsRunning) simulationPreflight = false;
         await InvokeAsync(StateHasChanged);
     }
