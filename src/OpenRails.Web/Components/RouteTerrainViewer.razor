@@ -187,6 +187,7 @@
     [Parameter, EditorRequired] public RouteLoadResult Route { get; set; } = default!;
     [Parameter] public bool IsVisible { get; set; }
     [Parameter] public EventCallback FirstFrameReady { get; set; }
+    [Parameter] public EventCallback<int> LoadingProgressChanged { get; set; }
     [Parameter] public IVirtualContentStore? Store { get; set; }
     [Parameter] public ConsistMetadata? Consist { get; set; }
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
@@ -602,12 +603,24 @@
         }
     }
 
+    private int reportedLoadingProgress;
+
+    private async Task ReportLoadingProgressAsync(int progress)
+    {
+        var next = Math.Clamp(progress, reportedLoadingProgress, 100);
+        if (next == reportedLoadingProgress) return;
+        reportedLoadingProgress = next;
+        await LoadingProgressChanged.InvokeAsync(next);
+        await Task.Yield();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             try
             {
+                await ReportLoadingProgressAsync(3);
                 module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-terrain-renderer.js");
                 qualityPreset = GraphicsQuality is "low" or "medium" ? GraphicsQuality : "high";
                 await module.InvokeVoidAsync("initialize", canvas);
@@ -617,6 +630,7 @@
                 cameraCallback = DotNetObjectReference.Create(this);
                 await module.InvokeVoidAsync("setCameraChangeCallback", cameraCallback);
                 initialized = true;
+                await ReportLoadingProgressAsync(12);
             }
             catch (Exception ex) { renderError = $"WebGL renderer initialization failed: {ex.Message}"; await InvokeAsync(StateHasChanged); }
         }
@@ -650,15 +664,19 @@
                     await module.InvokeVoidAsync("setCameraFocus",
                         cameraPosition.Value.X, cameraPosition.Value.Y, cameraPosition.Value.Z);
                 }
+                await ReportLoadingProgressAsync(18);
                 if (Store is not null && cameraPosition is { } initialPosition)
                 {
                     await Task.WhenAll(
                         UpdateTerrainViewportAsync(initialPosition),
                         UpdateWorldViewportAsync(initialPosition));
+                    await ReportLoadingProgressAsync(34);
                     await UpdateTrackShapeViewportAsync(initialPosition, force: true);
+                    await ReportLoadingProgressAsync(43);
                 }
 
                 var terrainSelection = BuildTerrainPatches();
+                await ReportLoadingProgressAsync(52);
                 // BuildTerrainPatches now materializes only the textures referenced
                 // by the selected camera-visible terrain LODs, not every route texture.
                 var textures = terrainTexturePayloads;
@@ -672,6 +690,7 @@
                     .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
                         elapsedSeconds: SceneAnimationTimeSeconds);
 
+                await ReportLoadingProgressAsync(61);
                 var rollingStockPlacements = new List<TrackShapePlacement>();
                 rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
                 var rollingStockGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit).BuildTextured(
@@ -761,6 +780,7 @@
                         (rollingStockGeometry.WasTruncated ? " · rolling-stock geometry cap reached" : "");
                 }
 
+                await ReportLoadingProgressAsync(76);
                 var combinedTextureAssets = new List<LoadedTrackShapeTexture>();
                 var textureIndexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 int AddTexture(LoadedTrackShapeTexture asset)
@@ -831,12 +851,14 @@
                     zBias = batch.ZBias
                 }).ToArray();
                 rollingStockGeometryBatchCount = rollingStockBatches.Length;
+                await ReportLoadingProgressAsync(87);
                 terrainTilesSent = terrainSelection.Tiles;
                 terrainPatchesSent = terrainSelection.PatchCount;
                 terrainVerticesSent = terrainSelection.Vertices;
                 await module.InvokeVoidAsync("setCameraFocus", rollingStockPlacements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
         await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
                     null, shapeBatches, shapeTextures, rollingStockBatches);
+                await ReportLoadingProgressAsync(96);
                 var frameDiagnostics = await module.InvokeAsync<System.Text.Json.JsonElement>("getRendererDiagnostics");
                 var frameCanvas = frameDiagnostics.TryGetProperty("canvas", out var canvasValue) &&
                     canvasValue.ValueKind == System.Text.Json.JsonValueKind.Object ? canvasValue : default;
@@ -867,6 +889,7 @@
                     cameraPosition = new Vector3((float)camera[0], (float)camera[1], (float)camera[2]);
                 hasDrawn = true;
                 await RefreshRendererDiagnosticsAsync();
+                await ReportLoadingProgressAsync(100);
                 await FirstFrameReady.InvokeAsync();
                 motionUpdatePending = false;
                 animatedSceneUpdatePending = false;
