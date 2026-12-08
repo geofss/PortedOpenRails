@@ -1173,41 +1173,52 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private async Task StartSelectedSessionAsync()
+    private Task StartSelectedSessionAsync()
     {
         if (!CanStartSelectedMode)
-        {
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
+            return InvokeAsync(StateHasChanged);
 
-        // The controls component is rendered from CanDriveLoadedRoute. Allow
-        // Blazor one render turn to attach its @ref after Activity/Explore setup.
-        if (drivingControls is null)
-        {
-            await InvokeAsync(StateHasChanged);
-            await Task.Yield();
-        }
         if (drivingControls is null)
         {
             routeBuildMessage = "Train controls are not attached yet. Wait for the launcher to finish rendering, then press Start again.";
-            await InvokeAsync(StateHasChanged);
-            return;
+            return InvokeAsync(StateHasChanged);
         }
 
         simulationPreflight = true;
         simulationStarted = false;
         simulationRendererMountRequested = false;
         simulationLoadingProgress = 0;
-        await InvokeAsync(StateHasChanged);
-        await drivingControls.StartFromMainMenuAsync();
-        // Give the browser a complete event-loop turn to paint the loading overlay
-        // before RouteTerrainViewer mounts and begins its first-frame work.
-        await Task.Delay(50);
-        simulationRendererMountRequested = true;
-        await InvokeAsync(StateHasChanged);
-        if (!drivingControls.IsRunning) simulationPreflight = false;
-        await InvokeAsync(StateHasChanged);
+        var controls = drivingControls;
+
+        // Return from the UI event immediately. The browser must be free to paint
+        // the loading overlay before simulation startup and renderer mounting begin.
+        _ = StartSelectedSessionAfterPaintAsync(controls);
+        return Task.CompletedTask;
+    }
+
+    private async Task StartSelectedSessionAfterPaintAsync(TrainDrivingControls controls)
+    {
+        try
+        {
+            await Task.Delay(50);
+            if (!ReferenceEquals(drivingControls, controls))
+                return;
+
+            await controls.StartFromMainMenuAsync();
+            simulationRendererMountRequested = true;
+            await InvokeAsync(StateHasChanged);
+
+            if (!controls.IsRunning)
+                simulationPreflight = false;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception exception)
+        {
+            simulationPreflight = false;
+            simulationRendererMountRequested = false;
+            routeBuildMessage = $"The simulation could not start: {exception.Message}";
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private Task SetSavedSnapshotAvailabilityAsync(bool available)
