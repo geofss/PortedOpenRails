@@ -604,6 +604,9 @@
     }
 
     private int reportedLoadingProgress;
+    // Progress callbacks cause Blazor renders. Prevent OnAfterRenderAsync from
+    // starting a second first-frame build while the first is still awaiting I/O.
+    private bool firstFrameBuildInProgress;
 
     private static long rendererStageStarted;
 
@@ -646,14 +649,17 @@
                 cameraCallback = DotNetObjectReference.Create(this);
                 await module.InvokeVoidAsync("setCameraChangeCallback", cameraCallback);
                 initialized = true;
-                await ReportLoadingProgressAsync(12);
             }
             catch (Exception ex) { renderError = $"WebGL renderer initialization failed: {ex.Message}"; await InvokeAsync(StateHasChanged); }
         }
-        if (initialized && module is not null && !hasDrawn)
+        if (initialized && module is not null && !hasDrawn && !firstFrameBuildInProgress)
         {
+            firstFrameBuildInProgress = true;
             try
             {
+                // Set the guard before reporting progress: that callback re-renders
+                // this component and re-enters OnAfterRenderAsync.
+                await ReportLoadingProgressAsync(12);
                 var initialCamera = await module.InvokeAsync<double[]?>("getCameraWorldPosition");
                 // A saved/free camera can point at an unrelated tile. The selected
                 // session's native TDB start is authoritative for the first train view.
@@ -950,6 +956,10 @@
                 } catch { }
                 renderError = $"Terrain rendering failed: {ex.Message} ({details})";
                 await InvokeAsync(StateHasChanged);
+            }
+            finally
+            {
+                firstFrameBuildInProgress = false;
             }
         }
         else if (initialized && module is not null && sceneGeometryUpdatePending)
