@@ -16,14 +16,14 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, rou
 
 assert.match(app, /class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@\(isLoading \|\| !CanStartSelectedMode \|\| drivingControls is null\)"/,
   "the launcher Start button must use the same complete session-readiness predicate as the click handler");
-assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
+assert.match(app, /private Task StartSelectedSessionAsync\(\)[\s\S]*?_ = StartSelectedSessionAfterPaintAsync\(controls\);[\s\S]*?private async Task StartSelectedSessionAfterPaintAsync[\s\S]*?await controls\.StartFromMainMenuAsync\(\)/,
   "the native MainForm Start command must start the active driving session rather than only jump to its panel");
 assert.match(app, /@ref="drivingControls"/,
   "the MainForm Start command must target the active driving controls component");
 
 assert.match(app, /@if \(!simulationStarted\)[\s\S]*?<main class="shell">[\s\S]*?<\/main>\s*}\s*@if \(loadedRoute is not null\)\s*{\s*<section class="simulation-screen[\s\S]*?hidden="@\(!simulationStarted && !simulationPreflight\)"/,
   "the launcher must remain visible during renderer preflight and switch to the dedicated simulation after the first frame");
-assert.match(app, /private async Task StartSelectedSessionAsync\(\)[\s\S]*?simulationPreflight = true[\s\S]*?await drivingControls\.StartFromMainMenuAsync\(\)/,
+assert.match(app, /private Task StartSelectedSessionAsync\(\)[\s\S]*?simulationPreflight = true[\s\S]*?_ = StartSelectedSessionAfterPaintAsync\(controls\);/,
   "Start must show the launcher preflight state before starting the driving session");
 assert.match(app, /private Task OnSimulationFirstFrameReady\(\)[\s\S]*?simulationPreflight = false;[\s\S]*?simulationStarted = true;/,
   "the launcher must switch to full simulation only after the first 3D frame is ready");
