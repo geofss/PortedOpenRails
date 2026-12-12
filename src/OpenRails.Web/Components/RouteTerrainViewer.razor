@@ -187,6 +187,8 @@
     [Parameter, EditorRequired] public RouteLoadResult Route { get; set; } = default!;
     [Parameter] public bool IsVisible { get; set; }
     [Parameter] public EventCallback FirstFrameReady { get; set; }
+    [Parameter] public EventCallback<int> LoadingProgressChanged { get; set; }
+    [Parameter] public EventCallback<string> LoadingFailed { get; set; }
     [Parameter] public IVirtualContentStore? Store { get; set; }
     [Parameter] public ConsistMetadata? Consist { get; set; }
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
@@ -420,7 +422,7 @@
         if (!force && lastTrackShapeViewportSector == sector) return;
         lastTrackShapeViewportSector = sector;
 
-        var radius = Math.Clamp(ViewDistanceKm, 3, 6) * 1000d;
+        var radius = Math.Clamp(ViewDistanceKm, 3, 30) * 1000d;
         var visibleShapeIndices = Route.TrackNetwork.VectorPaths
             .SelectMany(path => path.Sections)
             .Where(section =>
@@ -442,7 +444,8 @@
         await Task.Yield();
         var discovery = new TrackShapeAssetDiscovery(visibleAssets, Route.TrackShapeAssets.Missing);
         var loaded = new RouteTrackShapeMeshLoader().Load(
-            Store, Route.Assets.RouteRoot, discovery, maximumTextureBytes: 96L * 1024 * 1024);
+            Store, Route.Assets.RouteRoot, discovery,
+            maximumTextureBytes: qualityPreset == "high" ? 512L * 1024 * 1024 : qualityPreset == "medium" ? 192L * 1024 * 1024 : 96L * 1024 * 1024);
         viewportTrackShapeMeshes = loaded;
         viewportTrackShapePlacements = new TrackShapePlacementBuilder()
             .Build(Route.TrackNetwork, loaded.LoadedMeshes);
@@ -496,7 +499,7 @@
     private bool isFullscreen;
     private string? qualityStorageWarning;
     private int TerrainVertexLimit => qualityPreset switch { "low" => 80_000, "medium" => 200_000, _ => 500_000 };
-    private int GeometryVertexLimit => qualityPreset switch { "low" => 100_000, "medium" => 250_000, _ => 500_000 };
+    private int GeometryVertexLimit => qualityPreset switch { "low" => 100_000, "medium" => 500_000, _ => 2_000_000 };
     private int GeometryIndexLimit => GeometryVertexLimit * 3;
     private int TrackPointLimit => qualityPreset switch { "low" => 20_000, "medium" => 60_000, _ => 100_000 };
     private int TrackLineFloatLimit => TrackPointLimit * 6;
@@ -602,12 +605,43 @@
         }
     }
 
+    private int reportedLoadingProgress;
+    // Progress callbacks cause Blazor renders. Prevent OnAfterRenderAsync from
+    // starting a second first-frame build while the first is still awaiting I/O.
+    private bool firstFrameBuildInProgress;
+
+    private static long rendererStageStarted;
+
+    private static void TraceRendererStage(string stage, bool begin)
+    {
+        if (begin)
+        {
+            rendererStageStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            Console.WriteLine($"[renderer-load] BEGIN {stage}");
+        }
+        else
+        {
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(rendererStageStarted).TotalMilliseconds;
+            Console.WriteLine($"[renderer-load] END {stage}: {elapsed:F1} ms");
+        }
+    }
+
+    private async Task ReportLoadingProgressAsync(int progress)
+    {
+        var next = Math.Clamp(progress, reportedLoadingProgress, 100);
+        if (next == reportedLoadingProgress) return;
+        reportedLoadingProgress = next;
+        await LoadingProgressChanged.InvokeAsync(next);
+        await Task.Yield();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             try
             {
+                await ReportLoadingProgressAsync(3);
                 module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-terrain-renderer.js");
                 qualityPreset = GraphicsQuality is "low" or "medium" ? GraphicsQuality : "high";
                 await module.InvokeVoidAsync("initialize", canvas);
@@ -618,16 +652,22 @@
                 await module.InvokeVoidAsync("setCameraChangeCallback", cameraCallback);
                 initialized = true;
             }
-            catch (Exception ex) { renderError = $"WebGL renderer initialization failed: {ex.Message}"; await InvokeAsync(StateHasChanged); }
+            catch (Exception ex) { renderError = $"WebGL renderer initialization failed: {ex.Message}"; await LoadingFailed.InvokeAsync(renderError); await InvokeAsync(StateHasChanged); }
         }
-        if (initialized && module is not null && !hasDrawn)
+        if (initialized && module is not null && !hasDrawn && !firstFrameBuildInProgress)
         {
+            firstFrameBuildInProgress = true;
             try
             {
+                // Set the guard before reporting progress: that callback re-renders
+                // this component and re-enters OnAfterRenderAsync.
+                await ReportLoadingProgressAsync(12);
                 var initialCamera = await module.InvokeAsync<double[]?>("getCameraWorldPosition");
                 // A saved/free camera can point at an unrelated tile. The selected
                 // session's native TDB start is authoritative for the first train view.
+                TraceRendererStage("resolve session motion route", true);
                 var sessionStartPath = ResolveSessionMotionRoute()?.Segments.FirstOrDefault()?.Path;
+                TraceRendererStage("resolve session motion route", false);
                 var sessionStart = sessionStartPath?.Sections.FirstOrDefault()?.Start;
                 if (sessionStart is { } start)
                 {
@@ -650,32 +690,49 @@
                     await module.InvokeVoidAsync("setCameraFocus",
                         cameraPosition.Value.X, cameraPosition.Value.Y, cameraPosition.Value.Z);
                 }
+                await ReportLoadingProgressAsync(18);
                 if (Store is not null && cameraPosition is { } initialPosition)
                 {
+                    TraceRendererStage("terrain and world viewport streaming", true);
                     await Task.WhenAll(
                         UpdateTerrainViewportAsync(initialPosition),
                         UpdateWorldViewportAsync(initialPosition));
+                    TraceRendererStage("terrain and world viewport streaming", false);
+                    await ReportLoadingProgressAsync(34);
+                    TraceRendererStage("track shape viewport streaming", true);
                     await UpdateTrackShapeViewportAsync(initialPosition, force: true);
+                    TraceRendererStage("track shape viewport streaming", false);
+                    await ReportLoadingProgressAsync(43);
                 }
 
+                TraceRendererStage("build terrain patches and texture payloads", true);
                 var terrainSelection = BuildTerrainPatches();
+                TraceRendererStage("build terrain patches and texture payloads", false);
+                await ReportLoadingProgressAsync(52);
                 // BuildTerrainPatches now materializes only the textures referenced
                 // by the selected camera-visible terrain LODs, not every route texture.
                 var textures = terrainTexturePayloads;
                 var patches = terrainSelection.Patches;
                 routeTrackLines = BuildViewportTrackLines(cameraPosition);
                 var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(ActiveTrackShapeMeshes.Textures.Loaded).ToArray();
+                TraceRendererStage("build track shape geometry", true);
                 var trackShapeGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .BuildTextured(FilterTrackShapePlacements(ActiveTrackShapePlacements, cameraPosition), trackTextureAssets,
                         cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
+                TraceRendererStage("build track shape geometry", false);
+                TraceRendererStage("build world scenery geometry", true);
                 var worldShapeGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
                     .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
                         elapsedSeconds: SceneAnimationTimeSeconds);
+                TraceRendererStage("build world scenery geometry", false);
 
+                await ReportLoadingProgressAsync(61);
                 var rollingStockPlacements = new List<TrackShapePlacement>();
                 rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
+                TraceRendererStage("build empty rolling stock geometry", true);
                 var rollingStockGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit).BuildTextured(
                     rollingStockPlacements, rollingStockTextureAssets);
+                TraceRendererStage("build empty rolling stock geometry", false);
 
                 if (Store is not null && Consist is not null)
                 {
@@ -699,13 +756,17 @@
                             var shapeReference = new RollingStockShapeAssetReference(
                                 reference.Metadata?.ShapeFileName ?? Path.GetFileName(reference.ShapeAssetPath),
                                 reference.ShapeAssetPath);
+                            TraceRendererStage($"load rolling stock shape {reference.ShapeAssetPath}", true);
                             var mesh = shapeLoader.Load(Store, shapeReference);
+                            TraceRendererStage($"load rolling stock shape {reference.ShapeAssetPath}", false);
                             var asset = new TrackShapeAssetMesh(
                                 shapeIndex++, Path.GetFileName(reference.ShapeAssetPath),
                                 reference.ShapeAssetPath, mesh);
                             rollingStockMeshesByUid[car.Uid] = asset;
+                            TraceRendererStage($"locate rolling stock textures {reference.ShapeAssetPath}", true);
                             textureDiscoveries.Add(new RollingStockTextureAssetLocator().Locate(
                                 Store, reference.Folder, new[] { asset }));
+                            TraceRendererStage($"locate rolling stock textures {reference.ShapeAssetPath}", false);
                         }
                         catch (Exception exception) when (exception is InvalidDataException or IOException or ArgumentException)
                         {
@@ -761,6 +822,7 @@
                         (rollingStockGeometry.WasTruncated ? " · rolling-stock geometry cap reached" : "");
                 }
 
+                await ReportLoadingProgressAsync(76);
                 var combinedTextureAssets = new List<LoadedTrackShapeTexture>();
                 var textureIndexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 int AddTexture(LoadedTrackShapeTexture asset)
@@ -783,7 +845,7 @@
                 {
                     width = asset.Texture.Width,
                     height = asset.Texture.Height,
-                    pixels = asset.Texture.MipLevels[0],
+                    // Do not marshal the base mip twice: mipLevels[0] is canonical.
                     mipLevels = asset.Texture.MipLevels.Select((pixels, level) => new
                     {
                         width = Math.Max(1, asset.Texture.Width >> level),
@@ -795,6 +857,7 @@
                     rollingStockGeometry.WasTruncated;
                 trackShapeBatchCount = trackShapeGeometry.Batches.Count + worldShapeGeometry.Batches.Count +
                     rollingStockGeometry.Batches.Count;
+                TraceRendererStage("marshal track, world and rolling stock geometry", true);
                 var shapeBatches = trackShapeGeometry.Batches.Select(batch => (object)new
                 {
                     vertices = batch.Vertices,
@@ -831,12 +894,17 @@
                     zBias = batch.ZBias
                 }).ToArray();
                 rollingStockGeometryBatchCount = rollingStockBatches.Length;
+                TraceRendererStage("marshal track, world and rolling stock geometry", false);
+                await ReportLoadingProgressAsync(87);
                 terrainTilesSent = terrainSelection.Tiles;
                 terrainPatchesSent = terrainSelection.PatchCount;
                 terrainVerticesSent = terrainSelection.Vertices;
                 await module.InvokeVoidAsync("setCameraFocus", rollingStockPlacements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
+                TraceRendererStage("upload and draw first WebGL frame", true);
         await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
                     null, shapeBatches, shapeTextures, rollingStockBatches);
+                TraceRendererStage("upload and draw first WebGL frame", false);
+                await ReportLoadingProgressAsync(96);
                 var frameDiagnostics = await module.InvokeAsync<System.Text.Json.JsonElement>("getRendererDiagnostics");
                 var frameCanvas = frameDiagnostics.TryGetProperty("canvas", out var canvasValue) &&
                     canvasValue.ValueKind == System.Text.Json.JsonValueKind.Object ? canvasValue : default;
@@ -857,8 +925,16 @@
                 if (!hasVisibleGeometry)
                 {
                     hasDrawn = true;
-                    renderError = "The selected session's original locomotive/carriage geometry did not reach the 3D frame. Terrain or scenery alone is not a playable train scene; check consist selection, WagonShape assets, TDB start and rolling-stock diagnostics.";
+                    var selectedCars = Consist?.Cars.Where(car => !car.IsEndOfTrain).ToArray() ?? Array.Empty<ConsistCar>();
+                    var resolvedShapes = CarAssets.Count(asset => asset.ShapeFound && asset.ShapeAssetPath is not null);
+                    var issueSummary = string.Join(" | ", rollingStockIssues.Take(8));
+                    renderError = $"The selected session's original locomotive/carriage geometry did not reach the 3D frame. " +
+                        $"Consist: {Consist?.Name ?? "none"}; vehicles: {selectedCars.Length}; resolved WagonShape assets: {resolvedShapes}/{selectedCars.Length}; " +
+                        $"loaded shape meshes: {rollingStockMeshesByUid.Count}; placements: {rollingStockPlacements.Count}; render batches: {rollingStockBatches.Length}; " +
+                        $"TDB start node: {SessionStartTrackNodeIndex?.ToString() ?? "none"}; " +
+                        (string.IsNullOrWhiteSpace(issueSummary) ? "No per-car asset error was reported." : $"Details: {issueSummary}");
                     await RefreshRendererDiagnosticsAsync();
+                    await LoadingFailed.InvokeAsync(renderError);
                     await InvokeAsync(StateHasChanged);
                     return;
                 }
@@ -867,6 +943,7 @@
                     cameraPosition = new Vector3((float)camera[0], (float)camera[1], (float)camera[2]);
                 hasDrawn = true;
                 await RefreshRendererDiagnosticsAsync();
+                await ReportLoadingProgressAsync(100);
                 await FirstFrameReady.InvokeAsync();
                 motionUpdatePending = false;
                 animatedSceneUpdatePending = false;
@@ -888,7 +965,12 @@
                         $"uploaded textures {diagnostic.GetProperty("uploadedTerrainTextures")}; GL error {diagnostic.GetProperty("lastGlError")}.";
                 } catch { }
                 renderError = $"Terrain rendering failed: {ex.Message} ({details})";
+                await LoadingFailed.InvokeAsync(renderError);
                 await InvokeAsync(StateHasChanged);
+            }
+            finally
+            {
+                firstFrameBuildInProgress = false;
             }
         }
         else if (initialized && module is not null && sceneGeometryUpdatePending)
@@ -1017,7 +1099,7 @@
             {
                 width = asset.Texture.Width,
                 height = asset.Texture.Height,
-                pixels = asset.Texture.MipLevels[0],
+                // mipLevels[0] is the base image; avoid serializing its bytes twice.
                 mipLevels = asset.Texture.MipLevels.Select((pixels, level) => new
                 {
                     width = Math.Max(1, asset.Texture.Width >> level),

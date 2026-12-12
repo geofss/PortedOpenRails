@@ -111,6 +111,38 @@ public sealed class RouteStartVectorSelectorTests
         Assert.Equal(10u, selected[0].TrackNodeIndex);
     }
 
+    [Fact]
+    public void TopKSelectionMatchesStableFullSortForLargeCandidateSets()
+    {
+        var paths = Enumerable.Range(0, 1200)
+            .Select(index => CreatePath(
+                (uint)(index + 1),
+                new[] { index + 1, index + 2 },
+                (index * 37) % 997,
+                ((index * 37) % 997) + 20 + (index % 11),
+                (index * 19) % 313))
+            .ToArray();
+        var network = CreateNetwork(paths);
+        var start = new RouteStartCoordinates(0, 0, 420, 120);
+        var selected = new RouteStartVectorSelector().SelectNearest(network, start, maximumResults: 37);
+        var expected = paths
+            .Select((path, index) => new
+            {
+                Path = path,
+                Index = index,
+                Distance = Math.Min(
+                    Math.Sqrt(Math.Pow(path.Sections[0].Start.X - 420, 2) + Math.Pow(path.Sections[0].Start.Z - 120, 2)),
+                    Math.Sqrt(Math.Pow(path.EndPosition!.X - 420, 2) + Math.Pow(path.EndPosition.Z - 120, 2)))
+            })
+            .OrderBy(item => item.Distance)
+            .ThenByDescending(item => item.Path.LengthMeters)
+            .ThenBy(item => item.Index)
+            .Take(37)
+            .Select(item => item.Path.TrackNodeIndex);
+
+        Assert.Equal(expected, selected.Select(path => path.TrackNodeIndex));
+    }
+
     private static TrackNetwork CreateNetwork(params TrackVectorPath[] paths) =>
         new(new TrackDatabase(new TrackNode?[] { null }, Array.Empty<string>()),
             paths, Array.Empty<string>());

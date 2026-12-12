@@ -195,7 +195,8 @@ export async function listArchives(profileId = "default") {
                 catch (error) { try { await writer.abort(); } catch { /* preserve original error */ } throw error; }
             }
             packages.set(id, { id, fileName: safeDisplayName(metadata.fileName),
-                sizeBytes: archiveFile.size, persistentStorageGranted: metadata.persistentStorageGranted === true });
+                sizeBytes: archiveFile.size, persistentStorageGranted: metadata.persistentStorageGranted === true,
+                source: typeof metadata.source === "string" ? metadata.source : null });
         }
     }
     return [...packages.values()].sort((a, b) => a.fileName.localeCompare(b.fileName));
@@ -205,19 +206,28 @@ export async function deleteArchive(id, profileId = "default") {
     const safeId = validateArchiveId(id);
     releaseArchiveContext(safeId, profileId);
     const root = await navigator.storage.getDirectory();
-    const directory = await getProfileDirectory(root, profileId);
-    for (const suffix of [".zip", ".json", ".index.json"]) {
+    const directories = [await getProfileDirectory(root, profileId)];
+    if (profileId === "default") {
         try {
-            await directory.removeEntry(`${safeId}${suffix}`);
+            const legacy = await root.getDirectoryHandle(DIRECTORY_NAME);
+            if (!directories.includes(legacy)) directories.push(legacy);
         } catch (error) {
             if (error?.name !== "NotFoundError") throw error;
+        }
+    }
+    for (const directory of directories) {
+        for (const suffix of [".zip", ".json", ".index.json"]) {
+            try {
+                await directory.removeEntry(`${safeId}${suffix}`);
+            } catch (error) {
+                if (error?.name !== "NotFoundError") throw error;
+            }
         }
     }
 }
 
 const DEMO_MODEL1_URL = new URL("../DemoModel1.zip", import.meta.url).href;
 const DEMO_MODEL1_INDEX_URL = new URL("../DemoModel1.index.json", import.meta.url).href;
-const DEMO_MODEL1_SHA256 = "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b";
 const DEMO_MODEL1_COOKIE = "portedopenrails_demo_model1_seen";
 
 function readCookie(name) {
@@ -230,11 +240,18 @@ function writeCookie(name, value, maxAge = 31536000) {
 
 export async function getDemoModel1InstallState(profileId = "default") {
     const packages = await listArchives(profileId);
-    const installed = packages.some(item => item.fileName.toLowerCase() === "demomodel1.zip");
+    const demoPackage = packages.find(item => item.fileName.toLowerCase() === "demomodel1.zip");
+    const currentSource = "official-authorized-demo-route-full-stock-v2";
+    const requiresUpgrade = Boolean(demoPackage && demoPackage.source !== currentSource);
+    if (requiresUpgrade && demoPackage)
+        await deleteArchive(demoPackage.id, profileId);
+    const installed = Boolean(demoPackage && !requiresUpgrade);
     const seen = readCookie(DEMO_MODEL1_COOKIE) === "1";
     const dismissed = readCookie(DEMO_MODEL1_COOKIE + "_dismissed") === "1";
     if (!seen) writeCookie(DEMO_MODEL1_COOKIE, "1");
-    return { installed, firstLaunch: !seen, recoveryAvailable: seen && !installed && !dismissed, dismissed };
+    return { installed, firstLaunch: !seen || requiresUpgrade,
+        recoveryAvailable: seen && !installed && !dismissed && !requiresUpgrade,
+        upgradeRequired: requiresUpgrade, dismissed };
 }
 
 export function dismissDemoModel1Recovery() {
@@ -291,18 +308,23 @@ export async function installDemoModel1(profileId = "default", progress = null) 
         await writer.close();
         writer = null;
 
-        const file = await (await handle.getFile()).arrayBuffer();
-        const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", file)))
-            .map(value => value.toString(16).padStart(2, "0")).join("");
-        if (digest !== DEMO_MODEL1_SHA256)
-            throw new Error("Demo Model 1 checksum verification failed. The incomplete archive was discarded.");
-
-        // Fetch the CI-generated, ZIP-verified file index and bind it to this
-        // newly installed archive ID. This avoids the first-run 4k-entry scan.
+        // Fetch the CI-generated, ZIP-verified manifest. It contains both the
+        // entry index and the SHA-256 of the exact bundled archive.
         const indexResponse = await fetch(DEMO_MODEL1_INDEX_URL, { mode: "cors", credentials: "omit", cache: "no-cache" });
         if (!indexResponse.ok)
             throw new Error("Demo Model 1 prebuilt index download failed (HTTP " + indexResponse.status + ").");
         const prebuilt = await indexResponse.json();
+        if (!/^[a-f0-9]{64}$/i.test(prebuilt.archiveSha256 || ""))
+            throw new Error("Demo Model 1 manifest does not contain a valid archive checksum.");
+
+        const file = await (await handle.getFile()).arrayBuffer();
+        const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", file)))
+            .map(value => value.toString(16).padStart(2, "0")).join("");
+        if (digest !== prebuilt.archiveSha256.toLowerCase())
+            throw new Error("Demo Model 1 checksum verification failed. The incomplete archive was discarded.");
+
+        // Bind the verified index to this newly installed archive ID. This
+        // avoids the first-run 4k-entry scan.
         const installedIndex = { version: 1, id, entries: prebuilt.entries };
         await validateStoredIndex(installedIndex, id, transferred);
         const indexHandle = await directory.getFileHandle(id + ".index.json", { create: true });
@@ -317,7 +339,7 @@ export async function installDemoModel1(profileId = "default", progress = null) 
 
         const metadata = {
             id, fileName: "DemoModel1.zip", archiveName, sizeBytes: transferred,
-            createdUtc: new Date().toISOString(), persistentStorageGranted, source: "official-authorized-demo-route"
+            createdUtc: new Date().toISOString(), persistentStorageGranted, source: "official-authorized-demo-route-full-stock-v2"
         };
         const metadataHandle = await directory.getFileHandle(metadataName, { create: true });
         const metadataWriter = await metadataHandle.createWritable();

@@ -82,15 +82,32 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ported-open-rails/DemoModel1.zip
-          key: demo-model-1-5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b
+          key: demo-model-1-full-stock-e85ecb6d5397e1a5ae899b469cbe60841be065ab
 
       - name: Stage same-origin Demo Model 1 route asset
         run: |
           mkdir -p ~/.cache/ported-open-rails artifacts/publish/wwwroot
           if [ ! -s ~/.cache/ported-open-rails/DemoModel1.zip ]; then
-            curl --fail --location --retry 3 --output ~/.cache/ported-open-rails/DemoModel1.zip https://static.openrails.org/files/DemoModel1.zip
+            source_zip="$RUNNER_TEMP/demo-model-1-source.zip"
+            source_dir="$RUNNER_TEMP/demo-model-1-source"
+            curl --fail --location --retry 3 --retry-delay 2 \
+              "https://github.com/cjakeman/Demo-Model-1/archive/e85ecb6d5397e1a5ae899b469cbe60841be065ab.zip" \
+              --output "$source_zip"
+            mkdir -p "$source_dir"
+            unzip -q "$source_zip" -d "$source_dir"
+            demo_root="$(find "$source_dir" -type d -name 'Demo Model 1' -print -quit)"
+            test -n "$demo_root"
+            python3 - "$demo_root" "$HOME/.cache/ported-open-rails/DemoModel1.zip" <<'PY'
+          import pathlib, sys, zipfile
+          root = pathlib.Path(sys.argv[1])
+          output = pathlib.Path(sys.argv[2])
+          with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+              for path in sorted(root.rglob("*")):
+                  if path.is_file():
+                      archive.write(path, path.relative_to(root).as_posix())
+          print(f"Packaged full Demo Model 1 route and rolling stock from {root}")
+          PY
           fi
-          echo "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b  $HOME/.cache/ported-open-rails/DemoModel1.zip" | sha256sum --check
           cp ~/.cache/ported-open-rails/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.zip
           python3 tools/build_demo_model_1_index.py artifacts/publish/wwwroot/DemoModel1.zip artifacts/publish/wwwroot/DemoModel1.index.json
 
@@ -101,7 +118,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: artifacts/chromium-demo-model-1-profile
-          key: demo-model-1-chromium-opfs-v1-5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b
+          key: demo-model-1-chromium-opfs-v2-full-stock-e85ecb6d5397e1a5ae899b469cbe60841be065ab
 
       - name: Smoke-test the real Demo Model 1 simulator in headless Chromium
         timeout-minutes: 7
@@ -182,7 +199,7 @@ jobs:
           3. Browse to http://localhost:8000/
           4. The app includes the authorized Demo Model 1 archive and installs it into OPFS
              automatically on first launch. If needed, use the route recovery prompt.
-          5. The 272 MB route is handled by the disk-backed OPFS installer and importer.
+          5. The complete Demo Model 1 route and its original rolling stock are handled by the disk-backed OPFS installer and importer.
 
           Do not open app/index.html directly using file://.
           Target: desktop-class browsers. Browser storage quota and the 2 GiB expanded-content

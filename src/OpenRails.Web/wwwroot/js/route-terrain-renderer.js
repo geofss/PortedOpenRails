@@ -61,7 +61,7 @@ export function isValidRgbaTextureSource(source, maximumTextureSize = 16384) {
 // (camera orbit/zoom and train motion) reuse the route's indices rather than
 // allocating and converting a new Uint32Array for every patch/batch each frame.
 const indexBufferCache = new WeakMap();
-let gpuIndexBufferCache = new WeakMap();
+let gpuIndexBufferCache = new Map();
 const gpuIndexBuffers = new Set();
 let gpuVertexBufferCache = new Map();
 const gpuVertexBuffers = new Set();
@@ -98,19 +98,33 @@ function releaseCachedGpuVertexBuffers() {
 function getCachedGpuIndexBuffer(indices) {
   if (!gl || !indices || (typeof indices !== "object" && typeof indices !== "function")) return null;
   let buffer = gpuIndexBufferCache.get(indices);
-  if (buffer) return buffer;
+  if (buffer) {
+    gpuIndexBufferCache.delete(indices);
+    gpuIndexBufferCache.set(indices, buffer);
+    return buffer;
+  }
   buffer = gl.createBuffer();
   if (!buffer) return null;
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, getCachedIndexBuffer(indices), gl.STATIC_DRAW);
   gpuIndexBufferCache.set(indices, buffer);
   gpuIndexBuffers.add(buffer);
+  // Index buffers are route-owned too. A WeakMap alone did not bound GPU
+  // residency because gpuIndexBuffers held every WebGLBuffer strongly until
+  // renderer disposal. Keep a camera-working-set-sized LRU instead.
+  while (gpuIndexBufferCache.size > 256) {
+    const oldest = gpuIndexBufferCache.entries().next().value;
+    if (!oldest) break;
+    gpuIndexBufferCache.delete(oldest[0]);
+    gl.deleteBuffer(oldest[1]);
+    gpuIndexBuffers.delete(oldest[1]);
+  }
   return buffer;
 }
 function releaseCachedGpuIndexBuffers() {
   if (gl) for (const buffer of gpuIndexBuffers) gl.deleteBuffer(buffer);
   gpuIndexBuffers.clear();
-  gpuIndexBufferCache = new WeakMap();
+  gpuIndexBufferCache = new Map();
   releaseCachedGpuVertexBuffers();
 }
 function getCachedIndexBuffer(indices) {
@@ -196,7 +210,10 @@ function uploadRgbaTexture(source) {
   const texture = gl.createTexture();
   if (!texture) return null;
   try {
-    const pixels = getRgbaPixelBytes(source.pixels);
+    // The base mip is already present as mipLevels[0]. Accept that canonical
+    // representation so .NET-to-JS marshalling does not require a second full
+    // copy of every decoded texture's base level.
+    const pixels = getRgbaPixelBytes(source.pixels ?? source.mipLevels?.[0]?.pixels);
     if (!pixels) {
       gl.deleteTexture(texture);
       return null;
@@ -1028,7 +1045,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   const vb=gl.createBuffer();
   if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
-  const attributeNames=["position","uv0","uv1","uv2","uv3"];
+  const attributeNames=["position","uv0","uv1","uv2","uv3","worldPosition"];
   const attributeLocations=attributeNames.map(name=>gl.getAttribLocation(shapeProgram,name));
   for(const location of attributeLocations) gl.enableVertexAttribArray(location);
   const samplers=[0,1,2,3].map(index=>gl.getUniformLocation(shapeProgram,`shapeTexture${index}`));

@@ -10,6 +10,9 @@ const deadline = startedAt + timeout;
 let currentStage = "initializing";
 const stageTimings = [];
 const errors = { page: [], console: [], failedRequests: [] };
+const routeLoadLog = [];
+const rendererLoadLog = [];
+const launcherLoadLog = [];
 const pageShot = screenshotDir + "/real-demo-model-1-page.png";
 const viewportShot = screenshotDir + "/real-demo-model-1-3d-viewport.png";
 const diagnosticsPath = screenshotDir + "/real-demo-model-1-diagnostics.json";
@@ -28,6 +31,8 @@ const hardWatchdog = setTimeout(async () => {
     timeoutMs: timeout,
     stageTimings,
     errors,
+    routeLoadLog: routeLoadLog.slice(-100),
+    rendererLoadLog: rendererLoadLog.slice(-100),
     note: "Node.js watchdog fired independently of Chromium; renderer or Playwright operation did not return in time."
   };
   await writeFile(diagnosticsPath, JSON.stringify(diagnostic, null, 2)).catch(() => {});
@@ -56,7 +61,13 @@ context = await chromium.launchPersistentContext(profileDir, { timeout: boundedT
 const page = await context.newPage();
 page.setDefaultTimeout(boundedTimeout(30000));
 page.on("pageerror", e => errors.page.push(e.message));
-page.on("console", m => { if (m.type() === "error") errors.console.push(m.text()); });
+page.on("console", m => {
+  const message = m.text();
+  if (m.type() === "error") errors.console.push(message);
+  if (message.includes("[route-load]")) routeLoadLog.push({ atMs: Date.now() - startedAt, type: m.type(), message });
+  if (message.includes("[renderer-load]")) rendererLoadLog.push({ atMs: Date.now() - startedAt, type: m.type(), message });
+  if (message.includes("[launcher-load]")) launcherLoadLog.push({ atMs: Date.now() - startedAt, type: m.type(), message });
+});
 page.on("requestfailed", r => errors.failedRequests.push({ url: r.url(), error: r.failure()?.errorText }));
 async function captureUiState() {
   return await page.evaluate(() => {
@@ -103,9 +114,37 @@ async function captureUiState() {
   }).catch(e => ({ evaluationError: e.message }));
 }
 async function saveEvidence(stage) {
-  await page.screenshot({ path: pageShot, fullPage: true, timeout: 10000 }).catch(() => {});
-  const canvas = page.locator(".route-world-canvas").last();
-  if (await canvas.count().catch(() => 0)) await canvas.screenshot({ path: viewportShot, timeout: 10000 }).catch(() => {});
+  const screenshotErrors = [];
+  try {
+    await page.screenshot({ path: pageShot, fullPage: true, timeout: 30000 });
+  } catch (error) {
+    screenshotErrors.push("page screenshot: " + (error?.message ?? String(error)));
+  }
+
+  // Screenshot the actual rendered canvas through a page clip. Locator.screenshot()
+  // can silently fail for a WebGL canvas on Chromium runners; never swallow that
+  // failure and then treat a missing file as a simulator failure.
+  try {
+    const canvas = page.locator(".route-world-canvas").last();
+    await canvas.waitFor({ state: "visible", timeout: 15000 });
+    const bounds = await canvas.boundingBox();
+    if (!bounds || bounds.width < 1 || bounds.height < 1)
+      throw new Error("3D canvas has no visible screenshot bounds: " + JSON.stringify(bounds));
+    await page.screenshot({
+      path: viewportShot,
+      clip: {
+        x: Math.max(0, bounds.x),
+        y: Math.max(0, bounds.y),
+        width: Math.min(bounds.width, (await page.evaluate(() => innerWidth)) - Math.max(0, bounds.x)),
+        height: Math.min(bounds.height, (await page.evaluate(() => innerHeight)) - Math.max(0, bounds.y))
+      },
+      timeout: 30000
+    });
+    const viewportInfo = await stat(viewportShot);
+    if (viewportInfo.size < 1000) throw new Error("3D viewport screenshot is unexpectedly small: " + viewportInfo.size + " bytes");
+  } catch (error) {
+    screenshotErrors.push("3D viewport screenshot: " + (error?.message ?? String(error)));
+  }
   const [uiState, rendererEvidence] = await Promise.all([
     captureUiState(),
     page.evaluate(() => ({
@@ -118,7 +157,7 @@ async function saveEvidence(stage) {
       visibleErrors: [...document.querySelectorAll('[role="alert"], .error')].map(e => e.textContent).filter(Boolean)
     })).catch(e => ({ evaluationError: e.message }))
   ]);
-  const evidence = { uiState, ...rendererEvidence };
+  const evidence = { uiState, ...rendererEvidence, screenshotErrors, routeLoadLog: routeLoadLog.slice(-100), rendererLoadLog: rendererLoadLog.slice(-100), launcherLoadLog: launcherLoadLog.slice(-100) };
   const finishedAt = Date.now();
   if (stageTimings.length && !stageTimings[stageTimings.length - 1].durationMs) stageTimings[stageTimings.length - 1].durationMs = finishedAt - stageTimings[stageTimings.length - 1].startedAtMs;
   await writeFile(diagnosticsPath, JSON.stringify({ stage, currentStage, elapsedMs: finishedAt - startedAt, stageTimings, evidence, errors }, null, 2));
@@ -129,7 +168,16 @@ try {
   markStage("load application shell");
   await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: boundedTimeout(90000) });
   const warning = page.getByRole("dialog", { name: /Hardware compatibility notice/i });
-  if (await warning.isVisible({ timeout: 15000 }).catch(() => false))
+  // HardwareWarningDialog reads localStorage in OnAfterRenderAsync, so it can
+  // appear after the initial DOMContentLoaded event. Wait for that async render
+  // instead of checking visibility once and racing the component lifecycle.
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector(".hardware-warning-dialog");
+    let dismissed = false;
+    try { dismissed = localStorage.getItem("portedOpenRails.hardwareWarning.dismissed") === "true"; } catch {}
+    return Boolean(dialog) || dismissed;
+  }, null, { timeout: boundedTimeout(15000) });
+  if (await warning.isVisible().catch(() => false))
     await warning.getByRole("button", { name: /Okay, thanks/i }).click();
 
   // Persistent cached Chromium profile keeps Demo Model 1 in OPFS between CI runs.
@@ -137,6 +185,15 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll("#or-main-route option")].some(o => o.value && o.value !== "-1"), null, { timeout: remainingTimeout() });
   const routeOptions = await page.locator("#or-main-route option").evaluateAll(os => os.map(o => ({ value: o.value, text: o.textContent?.trim() })).filter(o => o.value && o.value !== "-1"));
   assert.ok(routeOptions.length, "Demo Model 1 must be indexed and selectable in the real app");
+
+  // A route option is added before SelectRoute finishes parsing route metadata,
+  // building the TDB network, resolving the Explore path and creating the
+  // connected traversal. Do not mistake that early option for a ready route.
+  markStage("wait for complete route loading");
+  await page.waitForFunction(() => {
+    const route = document.querySelector("#or-main-route");
+    return route && !route.disabled;
+  }, null, { timeout: remainingTimeout() });
 
   // The persistent Chromium profile also persists launcher preferences. A prior
   // test/user session may have left the app in Timetable mode, which intentionally
@@ -189,7 +246,26 @@ try {
   const locomotive = page.locator("#or-main-locomotive");
   if (await locomotive.count()) {
     markStage("populate locomotive selector");
-    await page.waitForFunction(() => [...(document.querySelector("#or-main-locomotive")?.options ?? [])].some(o => o.value), null, { timeout: remainingTimeout() });
+    const locomotivePopulationStartedAt = Date.now();
+    await page.waitForFunction(() => {
+      const selector = document.querySelector("#or-main-locomotive");
+      const hasLocomotive = selector && [...selector.options].some(option => option.value);
+      const catalogRejectedAll = document.body.innerText.includes(
+        "No playable locomotive consist is selected.");
+      return hasLocomotive || catalogRejectedAll;
+    }, null, { timeout: Math.min(10000, remainingTimeout()) });
+    const locomotivePopulation = await locomotive.evaluate(selector => ({
+      optionCount: selector.options.length,
+      playableOptions: [...selector.options].filter(option => option.value).length,
+      disabled: selector.disabled,
+      selectedValue: selector.value
+    }));
+    const locomotivePopulationMs = Date.now() - locomotivePopulationStartedAt;
+    assert.ok(locomotivePopulation.playableOptions > 0,
+      "playable locomotive selector must contain resolved original WagonShape assets");
+    assert.ok(locomotivePopulationMs < 30000,
+      "locomotive selector must populate without blocking the browser; " +
+      JSON.stringify({ locomotivePopulationMs, ...locomotivePopulation }));
     await locomotive.selectOption({ index: 1 });
   }
   markStage("wait for Start button readiness");
@@ -198,7 +274,13 @@ try {
     return b && !b.disabled;
   }, null, { timeout: remainingTimeout() });
   markStage("start real simulator");
-  await page.getByRole("button", { name: /^Start$/ }).first().click();
+  await page.getByRole("button", { name: /^Start$/ }).first().click({ noWaitAfter: true });
+  await page.locator(".or-simulation-loading").waitFor({ state: "visible", timeout: remainingTimeout() });
+  await page.waitForFunction(() => {
+    const overlay = document.querySelector(".or-simulation-loading");
+    const bar = overlay?.querySelector('[role="progressbar"]');
+    return !!overlay && !!bar && overlay.textContent?.includes("Loading..");
+  }, null, { timeout: remainingTimeout() });
 
   markStage("wait for 3D viewport canvas");
   await page.locator(".route-world-canvas").waitFor({ state: "visible", timeout: remainingTimeout() });
@@ -213,6 +295,13 @@ try {
   const evidence = await saveEvidence("real Demo Model 1 simulator");
   assert.ok(evidence.canvases.some(c => c.className.includes("route-world-canvas") && c.width > 0 && c.height > 0), "actual simulator canvas must have non-zero backing size");
   assert.ok(evidence.rendererStatus && !/waiting for the first simulation frame/i.test(evidence.rendererStatus), "actual simulator must report first-frame renderer diagnostics");
+  const trainBatchMatch = evidence.rendererStatus.match(/train batches\s+(\d+)/i);
+  assert.ok(trainBatchMatch && Number(trainBatchMatch[1]) > 0,
+    "playable Demo Model 1 acceptance requires at least one original rolling-stock render batch; renderer status: " + evidence.rendererStatus +
+    "; visible diagnostics: " + JSON.stringify(evidence.visibleErrors));
+  const gameCanvas = evidence.canvases.find(c => c.className.includes("route-world-canvas"));
+  assert.ok(gameCanvas.cssWidth >= 0.9 * 1600 && gameCanvas.cssHeight >= 0.9 * 1000,
+    "simulation canvas must occupy the full browser viewport; actual dimensions: " + JSON.stringify(gameCanvas));
   assert.ok((await stat(viewportShot)).size > 1000, "actual 3D viewport screenshot must be captured");
   console.log("Real Demo Model 1 Chromium simulator smoke test passed.", JSON.stringify({ route: routeOptions[0], rendererStatus: evidence.rendererStatus, screenshots: [pageShot, viewportShot], diagnosticsPath, errors }));
 } catch (error) {

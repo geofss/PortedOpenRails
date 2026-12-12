@@ -111,6 +111,18 @@ public sealed class ActivityEventReaderTests
     }
 
     [Fact]
+    public void IgnoresNativeParenthesizedCommentsBeforeProcessingSkipKeywords()
+    {
+        using var store = CreateStore();
+        var item = Assert.Single(new ActivityEventReader()
+            .Read(store, "ROUTES/SCE/ACTIVITIES/Events.act").Events
+            .Where(item => item.Id == 53));
+
+        Assert.Equal(new[] { 20 }, item.Outcomes.DecrementActivationLevelEventIds);
+        Assert.Equal("Comment parsing works", item.Outcomes.DisplayMessage);
+    }
+
+    [Fact]
     public void ReadsNativeWagonWorkOrderIdsAndSidingReferences()
     {
         using var store = CreateStore();
@@ -171,7 +183,7 @@ public sealed class ActivityEventReaderTests
     {
         using var store = CreateStore();
         var events = new ActivityEventReader().Read(store, "ROUTES/SCE/ACTIVITIES/Events.act");
-        Assert.Equal(9, events.Events.Count);
+        Assert.Equal(10, events.Events.Count);
         var start = events.Events.Single(item => item.Id == 10);
         Assert.Equal(ActivityEventKind.Time, start.Kind);
         Assert.Equal(300, start.TriggerSeconds);
@@ -394,6 +406,14 @@ public sealed class ActivityEventReaderTests
                     ID ( 52 ) Name ( "Pick up passengers" ) Activation_Level ( 1 )
                     EventTypePickUpPassengers ( )
                     Outcomes ( )
+                  )
+                  EventCategoryAction (
+                    ID ( 53 ) Name ( "Comment handling" ) Activation_Level ( 1 )
+                    EventTypeReachSpeed ( ) Speed ( 1 )
+                    Outcomes (
+                      DecActLevel ( 20 ) (* Skip over "Station call" *)
+                      DisplayMessage ( "Comment parsing works" )
+                    )
                   )
                 )
               )

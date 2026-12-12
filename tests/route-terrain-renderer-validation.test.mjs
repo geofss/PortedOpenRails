@@ -36,6 +36,8 @@ const mipTexture = {
   ]
 };
 assert.equal(isValidRgbaTextureSource(mipTexture), true);
+assert.equal(isValidRgbaTextureSource({ width: 4, height: 4, mipLevels: mipTexture.mipLevels }), true,
+  "a complete mip chain must be uploadable without a duplicate top-level base-pixel array");
 assert.equal(isValidRgbaTextureSource({
   ...mipTexture,
   mipLevels: [...mipTexture.mipLevels.slice(0, 2), { width: 1, height: 1, pixels: new Uint8Array(3) }]
@@ -99,6 +101,7 @@ assert.match(rendererSource, /gl = program = terrainProgram = waterProgram = sha
 assert.match(rendererSource, /trackLinePoints: \(storedTerrainLines\?\.length \?\? 0\) \/ 3,[\s\S]*?trackMeshVertices: \(storedTrackMesh\?\.vertices\?\.length \?\? 0\) \/ 3,/ , "empty geometry diagnostics must report zero rather than JSON null");
 assert.match(rendererSource, /vNormal=normal/ , "terrain shader must receive native vertex normals");
 assert.match(rendererSource, /dFdx\(vWorldPosition\)/, "textured diffuse materials must derive face lighting from world-space geometry");
+assert.match(rendererSource, /const attributeNames=\["position","uv0","uv1","uv2","uv3","worldPosition"\]/, "worldPosition must be bound as the sixth vertex attribute; otherwise diffuse lighting receives an unbound zero vector and track/train meshes can render black or disappear");
 assert.match(rendererSource, /uniform bool diffuseLighting/, "native TexDiff shader modes must enable diffuse lighting");
 assert.match(rendererSource, /waterPatches = all\.filter/ , "water meshes must be isolated and validated before rendering");
 const terrainDrawStart = rendererSource.indexOf("export function drawTerrainTextured");
