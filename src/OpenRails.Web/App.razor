@@ -906,19 +906,70 @@
     private string newInstallationProfileName = string.Empty;
     private readonly List<BrowserInstallationProfile> installationProfiles =
         [new BrowserInstallationProfile("default", "Default")];
-    private IReadOnlyList<ConsistMetadata> PlayableConsists => consistCatalog?.Consists
-        .Where(consist => consist.Cars.Any(car => car.IsEngine && !car.IsEndOfTrain &&
-            consistCatalog.CarAssets.Any(asset => asset.ConsistName == consist.Name && asset.Uid == car.Uid &&
-                asset.IsEngine && asset.Found && asset.Metadata is not null && asset.ShapeFound &&
-                !string.IsNullOrWhiteSpace(asset.ShapeAssetPath))))
-        .ToArray() ?? Array.Empty<ConsistMetadata>();
+    private ConsistCatalogResult? consistChoiceCacheSource;
+    private IReadOnlyList<ConsistMetadata> playableConsistsCache = Array.Empty<ConsistMetadata>();
+    private IReadOnlyList<ConsistCarAssetReference> locomotiveChoicesCache = Array.Empty<ConsistCarAssetReference>();
+    private IReadOnlyDictionary<string, IReadOnlyList<ConsistCarAssetReference>> consistCarAssetsCache =
+        new Dictionary<string, IReadOnlyList<ConsistCarAssetReference>>(StringComparer.OrdinalIgnoreCase);
+
+    private void EnsureConsistChoiceCaches()
+    {
+        if (ReferenceEquals(consistChoiceCacheSource, consistCatalog))
+            return;
+
+        consistChoiceCacheSource = consistCatalog;
+        if (consistCatalog is null)
+        {
+            playableConsistsCache = Array.Empty<ConsistMetadata>();
+            locomotiveChoicesCache = Array.Empty<ConsistCarAssetReference>();
+            consistCarAssetsCache = new Dictionary<string, IReadOnlyList<ConsistCarAssetReference>>(StringComparer.OrdinalIgnoreCase);
+            return;
+        }
+
+        // Index assets once. Do not rescan every car for every consist on each render.
+        var playableEngineConsists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var locomotiveChoices = new List<ConsistCarAssetReference>();
+        var carsByConsist = new Dictionary<string, List<ConsistCarAssetReference>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var asset in consistCatalog.CarAssets)
+        {
+            if (!carsByConsist.TryGetValue(asset.ConsistName, out var consistCars))
+            {
+                consistCars = new List<ConsistCarAssetReference>();
+                carsByConsist.Add(asset.ConsistName, consistCars);
+            }
+            consistCars.Add(asset);
+
+            if (asset.IsEngine && asset.Found && asset.Metadata is not null &&
+                asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath))
+            {
+                playableEngineConsists.Add(asset.ConsistName);
+                locomotiveChoices.Add(asset);
+            }
+        }
+
+        playableConsistsCache = Array.AsReadOnly(consistCatalog.Consists
+            .Where(consist => playableEngineConsists.Contains(consist.Name) &&
+                consist.Cars.Any(car => car.IsEngine && !car.IsEndOfTrain))
+            .ToArray());
+        locomotiveChoicesCache = Array.AsReadOnly(locomotiveChoices.ToArray());
+        consistCarAssetsCache = carsByConsist.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<ConsistCarAssetReference>)Array.AsReadOnly(pair.Value.ToArray()),
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    private IReadOnlyList<ConsistMetadata> PlayableConsists
+    {
+        get { EnsureConsistChoiceCaches(); return playableConsistsCache; }
+    }
 
     private string? FindDefaultPlayableConsistName() => PlayableConsists.FirstOrDefault()?.Name;
 
-    private IReadOnlyList<ConsistCarAssetReference> LocomotiveChoices => consistCatalog?.CarAssets
-        .Where(asset => asset.IsEngine && asset.Found && asset.Metadata is not null &&
-            asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath))
-        .ToArray() ?? Array.Empty<ConsistCarAssetReference>();
+    private IReadOnlyList<ConsistCarAssetReference> LocomotiveChoices
+    {
+        get { EnsureConsistChoiceCaches(); return locomotiveChoicesCache; }
+    }
+
     private string? SelectedLocomotiveKey
     {
         get
@@ -1936,13 +1987,21 @@
             : PlayableConsists.FirstOrDefault(consist =>
                   string.Equals(consist.Name, selectedConsistName, StringComparison.OrdinalIgnoreCase)) ??
               PlayableConsists.FirstOrDefault();
-    private IReadOnlyList<ConsistCarAssetReference> SelectedConsistCarAssets =>
-        !isActivityMode && selectedTimetableTrainDefinition is not null
-            ? selectedTimetableCarAssets
-            : SelectedConsist is null ? Array.Empty<ConsistCarAssetReference>() :
-                consistCatalog?.CarAssets.Where(asset =>
-                    string.Equals(asset.ConsistName, SelectedConsist.Name, StringComparison.OrdinalIgnoreCase)).ToArray()
-                ?? Array.Empty<ConsistCarAssetReference>();
+    private IReadOnlyList<ConsistCarAssetReference> SelectedConsistCarAssets
+    {
+        get
+        {
+            if (!isActivityMode && selectedTimetableTrainDefinition is not null)
+                return selectedTimetableCarAssets;
+            var consist = SelectedConsist;
+            if (consist is null)
+                return Array.Empty<ConsistCarAssetReference>();
+            EnsureConsistChoiceCaches();
+            return consistCarAssetsCache.TryGetValue(consist.Name, out var assets)
+                ? assets
+                : Array.Empty<ConsistCarAssetReference>();
+        }
+    }
     private ServiceRouteBinding? SelectedServiceBinding => serviceRouteBindings.FirstOrDefault(binding =>
         string.Equals(binding.Service.SourcePath, selectedServicePath, StringComparison.OrdinalIgnoreCase) &&
         binding.IsRunnable);
