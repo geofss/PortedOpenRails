@@ -443,7 +443,8 @@
         await Task.Yield();
         var discovery = new TrackShapeAssetDiscovery(visibleAssets, Route.TrackShapeAssets.Missing);
         var loaded = new RouteTrackShapeMeshLoader().Load(
-            Store, Route.Assets.RouteRoot, discovery, maximumTextureBytes: 96L * 1024 * 1024);
+            Store, Route.Assets.RouteRoot, discovery,
+            maximumTextureBytes: qualityPreset == "high" ? 512L * 1024 * 1024 : qualityPreset == "medium" ? 192L * 1024 * 1024 : 96L * 1024 * 1024);
         viewportTrackShapeMeshes = loaded;
         viewportTrackShapePlacements = new TrackShapePlacementBuilder()
             .Build(Route.TrackNetwork, loaded.LoadedMeshes);
@@ -497,7 +498,7 @@
     private bool isFullscreen;
     private string? qualityStorageWarning;
     private int TerrainVertexLimit => qualityPreset switch { "low" => 80_000, "medium" => 200_000, _ => 500_000 };
-    private int GeometryVertexLimit => qualityPreset switch { "low" => 100_000, "medium" => 250_000, _ => 500_000 };
+    private int GeometryVertexLimit => qualityPreset switch { "low" => 100_000, "medium" => 500_000, _ => 2_000_000 };
     private int GeometryIndexLimit => GeometryVertexLimit * 3;
     private int TrackPointLimit => qualityPreset switch { "low" => 20_000, "medium" => 60_000, _ => 100_000 };
     private int TrackLineFloatLimit => TrackPointLimit * 6;
