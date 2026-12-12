@@ -267,7 +267,7 @@ try {
   const evidence = await saveEvidence("real Demo Model 1 simulator");
   assert.ok(evidence.canvases.some(c => c.className.includes("route-world-canvas") && c.width > 0 && c.height > 0), "actual simulator canvas must have non-zero backing size");
   assert.ok(evidence.rendererStatus && !/waiting for the first simulation frame/i.test(evidence.rendererStatus), "actual simulator must report first-frame renderer diagnostics");
-  const trainBatchMatch = evidence.rendererStatus.match(/train batches\\s+(\\d+)/i);
+  const trainBatchMatch = evidence.rendererStatus.match(/train batches\s+(\d+)/i);
   assert.ok(trainBatchMatch && Number(trainBatchMatch[1]) > 0,
     "playable Demo Model 1 acceptance requires at least one original rolling-stock render batch; renderer status: " + evidence.rendererStatus +
     "; visible diagnostics: " + JSON.stringify(evidence.visibleErrors));
