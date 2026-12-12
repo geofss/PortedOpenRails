@@ -246,6 +246,13 @@ try {
   const evidence = await saveEvidence("real Demo Model 1 simulator");
   assert.ok(evidence.canvases.some(c => c.className.includes("route-world-canvas") && c.width > 0 && c.height > 0), "actual simulator canvas must have non-zero backing size");
   assert.ok(evidence.rendererStatus && !/waiting for the first simulation frame/i.test(evidence.rendererStatus), "actual simulator must report first-frame renderer diagnostics");
+  const trainBatchMatch = evidence.rendererStatus.match(/train batches\\s+(\\d+)/i);
+  assert.ok(trainBatchMatch && Number(trainBatchMatch[1]) > 0,
+    "playable Demo Model 1 acceptance requires at least one original rolling-stock render batch; renderer status: " + evidence.rendererStatus +
+    "; visible diagnostics: " + JSON.stringify(evidence.visibleErrors));
+  const gameCanvas = evidence.canvases.find(c => c.className.includes("route-world-canvas"));
+  assert.ok(gameCanvas.cssWidth >= 0.9 * 1600 && gameCanvas.cssHeight >= 0.9 * 1000,
+    "simulation canvas must occupy the full browser viewport; actual dimensions: " + JSON.stringify(gameCanvas));
   assert.ok((await stat(viewportShot)).size > 1000, "actual 3D viewport screenshot must be captured");
   console.log("Real Demo Model 1 Chromium simulator smoke test passed.", JSON.stringify({ route: routeOptions[0], rendererStatus: evidence.rendererStatus, screenshots: [pageShot, viewportShot], diagnosticsPath, errors }));
 } catch (error) {
