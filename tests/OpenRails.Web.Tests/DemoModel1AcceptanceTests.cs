@@ -232,7 +232,7 @@ public sealed class DemoModel1AcceptanceTests
         var placementResult = new RollingStockTrackPlacementBuilder().Build(
             operationalConsist, consistCatalog.CarAssets, rollingMeshesByUid, selectedPath);
         Assert.Contains(placementResult.Placements, placement =>
-            placement.CarUid == operationalConsist.Cars.First(car => car.IsEngine).Uid);
+            placement.VehicleUid == operationalConsist.Cars.First(car => car.IsEngine).Uid);
         var firstTrainGeometry = new TrackShapeRenderGeometryBuilder().BuildTextured(
             placementResult.Placements, rollingTextureLoad.Loaded);
         Assert.NotEmpty(firstTrainGeometry.Batches);
