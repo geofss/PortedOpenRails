@@ -1042,7 +1042,7 @@ function drawTrackShapeBatches(batches,pixels,project){
   const vb=gl.createBuffer();
   if(!vb){gl.bindVertexArray(null);gl.deleteVertexArray(vao);return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
-  const attributeNames=["position","uv0","uv1","uv2","uv3"];
+  const attributeNames=["position","uv0","uv1","uv2","uv3","worldPosition"];
   const attributeLocations=attributeNames.map(name=>gl.getAttribLocation(shapeProgram,name));
   for(const location of attributeLocations) gl.enableVertexAttribArray(location);
   const samplers=[0,1,2,3].map(index=>gl.getUniformLocation(shapeProgram,`shapeTexture${index}`));
