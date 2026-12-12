@@ -23,6 +23,9 @@ class DemoRouteIndexTests(unittest.TestCase):
             builder.main(archive_path, index_path)
             index = json.load(open(index_path, encoding="utf-8"))
             self.assertEqual(index["version"], 1)
+            import hashlib
+            with open(archive_path, "rb") as archive_file:
+                self.assertEqual(index["archiveSha256"], hashlib.sha256(archive_file.read()).hexdigest())
             self.assertEqual(len(index["entries"]), 2)
             with zipfile.ZipFile(archive_path) as archive:
                 by_name = {item.filename: item for item in archive.infolist()}
