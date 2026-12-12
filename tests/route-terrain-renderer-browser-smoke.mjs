@@ -216,7 +216,23 @@ try {
   const locomotive = page.locator("#or-main-locomotive");
   if (await locomotive.count()) {
     markStage("populate locomotive selector");
-    await page.waitForFunction(() => [...(document.querySelector("#or-main-locomotive")?.options ?? [])].some(o => o.value), null, { timeout: remainingTimeout() });
+    const locomotivePopulationStartedAt = Date.now();
+    await page.waitForFunction(() => {
+      const selector = document.querySelector("#or-main-locomotive");
+      return selector && [...selector.options].some(option => option.value);
+    }, null, { timeout: Math.min(30000, remainingTimeout()) });
+    const locomotivePopulation = await locomotive.evaluate(selector => ({
+      optionCount: selector.options.length,
+      playableOptions: [...selector.options].filter(option => option.value).length,
+      disabled: selector.disabled,
+      selectedValue: selector.value
+    }));
+    const locomotivePopulationMs = Date.now() - locomotivePopulationStartedAt;
+    assert.ok(locomotivePopulation.playableOptions > 0,
+      "playable locomotive selector must contain resolved original WagonShape assets");
+    assert.ok(locomotivePopulationMs < 30000,
+      "locomotive selector must populate without blocking the browser; " +
+      JSON.stringify({ locomotivePopulationMs, ...locomotivePopulation }));
     await locomotive.selectOption({ index: 1 });
   }
   markStage("wait for Start button readiness");
