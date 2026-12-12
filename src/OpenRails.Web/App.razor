@@ -1266,7 +1266,8 @@
         simulationStarted = false;
         simulationRendererMountRequested = false;
         simulationLoadingProgress = 0;
-        routeBuildMessage = $"Simulation startup failed: {message}";
+        errorMessage = $"Simulation startup failed: {message}";
+        routeBuildMessage = null;
         return InvokeAsync(StateHasChanged);
     }
 
