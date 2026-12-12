@@ -2570,7 +2570,7 @@
     {
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js?v=firstlaunch-handoff-1");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js?v=full-stock-v2");
             var state = await module.InvokeAsync<DemoModel1InstallState>("getDemoModel1InstallState", activeProfileId);
             if (state.Installed)
             {
@@ -2613,7 +2613,7 @@
         errorMessage = null;
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js?v=firstlaunch-handoff-1");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/route-package-storage.js?v=full-stock-v2");
             // The install call's return object crosses the JS/.NET interop boundary.
             // Re-list OPFS afterwards and use the same canonical record as every
             // subsequent launch, avoiding an undefined ID from that handoff.
