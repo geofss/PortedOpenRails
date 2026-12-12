@@ -421,7 +421,7 @@
         if (!force && lastTrackShapeViewportSector == sector) return;
         lastTrackShapeViewportSector = sector;
 
-        var radius = Math.Clamp(ViewDistanceKm, 3, 6) * 1000d;
+        var radius = Math.Clamp(ViewDistanceKm, 3, 30) * 1000d;
         var visibleShapeIndices = Route.TrackNetwork.VectorPaths
             .SelectMany(path => path.Sections)
             .Where(section =>
