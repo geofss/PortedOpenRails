@@ -1096,7 +1096,7 @@
             {
                 width = asset.Texture.Width,
                 height = asset.Texture.Height,
-                pixels = asset.Texture.MipLevels[0],
+                // mipLevels[0] is the base image; avoid serializing its bytes twice.
                 mipLevels = asset.Texture.MipLevels.Select((pixels, level) => new
                 {
                     width = Math.Max(1, asset.Texture.Width >> level),
