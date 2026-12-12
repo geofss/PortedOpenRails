@@ -923,8 +923,10 @@
     {
         get
         {
-            var engine = SelectedConsist?.Cars.FirstOrDefault(car => car.IsEngine);
-            return engine is null || SelectedConsist is null ? null : $"{SelectedConsist.Name}|{engine.Uid}";
+            var consist = SelectedConsist;
+            var engine = SelectedConsistCarAssets.FirstOrDefault(asset =>
+                asset.IsEngine && asset.Found && asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath));
+            return consist is null || engine is null ? null : $"{consist.Name}|{engine.Uid}";
         }
     }
 
