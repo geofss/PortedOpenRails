@@ -1593,3 +1593,49 @@ body { display: block; place-items: initial; overflow-x: hidden; }
 .or-simulation-loading-track { height: 17px; width: 100%; border: 2px solid #f2f2f2; background: rgb(20 20 20 / 75%); box-shadow: 0 1px 3px #000; }
 .or-simulation-loading-fill { height: 100%; background: #38c943; transition: width 120ms linear; }
 .or-simulation-loading-percent { justify-self: end; min-width: 3.5em; text-align: right; font-size: clamp(18px, 1.8vw, 27px); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Keep the simulation surface independent of launcher layout for the entire session. */
+.simulation-screen:not([hidden]) {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2000 !important;
+    display: block !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+}
+.simulation-screen:not([hidden]) > .route-world-view,
+.simulation-screen:not([hidden]) .route-world-view {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-sizing: border-box !important;
+}
+.simulation-screen:not([hidden]) .route-world-canvas {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+}
