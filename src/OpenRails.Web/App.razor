@@ -962,10 +962,21 @@
             pair => pair.Key,
             pair => (IReadOnlyList<ConsistCarAssetReference>)Array.AsReadOnly(pair.Value.ToArray()),
             StringComparer.OrdinalIgnoreCase);
+        var engineAssets = consistCatalog.CarAssets.Where(asset => asset.IsEngine && !asset.IsEndOfTrain).ToArray();
+        var engineFound = engineAssets.Count(asset => asset.Found);
+        var engineMetadata = engineAssets.Count(asset => asset.Metadata is not null);
+        var engineShapes = engineAssets.Count(asset => asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath));
+        var engineReady = engineAssets.Count(asset => asset.Found && asset.Metadata is not null &&
+            asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath));
         Console.WriteLine($"[launcher-load] consist index: {consistCatalog.Consists.Count} consists, " +
-            $"{consistCatalog.CarAssets.Count} cars, {playableConsistsCache.Count} playable consists, " +
-            $"{locomotiveChoicesCache.Count} unique locomotives in " +
+            $"{consistCatalog.CarAssets.Count} cars; engines={engineAssets.Length}, found={engineFound}, " +
+            $"metadata={engineMetadata}, shapes={engineShapes}, fullyReady={engineReady}; " +
+            $"{playableConsistsCache.Count} playable consists, {locomotiveChoicesCache.Count} unique locomotives; " +
             $"{System.Diagnostics.Stopwatch.GetElapsedTime(cacheStartedAt).TotalMilliseconds:F1} ms");
+        foreach (var asset in engineAssets.Take(12))
+            Console.WriteLine($"[launcher-load] engine asset: consist='{asset.ConsistName}', uid={asset.Uid}, " +
+                $"car='{asset.CarName}', path='{asset.AssetPath}', found={asset.Found}, " +
+                $"metadata={(asset.Metadata is not null)}, shapeFound={asset.ShapeFound}, shape='{asset.ShapeAssetPath ?? "none"}'");
     }
 
     private IReadOnlyList<ConsistMetadata> PlayableConsists
