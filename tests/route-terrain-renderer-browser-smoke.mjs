@@ -114,9 +114,37 @@ async function captureUiState() {
   }).catch(e => ({ evaluationError: e.message }));
 }
 async function saveEvidence(stage) {
-  await page.screenshot({ path: pageShot, fullPage: true, timeout: 10000 }).catch(() => {});
-  const canvas = page.locator(".route-world-canvas").last();
-  if (await canvas.count().catch(() => 0)) await canvas.screenshot({ path: viewportShot, timeout: 10000 }).catch(() => {});
+  const screenshotErrors = [];
+  try {
+    await page.screenshot({ path: pageShot, fullPage: true, timeout: 30000 });
+  } catch (error) {
+    screenshotErrors.push("page screenshot: " + (error?.message ?? String(error)));
+  }
+
+  // Screenshot the actual rendered canvas through a page clip. Locator.screenshot()
+  // can silently fail for a WebGL canvas on Chromium runners; never swallow that
+  // failure and then treat a missing file as a simulator failure.
+  try {
+    const canvas = page.locator(".route-world-canvas").last();
+    await canvas.waitFor({ state: "visible", timeout: 15000 });
+    const bounds = await canvas.boundingBox();
+    if (!bounds || bounds.width < 1 || bounds.height < 1)
+      throw new Error("3D canvas has no visible screenshot bounds: " + JSON.stringify(bounds));
+    await page.screenshot({
+      path: viewportShot,
+      clip: {
+        x: Math.max(0, bounds.x),
+        y: Math.max(0, bounds.y),
+        width: Math.min(bounds.width, (await page.evaluate(() => innerWidth)) - Math.max(0, bounds.x)),
+        height: Math.min(bounds.height, (await page.evaluate(() => innerHeight)) - Math.max(0, bounds.y))
+      },
+      timeout: 30000
+    });
+    const viewportInfo = await stat(viewportShot);
+    if (viewportInfo.size < 1000) throw new Error("3D viewport screenshot is unexpectedly small: " + viewportInfo.size + " bytes");
+  } catch (error) {
+    screenshotErrors.push("3D viewport screenshot: " + (error?.message ?? String(error)));
+  }
   const [uiState, rendererEvidence] = await Promise.all([
     captureUiState(),
     page.evaluate(() => ({
@@ -129,7 +157,7 @@ async function saveEvidence(stage) {
       visibleErrors: [...document.querySelectorAll('[role="alert"], .error')].map(e => e.textContent).filter(Boolean)
     })).catch(e => ({ evaluationError: e.message }))
   ]);
-  const evidence = { uiState, ...rendererEvidence, routeLoadLog: routeLoadLog.slice(-100), rendererLoadLog: rendererLoadLog.slice(-100), launcherLoadLog: launcherLoadLog.slice(-100) };
+  const evidence = { uiState, ...rendererEvidence, screenshotErrors, routeLoadLog: routeLoadLog.slice(-100), rendererLoadLog: rendererLoadLog.slice(-100), launcherLoadLog: launcherLoadLog.slice(-100) };
   const finishedAt = Date.now();
   if (stageTimings.length && !stageTimings[stageTimings.length - 1].durationMs) stageTimings[stageTimings.length - 1].durationMs = finishedAt - stageTimings[stageTimings.length - 1].startedAtMs;
   await writeFile(diagnosticsPath, JSON.stringify({ stage, currentStage, elapsedMs: finishedAt - startedAt, stageTimings, evidence, errors }, null, 2));
