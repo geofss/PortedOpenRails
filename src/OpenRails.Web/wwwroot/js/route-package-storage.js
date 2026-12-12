@@ -217,7 +217,6 @@ export async function deleteArchive(id, profileId = "default") {
 
 const DEMO_MODEL1_URL = new URL("../DemoModel1.zip", import.meta.url).href;
 const DEMO_MODEL1_INDEX_URL = new URL("../DemoModel1.index.json", import.meta.url).href;
-const DEMO_MODEL1_SHA256 = "5e4a64e1cd44e23ee7833230348b6b76c43fc555060b152f6c6547e832a5189b";
 const DEMO_MODEL1_COOKIE = "portedopenrails_demo_model1_seen";
 
 function readCookie(name) {
@@ -291,18 +290,23 @@ export async function installDemoModel1(profileId = "default", progress = null) 
         await writer.close();
         writer = null;
 
-        const file = await (await handle.getFile()).arrayBuffer();
-        const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", file)))
-            .map(value => value.toString(16).padStart(2, "0")).join("");
-        if (digest !== DEMO_MODEL1_SHA256)
-            throw new Error("Demo Model 1 checksum verification failed. The incomplete archive was discarded.");
-
-        // Fetch the CI-generated, ZIP-verified file index and bind it to this
-        // newly installed archive ID. This avoids the first-run 4k-entry scan.
+        // Fetch the CI-generated, ZIP-verified manifest. It contains both the
+        // entry index and the SHA-256 of the exact bundled archive.
         const indexResponse = await fetch(DEMO_MODEL1_INDEX_URL, { mode: "cors", credentials: "omit", cache: "no-cache" });
         if (!indexResponse.ok)
             throw new Error("Demo Model 1 prebuilt index download failed (HTTP " + indexResponse.status + ").");
         const prebuilt = await indexResponse.json();
+        if (!/^[a-f0-9]{64}$/i.test(prebuilt.archiveSha256 || ""))
+            throw new Error("Demo Model 1 manifest does not contain a valid archive checksum.");
+
+        const file = await (await handle.getFile()).arrayBuffer();
+        const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", file)))
+            .map(value => value.toString(16).padStart(2, "0")).join("");
+        if (digest !== prebuilt.archiveSha256.toLowerCase())
+            throw new Error("Demo Model 1 checksum verification failed. The incomplete archive was discarded.");
+
+        // Bind the verified index to this newly installed archive ID. This
+        // avoids the first-run 4k-entry scan.
         const installedIndex = { version: 1, id, entries: prebuilt.entries };
         await validateStoredIndex(installedIndex, id, transferred);
         const indexHandle = await directory.getFileHandle(id + ".index.json", { create: true });
