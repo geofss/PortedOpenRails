@@ -757,7 +757,7 @@
             <ChildContent>
                 @if (simulationStarted || simulationRendererMountRequested)
                 {
-                    <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" LoadingProgressChanged="OnSimulationLoadingProgressChanged" Route="loadedRoute" Store="composite"
+                    <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" LoadingProgressChanged="OnSimulationLoadingProgressChanged" LoadingFailed="OnSimulationLoadingFailed" Route="loadedRoute" Store="composite"
                         SessionStartTrackNodeIndex="@(isActivityMode ? (isExploreMode ? selectedExploreStartTrackNodeIndex : selectedActivityStartTrackNodeIndex) : timetableStartTrackNodeIndex)"
                         SessionStartReversed="@(isActivityMode ? (isExploreMode ? selectedExploreStartReversed : selectedActivityStartReversed) : timetableStartReversed)"
                         IsVisible="@(simulationStarted || simulationPreflight)"
@@ -1255,6 +1255,18 @@
         simulationPreflight = false;
         simulationStarted = true;
         simulationRendererMountRequested = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private Task OnSimulationLoadingFailed(string message)
+    {
+        // A failed preflight must leave the loading overlay and return to the
+        // launcher; otherwise the child error remains hidden beneath the overlay.
+        simulationPreflight = false;
+        simulationStarted = false;
+        simulationRendererMountRequested = false;
+        simulationLoadingProgress = 0;
+        routeBuildMessage = $"Simulation startup failed: {message}";
         return InvokeAsync(StateHasChanged);
     }
 
