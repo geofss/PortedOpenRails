@@ -195,7 +195,8 @@ export async function listArchives(profileId = "default") {
                 catch (error) { try { await writer.abort(); } catch { /* preserve original error */ } throw error; }
             }
             packages.set(id, { id, fileName: safeDisplayName(metadata.fileName),
-                sizeBytes: archiveFile.size, persistentStorageGranted: metadata.persistentStorageGranted === true });
+                sizeBytes: archiveFile.size, persistentStorageGranted: metadata.persistentStorageGranted === true,
+                source: typeof metadata.source === "string" ? metadata.source : null });
         }
     }
     return [...packages.values()].sort((a, b) => a.fileName.localeCompare(b.fileName));
@@ -205,12 +206,22 @@ export async function deleteArchive(id, profileId = "default") {
     const safeId = validateArchiveId(id);
     releaseArchiveContext(safeId, profileId);
     const root = await navigator.storage.getDirectory();
-    const directory = await getProfileDirectory(root, profileId);
-    for (const suffix of [".zip", ".json", ".index.json"]) {
+    const directories = [await getProfileDirectory(root, profileId)];
+    if (profileId === "default") {
         try {
-            await directory.removeEntry(`${safeId}${suffix}`);
+            const legacy = await root.getDirectoryHandle(DIRECTORY_NAME);
+            if (!directories.includes(legacy)) directories.push(legacy);
         } catch (error) {
             if (error?.name !== "NotFoundError") throw error;
+        }
+    }
+    for (const directory of directories) {
+        for (const suffix of [".zip", ".json", ".index.json"]) {
+            try {
+                await directory.removeEntry(`${safeId}${suffix}`);
+            } catch (error) {
+                if (error?.name !== "NotFoundError") throw error;
+            }
         }
     }
 }
@@ -229,11 +240,18 @@ function writeCookie(name, value, maxAge = 31536000) {
 
 export async function getDemoModel1InstallState(profileId = "default") {
     const packages = await listArchives(profileId);
-    const installed = packages.some(item => item.fileName.toLowerCase() === "demomodel1.zip");
+    const demoPackage = packages.find(item => item.fileName.toLowerCase() === "demomodel1.zip");
+    const currentSource = "official-authorized-demo-route-full-stock-v2";
+    const requiresUpgrade = Boolean(demoPackage && demoPackage.source !== currentSource);
+    if (requiresUpgrade && demoPackage)
+        await deleteArchive(demoPackage.id, profileId);
+    const installed = Boolean(demoPackage && !requiresUpgrade);
     const seen = readCookie(DEMO_MODEL1_COOKIE) === "1";
     const dismissed = readCookie(DEMO_MODEL1_COOKIE + "_dismissed") === "1";
     if (!seen) writeCookie(DEMO_MODEL1_COOKIE, "1");
-    return { installed, firstLaunch: !seen, recoveryAvailable: seen && !installed && !dismissed, dismissed };
+    return { installed, firstLaunch: !seen || requiresUpgrade,
+        recoveryAvailable: seen && !installed && !dismissed && !requiresUpgrade,
+        upgradeRequired: requiresUpgrade, dismissed };
 }
 
 export function dismissDemoModel1Recovery() {
@@ -321,7 +339,7 @@ export async function installDemoModel1(profileId = "default", progress = null) 
 
         const metadata = {
             id, fileName: "DemoModel1.zip", archiveName, sizeBytes: transferred,
-            createdUtc: new Date().toISOString(), persistentStorageGranted, source: "official-authorized-demo-route"
+            createdUtc: new Date().toISOString(), persistentStorageGranted, source: "official-authorized-demo-route-full-stock-v2"
         };
         const metadataHandle = await directory.getFileHandle(metadataName, { create: true });
         const metadataWriter = await metadataHandle.createWritable();
