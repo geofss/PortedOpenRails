@@ -199,7 +199,7 @@ jobs:
           3. Browse to http://localhost:8000/
           4. The app includes the authorized Demo Model 1 archive and installs it into OPFS
              automatically on first launch. If needed, use the route recovery prompt.
-          5. The 272 MB route is handled by the disk-backed OPFS installer and importer.
+          5. The complete Demo Model 1 route and its original rolling stock are handled by the disk-backed OPFS installer and importer.
 
           Do not open app/index.html directly using file://.
           Target: desktop-class browsers. Browser storage quota and the 2 GiB expanded-content
