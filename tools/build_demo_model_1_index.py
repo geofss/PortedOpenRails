@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build the trusted Demo Model 1 ZIP entry index for browser preinstallation."""
+import hashlib
 import json
 import sys
 import zipfile
@@ -41,7 +42,11 @@ def main(zip_path, output_path):
                 "crc32": item.CRC, "dataOffset": data_offset
             })
     entries.sort(key=lambda e: e["path"])
-    out = {"version": 1, "entries": entries}
+    digest = hashlib.sha256()
+    with open(zip_path, "rb") as archive_file:
+        for chunk in iter(lambda: archive_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    out = {"version": 1, "archiveSha256": digest.hexdigest(), "entries": entries}
     with open(output_path, "w", encoding="utf-8") as target:
         json.dump(out, target, separators=(",", ":"))
     print(f"Generated index: {len(entries)} files; {sum(e['uncompressedSize'] for e in entries)} bytes uncompressed")
