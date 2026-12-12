@@ -923,7 +923,14 @@
                 if (!hasVisibleGeometry)
                 {
                     hasDrawn = true;
-                    renderError = "The selected session's original locomotive/carriage geometry did not reach the 3D frame. Terrain or scenery alone is not a playable train scene; check consist selection, WagonShape assets, TDB start and rolling-stock diagnostics.";
+                    var selectedCars = Consist?.Cars.Where(car => !car.IsEndOfTrain).ToArray() ?? Array.Empty<ConsistCar>();
+                    var resolvedShapes = CarAssets.Count(asset => asset.ShapeFound && asset.ShapeAssetPath is not null);
+                    var issueSummary = string.Join(" | ", rollingStockIssues.Take(8));
+                    renderError = $"The selected session's original locomotive/carriage geometry did not reach the 3D frame. " +
+                        $"Consist: {Consist?.Name ?? "none"}; vehicles: {selectedCars.Length}; resolved WagonShape assets: {resolvedShapes}/{selectedCars.Length}; " +
+                        $"loaded shape meshes: {rollingStockMeshesByUid.Count}; placements: {rollingStockPlacements.Count}; render batches: {rollingStockBatches.Length}; " +
+                        $"TDB start node: {SessionStartTrackNodeIndex?.ToString() ?? "none"}; " +
+                        (string.IsNullOrWhiteSpace(issueSummary) ? "No per-car asset error was reported." : $"Details: {issueSummary}");
                     await RefreshRendererDiagnosticsAsync();
                     await InvokeAsync(StateHasChanged);
                     return;
