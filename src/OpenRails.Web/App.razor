@@ -927,8 +927,10 @@
         }
 
         // Index assets once. Do not rescan every car for every consist on each render.
+        var cacheStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         var playableEngineConsists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var locomotiveChoices = new List<ConsistCarAssetReference>();
+        var seenLocomotiveAssets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var carsByConsist = new Dictionary<string, List<ConsistCarAssetReference>>(StringComparer.OrdinalIgnoreCase);
         foreach (var asset in consistCatalog.CarAssets)
         {
@@ -943,7 +945,11 @@
                 asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath))
             {
                 playableEngineConsists.Add(asset.ConsistName);
-                locomotiveChoices.Add(asset);
+                // The same .eng is commonly referenced by many .con files.
+                // Offer one selector entry per original engine asset, not one
+                // duplicate option per consist that happens to use it.
+                if (seenLocomotiveAssets.Add(asset.AssetPath))
+                    locomotiveChoices.Add(asset);
             }
         }
 
@@ -956,6 +962,10 @@
             pair => pair.Key,
             pair => (IReadOnlyList<ConsistCarAssetReference>)Array.AsReadOnly(pair.Value.ToArray()),
             StringComparer.OrdinalIgnoreCase);
+        Console.WriteLine($"[launcher-load] consist index: {consistCatalog.Consists.Count} consists, " +
+            $"{consistCatalog.CarAssets.Count} cars, {playableConsistsCache.Count} playable consists, " +
+            $"{locomotiveChoicesCache.Count} unique locomotives in " +
+            $"{System.Diagnostics.Stopwatch.GetElapsedTime(cacheStartedAt).TotalMilliseconds:F1} ms");
     }
 
     private IReadOnlyList<ConsistMetadata> PlayableConsists
