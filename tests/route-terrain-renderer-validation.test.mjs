@@ -36,6 +36,8 @@ const mipTexture = {
   ]
 };
 assert.equal(isValidRgbaTextureSource(mipTexture), true);
+assert.equal(isValidRgbaTextureSource({ width: 4, height: 4, mipLevels: mipTexture.mipLevels }), true,
+  "a complete mip chain must be uploadable without a duplicate top-level base-pixel array");
 assert.equal(isValidRgbaTextureSource({
   ...mipTexture,
   mipLevels: [...mipTexture.mipLevels.slice(0, 2), { width: 1, height: 1, pixels: new Uint8Array(3) }]
