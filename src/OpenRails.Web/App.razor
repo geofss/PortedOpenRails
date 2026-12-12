@@ -78,7 +78,7 @@
                             </select>
                             <label for="or-main-consist">Consist</label>
                             <select id="or-main-consist" value="@SelectedConsist?.Name" @onchange="SelectConsist" disabled="@isLoading">
-                                @foreach (var consist in consistCatalog.Consists)
+                                @foreach (var consist in PlayableConsists)
                                 {
                                     <option value="@consist.Name">@consist.Name · @consist.Cars.Count cars</option>
                                 }
@@ -906,8 +906,19 @@
     private string newInstallationProfileName = string.Empty;
     private readonly List<BrowserInstallationProfile> installationProfiles =
         [new BrowserInstallationProfile("default", "Default")];
+    private IReadOnlyList<ConsistMetadata> PlayableConsists => consistCatalog?.Consists
+        .Where(consist => consist.Cars.Any(car => car.IsEngine && !car.IsEndOfTrain &&
+            consistCatalog.CarAssets.Any(asset => asset.ConsistName == consist.Name && asset.Uid == car.Uid &&
+                asset.IsEngine && asset.Found && asset.Metadata is not null && asset.ShapeFound &&
+                !string.IsNullOrWhiteSpace(asset.ShapeAssetPath))))
+        .ToArray() ?? Array.Empty<ConsistMetadata>();
+
+    private string? FindDefaultPlayableConsistName() => PlayableConsists.FirstOrDefault()?.Name;
+
     private IReadOnlyList<ConsistCarAssetReference> LocomotiveChoices => consistCatalog?.CarAssets
-        .Where(asset => asset.IsEngine).ToArray() ?? Array.Empty<ConsistCarAssetReference>();
+        .Where(asset => asset.IsEngine && asset.Found && asset.Metadata is not null &&
+            asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath))
+        .ToArray() ?? Array.Empty<ConsistCarAssetReference>();
     private string? SelectedLocomotiveKey
     {
         get
@@ -1432,7 +1443,7 @@
         explorePathWarning = null;
         activityParseError = null;
         selectedBranchTrackNodeIndices.Clear();
-        selectedConsistName = consistCatalog?.Consists.FirstOrDefault()?.Name;
+        selectedConsistName = FindDefaultPlayableConsistName();
         var routeStart = RouteStartOptions.FirstOrDefault();
         selectedTrackNodeIndex = routeStart?.TrackNodeIndex ?? 0;
         reverseRouteStart = routeStart is not null && loadedRoute is not null &&
@@ -1920,11 +1931,9 @@
     private ConsistMetadata? SelectedConsist =>
         !isActivityMode && selectedTimetableTrainDefinition is not null
             ? selectedTimetableConsist
-            : consistCatalog?.Consists.FirstOrDefault(consist =>
-                  string.Equals(consist.Name, selectedConsistName, StringComparison.OrdinalIgnoreCase) &&
-                  consist.Cars.Any(car => car.IsEngine)) ??
-              consistCatalog?.Consists.FirstOrDefault(consist => consist.Cars.Any(car => car.IsEngine)) ??
-              consistCatalog?.Consists.FirstOrDefault();
+            : PlayableConsists.FirstOrDefault(consist =>
+                  string.Equals(consist.Name, selectedConsistName, StringComparison.OrdinalIgnoreCase)) ??
+              PlayableConsists.FirstOrDefault();
     private IReadOnlyList<ConsistCarAssetReference> SelectedConsistCarAssets =>
         !isActivityMode && selectedTimetableTrainDefinition is not null
             ? selectedTimetableCarAssets
@@ -2004,7 +2013,9 @@
                 if (selectedActivityStartTrackNodeIndex != selectedTrackNodeIndex || selectedActivityStartReversed != reverseRouteStart)
                     return "Restore the Activity path start; the selected track start no longer matches it.";
             }
-            if (SelectedConsist is null) return "No locomotive consist is selected. Import or select rolling stock.";
+            if (SelectedConsist is null) return "No playable locomotive consist is selected. Choose a consist with a resolved original WagonShape asset.";
+            if (!SelectedConsistCarAssets.Any(asset => asset.IsEngine && asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath)))
+                return "The selected locomotive has no resolved original WagonShape asset; choose another locomotive or install its trainset package.";
             if (simulationSetup is null) return "The train simulation could not be initialized. Check the route and consist selections.";
             if (drivingController is null) return "The browser train-driving controller is not initialized.";
             return "The selected session is not ready. Check the route, start vector and consist selections.";
@@ -2017,6 +2028,7 @@
         loadedRoute?.Validation.TrackNetworkUsable == true &&
         traversedRoute is { IsDriveReady: true } &&
         SelectedConsist is not null &&
+        SelectedConsistCarAssets.Any(asset => asset.IsEngine && asset.ShapeFound && !string.IsNullOrWhiteSpace(asset.ShapeAssetPath)) &&
         simulationSetup is not null &&
         drivingController is not null;
 
@@ -3071,7 +3083,7 @@
         composite = layers.Count == 0 ? null : new CompositeContentStore(layers, ownsStores: false);
         consistCatalog = composite is null ? null : new ConsistCatalogReader().Read(composite);
         if (consistCatalog?.Consists.Any(consist => consist.Name == selectedConsistName) != true)
-            selectedConsistName = consistCatalog?.Consists.FirstOrDefault()?.Name;
+            selectedConsistName = FindDefaultPlayableConsistName();
 
         // Package precedence or membership changes invalidate every route-bound
         // native selection. Require the user to resolve it again against the new stack.
