@@ -210,7 +210,10 @@ function uploadRgbaTexture(source) {
   const texture = gl.createTexture();
   if (!texture) return null;
   try {
-    const pixels = getRgbaPixelBytes(source.pixels);
+    // The base mip is already present as mipLevels[0]. Accept that canonical
+    // representation so .NET-to-JS marshalling does not require a second full
+    // copy of every decoded texture's base level.
+    const pixels = getRgbaPixelBytes(source.pixels ?? source.mipLevels?.[0]?.pixels);
     if (!pixels) {
       gl.deleteTexture(texture);
       return null;
