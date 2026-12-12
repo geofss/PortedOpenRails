@@ -221,8 +221,11 @@ try {
     const locomotivePopulationStartedAt = Date.now();
     await page.waitForFunction(() => {
       const selector = document.querySelector("#or-main-locomotive");
-      return selector && [...selector.options].some(option => option.value);
-    }, null, { timeout: Math.min(30000, remainingTimeout()) });
+      const hasLocomotive = selector && [...selector.options].some(option => option.value);
+      const catalogRejectedAll = document.body.innerText.includes(
+        "No playable locomotive consist is selected.");
+      return hasLocomotive || catalogRejectedAll;
+    }, null, { timeout: Math.min(10000, remainingTimeout()) });
     const locomotivePopulation = await locomotive.evaluate(selector => ({
       optionCount: selector.options.length,
       playableOptions: [...selector.options].filter(option => option.value).length,
