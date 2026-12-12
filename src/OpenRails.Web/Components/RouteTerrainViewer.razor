@@ -188,6 +188,7 @@
     [Parameter] public bool IsVisible { get; set; }
     [Parameter] public EventCallback FirstFrameReady { get; set; }
     [Parameter] public EventCallback<int> LoadingProgressChanged { get; set; }
+    [Parameter] public EventCallback<string> LoadingFailed { get; set; }
     [Parameter] public IVirtualContentStore? Store { get; set; }
     [Parameter] public ConsistMetadata? Consist { get; set; }
     [Parameter] public IReadOnlyList<ConsistCarAssetReference> CarAssets { get; set; } = Array.Empty<ConsistCarAssetReference>();
@@ -651,7 +652,7 @@
                 await module.InvokeVoidAsync("setCameraChangeCallback", cameraCallback);
                 initialized = true;
             }
-            catch (Exception ex) { renderError = $"WebGL renderer initialization failed: {ex.Message}"; await InvokeAsync(StateHasChanged); }
+            catch (Exception ex) { renderError = $"WebGL renderer initialization failed: {ex.Message}"; await LoadingFailed.InvokeAsync(renderError); await InvokeAsync(StateHasChanged); }
         }
         if (initialized && module is not null && !hasDrawn && !firstFrameBuildInProgress)
         {
@@ -933,6 +934,7 @@
                         $"TDB start node: {SessionStartTrackNodeIndex?.ToString() ?? "none"}; " +
                         (string.IsNullOrWhiteSpace(issueSummary) ? "No per-car asset error was reported." : $"Details: {issueSummary}");
                     await RefreshRendererDiagnosticsAsync();
+                    await LoadingFailed.InvokeAsync(renderError);
                     await InvokeAsync(StateHasChanged);
                     return;
                 }
@@ -963,6 +965,7 @@
                         $"uploaded textures {diagnostic.GetProperty("uploadedTerrainTextures")}; GL error {diagnostic.GetProperty("lastGlError")}.";
                 } catch { }
                 renderError = $"Terrain rendering failed: {ex.Message} ({details})";
+                await LoadingFailed.InvokeAsync(renderError);
                 await InvokeAsync(StateHasChanged);
             }
             finally
