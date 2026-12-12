@@ -37,8 +37,8 @@ assert.match(routeViewer, /Route\.TerrainTiles\.Found\.FirstOrDefault\(\)[\s\S]*
   "viewport-streamed routes must seed the initial camera from a discovered terrain tile and load its meshes before building the first frame");
 assert.match(css, /\.simulation-screen\.simulation-preflight:not\(\[hidden\]\)\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*width:\s*100vw;[^}]*height:\s*100vh;[^}]*height:\s*100dvh;/,
   "preflight must anchor the renderer to the full browser viewport with dynamic viewport sizing");
-assert.match(routeViewer, /var hasVisibleGeometry = ReadDiagnosticInt\(frameDiagnostics, "rollingStockBatches"\) > 0;[\s\S]*?if \(!hasVisibleGeometry\)[\s\S]*?rollingStockPlacements\.Count[\s\S]*?rollingStockBatches\.Length/,
-  "a track-line-only map must not count as a playable 3D simulation frame and must expose per-consist failure counts");
+assert.match(routeViewer, /var hasVisibleGeometry = ReadDiagnosticInt\(frameDiagnostics, "rollingStockBatches"\) > 0;[\s\S]*?if \(canvasWidth <= 0 \|\| canvasHeight <= 0\)[\s\S]*?if \(!hasVisibleGeometry\)[\s\S]*?rollingStockPlacements\.Count[\s\S]*?rollingStockBatches\.Length/,
+  "a track-line-only map must not count as a playable 3D simulation frame, must wait for a visible canvas, and must expose per-consist failure counts");
 assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?canvasWidth <= 0 \|\| canvasHeight <= 0/,
   "the launcher must not enter a blank simulation when the canvas has no size or the route has no renderable geometry");
 assert.match(renderer, /function redraw\(\)[\s\S]*?resizeCanvas\(\)[\s\S]*?if\(storedTerrainPatches\)/,
