@@ -376,6 +376,11 @@
         if (cameraPosition is { } previous && Vector3.DistanceSquared(previous, next) < 64)
             return;
         cameraPosition = next;
+        if (ignoreNextRendererCameraNotification)
+        {
+            ignoreNextRendererCameraNotification = false;
+            return;
+        }
         if (!hasDrawn)
             return;
         if (Store is not null)
@@ -617,6 +622,10 @@
     // Progress callbacks cause Blazor renders. Prevent OnAfterRenderAsync from
     // starting a second first-frame build while the first is still awaiting I/O.
     private bool firstFrameBuildInProgress;
+    // drawTerrainTextured reports the initial camera position after the first
+    // WebGL draw. That notification is initialization, not user movement; consuming
+    // it prevents an immediate second terrain/WORLD/track streaming pass.
+    private bool ignoreNextRendererCameraNotification;
 
     private static long rendererStageStarted;
 
@@ -908,8 +917,12 @@
                 terrainPatchesSent = terrainSelection.PatchCount;
                 terrainVerticesSent = terrainSelection.Vertices;
                 await module.InvokeVoidAsync("setCameraFocus", rollingStockPlacements.FirstOrDefault()?.Anchor.X ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Y ?? (double?)null, rollingStockPlacements.FirstOrDefault()?.Anchor.Z ?? (double?)null);
+                // The renderer emits one camera callback at the end of its first
+                // draw. Ignore that initialization callback; otherwise it is treated
+                // as camera movement and repeats all viewport streaming immediately.
+                ignoreNextRendererCameraNotification = true;
                 TraceRendererStage("upload and draw first WebGL frame", true);
-        await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
+                await module.InvokeVoidAsync("drawTerrainTextured", patches, textures, routeTrackLines,
                     null, shapeBatches, shapeTextures, rollingStockBatches);
                 TraceRendererStage("upload and draw first WebGL frame", false);
                 await ReportLoadingProgressAsync(96);
@@ -980,11 +993,11 @@
                 motionUpdatePending = false;
                 animatedSceneUpdatePending = false;
                 lastAnimatedSceneTimeSeconds = SceneAnimationTimeSeconds;
-                if (cameraPosition is not null)
-                {
-                    sceneGeometryUpdatePending = true;
-                    await InvokeAsync(StateHasChanged);
-                }
+                // The initial scene already contains terrain, track, scenery and
+                // the selected consist. Do not schedule a second full geometry build
+                // merely because the first frame became ready. Subsequent camera,
+                // season and motion changes still schedule their normal updates.
+                sceneGeometryUpdatePending = false;
             }
             catch (Exception ex) {
                 hasDrawn = true;
