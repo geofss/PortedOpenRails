@@ -557,6 +557,13 @@
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
             <p class="error" role="alert">@errorMessage</p>
+            @if (simulationRetryAvailable)
+            {
+                <div class="or-action-row">
+                    <button type="button" class="or-menu-command primary" @onclick="RetrySimulationRendererAsync">Retry 3D loading</button>
+                    <button type="button" class="secondary" @onclick="DismissSimulationError">Close</button>
+                </div>
+            }
         }
         @if (routeChoices.Count > 0)
         {
@@ -757,7 +764,7 @@
             <ChildContent>
                 @if (simulationStarted || simulationRendererMountRequested)
                 {
-                    <RouteTerrainViewer FirstFrameReady="OnSimulationFirstFrameReady" LoadingProgressChanged="OnSimulationLoadingProgressChanged" LoadingFailed="OnSimulationLoadingFailed" Route="loadedRoute" Store="composite"
+                    <RouteTerrainViewer @key="simulationRendererAttempt" FirstFrameReady="OnSimulationFirstFrameReady" LoadingProgressChanged="OnSimulationLoadingProgressChanged" LoadingFailed="OnSimulationLoadingFailed" Route="loadedRoute" Store="composite"
                         SessionStartTrackNodeIndex="@(isActivityMode ? (isExploreMode ? selectedExploreStartTrackNodeIndex : selectedActivityStartTrackNodeIndex) : timetableStartTrackNodeIndex)"
                         SessionStartReversed="@(isActivityMode ? (isExploreMode ? selectedExploreStartReversed : selectedActivityStartReversed) : timetableStartReversed)"
                         IsVisible="@(simulationStarted || simulationPreflight)"
@@ -1229,6 +1236,9 @@
     }
 
     private int simulationLoadingProgress;
+    private int simulationRendererAttempt;
+    private int automaticRendererRetries;
+    private bool simulationRetryAvailable;
 
     private Task OnSimulationLoadingProgressChanged(int progress)
     {
@@ -1260,14 +1270,50 @@
 
     private Task OnSimulationLoadingFailed(string message)
     {
-        // A failed preflight must leave the loading overlay and return to the
-        // launcher; otherwise the child error remains hidden beneath the overlay.
+        // Retry the complete renderer mount once before exposing a fatal error.
+        // A new component key guarantees fresh JS/WebGL state instead of reusing
+        // partially uploaded buffers from the failed attempt.
+        if (automaticRendererRetries < 1 && loadedRoute is not null && composite is not null)
+        {
+            automaticRendererRetries++;
+            simulationLoadingProgress = 0;
+            simulationRendererAttempt++;
+            simulationPreflight = true;
+            simulationStarted = false;
+            simulationRendererMountRequested = true;
+            simulationRetryAvailable = false;
+            errorMessage = null;
+            return InvokeAsync(StateHasChanged);
+        }
+
         simulationPreflight = false;
         simulationStarted = false;
         simulationRendererMountRequested = false;
         simulationLoadingProgress = 0;
-        errorMessage = $"Simulation startup failed: {message}";
+        simulationRetryAvailable = true;
+        errorMessage = $"Simulation startup failed after an automatic retry: {message}";
         routeBuildMessage = null;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private Task RetrySimulationRendererAsync()
+    {
+        if (loadedRoute is null || composite is null) return Task.CompletedTask;
+        automaticRendererRetries = 0;
+        simulationRetryAvailable = false;
+        errorMessage = null;
+        simulationLoadingProgress = 0;
+        simulationRendererAttempt++;
+        simulationPreflight = true;
+        simulationStarted = false;
+        simulationRendererMountRequested = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private Task DismissSimulationError()
+    {
+        simulationRetryAvailable = false;
+        errorMessage = null;
         return InvokeAsync(StateHasChanged);
     }
 
@@ -1282,6 +1328,10 @@
             return InvokeAsync(StateHasChanged);
         }
 
+        automaticRendererRetries = 0;
+        simulationRetryAvailable = false;
+        simulationRendererAttempt++;
+        errorMessage = null;
         simulationPreflight = true;
         simulationStarted = false;
         simulationRendererMountRequested = false;
