@@ -501,6 +501,14 @@
     private int TerrainVertexLimit => qualityPreset switch { "low" => 80_000, "medium" => 200_000, _ => 500_000 };
     private int GeometryVertexLimit => qualityPreset switch { "low" => 100_000, "medium" => 500_000, _ => 2_000_000 };
     private int GeometryIndexLimit => GeometryVertexLimit * 3;
+    // One aggregate scene budget: previously each of track, world and train could
+    // independently allocate the full 2M-vertex high-quality limit.
+    private int TrackGeometryVertexLimit => Math.Max(1, GeometryVertexLimit * 45 / 100);
+    private int WorldGeometryVertexLimit => Math.Max(1, GeometryVertexLimit * 25 / 100);
+    private int RollingStockGeometryVertexLimit => Math.Max(1, GeometryVertexLimit - TrackGeometryVertexLimit - WorldGeometryVertexLimit);
+    private int TrackGeometryIndexLimit => TrackGeometryVertexLimit * 3;
+    private int WorldGeometryIndexLimit => WorldGeometryVertexLimit * 3;
+    private int RollingStockGeometryIndexLimit => RollingStockGeometryVertexLimit * 3;
     private int TrackPointLimit => qualityPreset switch { "low" => 20_000, "medium" => 60_000, _ => 100_000 };
     private int TrackLineFloatLimit => TrackPointLimit * 6;
     private double TrackSampleSpacingMeters => qualityPreset switch { "low" => 40, "medium" => 30, _ => 20 };
@@ -716,12 +724,12 @@
                 routeTrackLines = BuildViewportTrackLines(cameraPosition);
                 var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(ActiveTrackShapeMeshes.Textures.Loaded).ToArray();
                 TraceRendererStage("build track shape geometry", true);
-                var trackShapeGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+                var trackShapeGeometry = new TrackShapeRenderGeometryBuilder(TrackGeometryVertexLimit, TrackGeometryIndexLimit)
                     .BuildTextured(FilterTrackShapePlacements(ActiveTrackShapePlacements, cameraPosition), trackTextureAssets,
                         cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
                 TraceRendererStage("build track shape geometry", false);
                 TraceRendererStage("build world scenery geometry", true);
-                var worldShapeGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+                var worldShapeGeometry = new WorldSceneryRenderGeometryBuilder(WorldGeometryVertexLimit, WorldGeometryIndexLimit)
                     .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
                         elapsedSeconds: SceneAnimationTimeSeconds);
                 TraceRendererStage("build world scenery geometry", false);
@@ -809,7 +817,7 @@
                         $"{issue.ImageName}: {issue.Reason}"));
                     rollingStockIssues.AddRange(textureLoad.Failed.Select(issue =>
                         $"{issue.Path}: {issue.Reason}"));
-                    rollingStockGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit).BuildTextured(
+                    rollingStockGeometry = new TrackShapeRenderGeometryBuilder(RollingStockGeometryVertexLimit, RollingStockGeometryIndexLimit).BuildTextured(
                         rollingStockPlacements, rollingStockTextureAssets, animationClipIndex: 0,
                         cameraPosition: cameraPosition, elapsedSeconds: SceneAnimationTimeSeconds,
                         matrixOverridesProvider: BuildWheelOverrides);
@@ -1241,17 +1249,17 @@
 
         var terrainSelection = BuildTerrainPatches();
         var trackTextureAssets = TrackShapeSeasonTextureSelector.Select(ActiveTrackShapeMeshes.Textures.Loaded).ToArray();
-        var trackGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+        var trackGeometry = new TrackShapeRenderGeometryBuilder(TrackGeometryVertexLimit, TrackGeometryIndexLimit)
             .BuildTextured(FilterTrackShapePlacements(ActiveTrackShapePlacements, cameraPosition), trackTextureAssets,
                 cameraPosition: cameraPosition, animationClipIndex: 0, elapsedSeconds: SceneAnimationTimeSeconds);
-        var worldGeometry = new WorldSceneryRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+        var worldGeometry = new WorldSceneryRenderGeometryBuilder(WorldGeometryVertexLimit, WorldGeometryIndexLimit)
             .Build(ActiveWorldScenery, animationClipIndex: 0, cameraPosition: cameraPosition,
                 elapsedSeconds: SceneAnimationTimeSeconds);
 
         var rollingPlacement = BuildRollingStockPlacement();
         var rollingGeometry = rollingPlacement is null
             ? new TrackShapeTexturedRenderGeometry(Array.Empty<TrackShapeTexturedRenderBatch>(), false)
-            : new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit)
+            : new TrackShapeRenderGeometryBuilder(RollingStockGeometryVertexLimit, RollingStockGeometryIndexLimit)
                 .BuildTextured(rollingPlacement.Placements, rollingStockTextureAssets,
                     animationClipIndex: 0, cameraPosition: cameraPosition,
                     elapsedSeconds: SceneAnimationTimeSeconds, matrixOverridesProvider: BuildWheelOverrides);
@@ -1371,7 +1379,7 @@
             rollingStockMeshesByUid.Count == 0)
             return;
 
-        var frameBuilder = new RollingStockRenderFrameBuilder();
+        var frameBuilder = new RollingStockRenderFrameBuilder(RollingStockGeometryVertexLimit, RollingStockGeometryIndexLimit);
         RollingStockRenderFrame frame;
         var sessionRoute = ResolveSessionMotionRoute();
         if (sessionRoute is not null)
