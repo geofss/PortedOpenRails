@@ -918,10 +918,32 @@
                     canvasValue.ValueKind == System.Text.Json.JsonValueKind.Object ? canvasValue : default;
                 var canvasWidth = ReadDiagnosticInt(frameCanvas, "cssWidth");
                 var canvasHeight = ReadDiagnosticInt(frameCanvas, "cssHeight");
-                // Terrain, scenery and track overlays alone are only a route preview.
+                var terrainPatchCount = ReadDiagnosticInt(frameDiagnostics, "terrainPatches");
+                var trackBatchCount = ReadDiagnosticInt(frameDiagnostics, "sceneryBatches");
+                var rollingStockBatchCount = ReadDiagnosticInt(frameDiagnostics, "rollingStockBatches");
+                var inputDiagnostics = frameDiagnostics.TryGetProperty("input", out var inputValue)
+                    ? inputValue : default;
+                var rejectedTerrain = ReadDiagnosticInt(inputDiagnostics, "terrainRejected");
+                var rejectedShapes = ReadDiagnosticInt(inputDiagnostics, "shapeRejected");
+                var rejectedRollingStock = ReadDiagnosticInt(inputDiagnostics, "rollingStockRejected");
+                var rejectedTextures = ReadDiagnosticInt(inputDiagnostics, "textureSourcesRejected");
+                // Loading is a readiness barrier, not a best-effort preview. Do not
+                // release the launcher when any required initial-scene geometry was
+                // truncated or rejected by the WebGL payload validator.
+                var readinessIssues = new List<string>();
+                if (trackGeometryTruncated)
+                    readinessIssues.Add("the initial track/scenery/train geometry exceeded its complete-scene budget");
+                if (Route.TerrainTiles.Found.Count > 0 && terrainPatchCount == 0)
+                    readinessIssues.Add("no terrain patches reached the renderer");
+                if (Route.TrackShapeAssets.Found.Count > 0 && trackBatchCount == 0)
+                    readinessIssues.Add("no track or scenery shape batches reached the renderer");
+                if (Consist?.Cars.Any(car => !car.IsEndOfTrain) == true && rollingStockBatchCount == 0)
+                    readinessIssues.Add("the selected locomotive and carriages produced no render batches");
+                if (rejectedTerrain + rejectedShapes + rejectedRollingStock + rejectedTextures > 0)
+                    readinessIssues.Add($"WebGL rejected payloads (terrain {rejectedTerrain}, shapes {rejectedShapes}, train {rejectedRollingStock}, textures {rejectedTextures})");
                 // A playable first frame must contain the selected consist's original
                 // rolling-stock geometry; otherwise keep simulation launch blocked.
-                var hasVisibleGeometry = ReadDiagnosticInt(frameDiagnostics, "rollingStockBatches") > 0;
+                var hasVisibleGeometry = rollingStockBatchCount > 0;
                 if (canvasWidth <= 0 || canvasHeight <= 0)
                 {
                     // A hidden canvas reports 0x0. Do not mark the first frame as
@@ -930,15 +952,17 @@
                     renderError = "The 3D viewport is waiting for a visible canvas size; the launcher will remain open.";
                     return;
                 }
-                if (!hasVisibleGeometry)
+                if (!hasVisibleGeometry || readinessIssues.Count > 0)
                 {
-                    hasDrawn = true;
+                    hasDrawn = false;
                     var selectedCars = Consist?.Cars.Where(car => !car.IsEndOfTrain).ToArray() ?? Array.Empty<ConsistCar>();
                     var resolvedShapes = CarAssets.Count(asset => asset.ShapeFound && asset.ShapeAssetPath is not null);
                     var issueSummary = string.Join(" | ", rollingStockIssues.Take(8));
-                    renderError = $"The selected session's original locomotive/carriage geometry did not reach the 3D frame. " +
+                    renderError = $"The initial 3D scene is not complete; the loading screen must not finish. " +
+                        (readinessIssues.Count > 0 ? $"Readiness failures: {string.Join("; ", readinessIssues)}. " : "") +
                         $"Consist: {Consist?.Name ?? "none"}; vehicles: {selectedCars.Length}; resolved WagonShape assets: {resolvedShapes}/{selectedCars.Length}; " +
-                        $"loaded shape meshes: {rollingStockMeshesByUid.Count}; placements: {rollingStockPlacements.Count}; render batches: {rollingStockBatches.Length}; " +
+                        $"loaded shape meshes: {rollingStockMeshesByUid.Count}; placements: {rollingStockPlacements.Count}; train batches: {rollingStockBatches.Length}; " +
+                        $"terrain patches: {terrainPatchCount}; track/scenery batches: {trackBatchCount}; " +
                         $"TDB start node: {SessionStartTrackNodeIndex?.ToString() ?? "none"}; " +
                         (string.IsNullOrWhiteSpace(issueSummary) ? "No per-car asset error was reported." : $"Details: {issueSummary}");
                     await RefreshRendererDiagnosticsAsync();
