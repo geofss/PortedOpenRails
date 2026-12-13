@@ -445,7 +445,7 @@
         var discovery = new TrackShapeAssetDiscovery(visibleAssets, Route.TrackShapeAssets.Missing);
         var loaded = new RouteTrackShapeMeshLoader().Load(
             Store, Route.Assets.RouteRoot, discovery,
-            maximumTextureBytes: qualityPreset == "high" ? 512L * 1024 * 1024 : qualityPreset == "medium" ? 192L * 1024 * 1024 : 96L * 1024 * 1024);
+            maximumTextureBytes: qualityPreset == "high" ? 256L * 1024 * 1024 : qualityPreset == "medium" ? 160L * 1024 * 1024 : 80L * 1024 * 1024);
         viewportTrackShapeMeshes = loaded;
         viewportTrackShapePlacements = new TrackShapePlacementBuilder()
             .Build(Route.TrackNetwork, loaded.LoadedMeshes);
@@ -738,7 +738,7 @@
                 var rollingStockPlacements = new List<TrackShapePlacement>();
                 rollingStockTextureAssets = Array.Empty<LoadedTrackShapeTexture>();
                 TraceRendererStage("build empty rolling stock geometry", true);
-                var rollingStockGeometry = new TrackShapeRenderGeometryBuilder(GeometryVertexLimit, GeometryIndexLimit).BuildTextured(
+                var rollingStockGeometry = new TrackShapeRenderGeometryBuilder(RollingStockGeometryVertexLimit, RollingStockGeometryIndexLimit).BuildTextured(
                     rollingStockPlacements, rollingStockTextureAssets);
                 TraceRendererStage("build empty rolling stock geometry", false);
 
