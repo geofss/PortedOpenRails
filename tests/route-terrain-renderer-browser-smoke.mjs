@@ -283,12 +283,28 @@ try {
   }, null, { timeout: remainingTimeout() });
 
   markStage("wait for 3D viewport canvas");
-  await page.locator(".route-world-canvas").waitFor({ state: "visible", timeout: remainingTimeout() });
-  await page.waitForFunction(() => {
-    const c = document.querySelector(".route-world-canvas");
-    const s = document.querySelector(".route-render-live-diagnostics")?.textContent ?? "";
-    return c && c.width > 0 && c.height > 0 && !/waiting for the first simulation frame/i.test(s);
-  }, null, { timeout: remainingTimeout() });
+  try {
+    await page.locator(".route-world-canvas").waitFor({ state: "visible", timeout: remainingTimeout() });
+    await page.waitForFunction(() => {
+      const c = document.querySelector(".route-world-canvas");
+      const s = document.querySelector(".route-render-live-diagnostics")?.textContent ?? "";
+      return c && c.width > 0 && c.height > 0 && !/waiting for the first simulation frame/i.test(s);
+    }, null, { timeout: remainingTimeout() });
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      bodyText: document.body?.innerText?.slice(-12000) ?? "",
+      rendererErrors: [...document.querySelectorAll(".error,[role=alert],.route-viewer-fatal-error")]
+        .map(element => element.textContent?.trim()).filter(Boolean),
+      canvases: [...document.querySelectorAll("canvas")].map(canvas => ({
+        className: canvas.className, width: canvas.width, height: canvas.height,
+        cssWidth: Math.round(canvas.getBoundingClientRect().width),
+        cssHeight: Math.round(canvas.getBoundingClientRect().height)
+      })),
+      loading: document.querySelector(".or-simulation-loading")?.innerText ?? null
+    }));
+    console.error("[smoke] VIEWPORT WAIT DIAGNOSTICS", JSON.stringify(state));
+    throw error;
+  }
   markStage("verify first simulation frame and settle");
   await page.waitForTimeout(Math.min(12000, remainingTimeout()));
   markStage("capture successful simulator evidence");
