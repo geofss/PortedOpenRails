@@ -10,6 +10,16 @@ namespace OpenRails.Web.Parsing;
 /// </summary>
 public sealed class RollingStockRenderFrameBuilder
 {
+    private readonly int maximumVertices;
+    private readonly int maximumIndices;
+
+    public RollingStockRenderFrameBuilder(int maximumVertices = 500_000, int maximumIndices = 1_500_000)
+    {
+        if (maximumVertices < 1) throw new ArgumentOutOfRangeException(nameof(maximumVertices));
+        if (maximumIndices < 1) throw new ArgumentOutOfRangeException(nameof(maximumIndices));
+        this.maximumVertices = maximumVertices;
+        this.maximumIndices = maximumIndices;
+    }
     public RollingStockRenderFrame Build(
         ConsistMetadata consist,
         IReadOnlyList<ConsistCarAssetReference> carAssets,
@@ -44,7 +54,7 @@ public sealed class RollingStockRenderFrameBuilder
             return RollingStockWheelPoseBuilder.Build(placement.Asset.Mesh, reference?.Metadata,
                 car?.IsEngine ?? false, placement.RouteDistanceMeters, placement.RuntimeMatrixOverrides);
         }
-        var geometry = new TrackShapeRenderGeometryBuilder().BuildTextured(
+        var geometry = new TrackShapeRenderGeometryBuilder(maximumVertices, maximumIndices).BuildTextured(
             placements.Placements,
             textures,
             seasonFolder: seasonFolder,

@@ -16,17 +16,23 @@ const [app, driving, routeViewer, cab, renderer, spriteSelector, dataLogger, rou
 
 assert.match(app, /class="or-menu-command primary" @onclick="StartSelectedSessionAsync" disabled="@\(isLoading \|\| !CanStartSelectedMode \|\| drivingControls is null\)"/,
   "the launcher Start button must use the same complete session-readiness predicate as the click handler");
-assert.match(app, /StartSelectedSessionAsync[\s\S]*?drivingControls\.StartFromMainMenuAsync/,
+assert.match(app, /private Task StartSelectedSessionAsync\(\)[\s\S]*?_ = StartSelectedSessionAfterPaintAsync\(controls\);[\s\S]*?private async Task StartSelectedSessionAfterPaintAsync[\s\S]*?await controls\.StartFromMainMenuAsync\(\)/,
   "the native MainForm Start command must start the active driving session rather than only jump to its panel");
 assert.match(app, /@ref="drivingControls"/,
   "the MainForm Start command must target the active driving controls component");
 
 assert.match(app, /@if \(!simulationStarted\)[\s\S]*?<main class="shell">[\s\S]*?<\/main>\s*}\s*@if \(loadedRoute is not null\)\s*{\s*<section class="simulation-screen[\s\S]*?hidden="@\(!simulationStarted && !simulationPreflight\)"/,
   "the launcher must remain visible during renderer preflight and switch to the dedicated simulation after the first frame");
-assert.match(app, /private async Task StartSelectedSessionAsync\(\)[\s\S]*?simulationPreflight = true[\s\S]*?await drivingControls\.StartFromMainMenuAsync\(\)/,
+assert.match(app, /private Task StartSelectedSessionAsync\(\)[\s\S]*?simulationPreflight = true[\s\S]*?_ = StartSelectedSessionAfterPaintAsync\(controls\);/,
   "Start must show the launcher preflight state before starting the driving session");
 assert.match(app, /private Task OnSimulationFirstFrameReady\(\)[\s\S]*?simulationPreflight = false;[\s\S]*?simulationStarted = true;/,
   "the launcher must switch to full simulation only after the first 3D frame is ready");
+assert.match(app, /automaticRendererRetries < 1[\s\S]*?simulationRendererAttempt\+\+[\s\S]*?simulationRendererMountRequested = true/,
+  "a failed first renderer attempt must automatically remount a clean renderer once before showing a fatal error");
+assert.match(app, /Retry 3D loading[\s\S]*?RetrySimulationRendererAsync/,
+  "the fatal renderer error must expose a working manual retry action");
+assert.match(app, /@key="simulationRendererAttempt"/,
+  "each renderer retry must create a fresh component and WebGL lifecycle");
 assert.match(routeViewer, /FirstFrameReady\.InvokeAsync\(\)/,
   "the renderer must signal the launcher only after its first successful draw");
 assert.match(app, /SessionTerrainSeasonFolder="@ActivityTerrainSeasonFolder"/,
@@ -37,8 +43,10 @@ assert.match(routeViewer, /Route\.TerrainTiles\.Found\.FirstOrDefault\(\)[\s\S]*
   "viewport-streamed routes must seed the initial camera from a discovered terrain tile and load its meshes before building the first frame");
 assert.match(css, /\.simulation-screen\.simulation-preflight:not\(\[hidden\]\)\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*width:\s*100vw;[^}]*height:\s*100vh;[^}]*height:\s*100dvh;/,
   "preflight must anchor the renderer to the full browser viewport with dynamic viewport sizing");
-assert.match(routeViewer, /var hasVisibleGeometry = ReadDiagnosticInt\(frameDiagnostics, "rollingStockBatches"\) > 0;[\s\S]*?if \(!hasVisibleGeometry\)[\s\S]*?Terrain or scenery alone is not a playable train scene/,
-  "a track-line-only map must not count as a playable 3D simulation frame");
+assert.match(routeViewer, /var hasVisibleGeometry = rollingStockBatchCount > 0;[\s\S]*?if \(canvasWidth <= 0 \|\| canvasHeight <= 0\)[\s\S]*?if \(!hasVisibleGeometry \|\| readinessIssues\.Count > 0\)[\s\S]*?rollingStockPlacements\.Count[\s\S]*?rollingStockBatches\.Length/,
+  "a track-line-only map must not count as playable; the first frame must wait for a visible canvas, complete terrain/track/scenery/train geometry, and accepted WebGL payloads");
+assert.match(routeViewer, /trackGeometryTruncated[\s\S]*?terrainPatchCount[\s\S]*?trackBatchCount[\s\S]*?rollingStockBatchCount[\s\S]*?rejectedTextures/,
+  "the first-frame readiness barrier must reject truncated or missing scene categories and WebGL-rejected assets");
 assert.match(routeViewer, /hasVisibleGeometry[\s\S]*?canvasWidth <= 0 \|\| canvasHeight <= 0/,
   "the launcher must not enter a blank simulation when the canvas has no size or the route has no renderable geometry");
 assert.match(renderer, /function redraw\(\)[\s\S]*?resizeCanvas\(\)[\s\S]*?if\(storedTerrainPatches\)/,

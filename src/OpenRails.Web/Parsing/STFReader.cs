@@ -597,6 +597,16 @@ namespace Orts.Parsers.Msts
                 return CurrentTokenFromSource;
             }
 
+            // MSTS/Open Rails STF files use (* ... *) for inline comments.
+            // Consume these before keyword preprocessing: otherwise a word such
+            // as "Skip" inside the comment is mistaken for the STF skip directive.
+            if (!inSkipMode && CurrentTokenFromSource.IsBlockStart &&
+                String.Equals(UpcomingTokenFromSource.Contents, "*", StringComparison.Ordinal))
+            {
+                SkipParenthesizedComment();
+                return NextToken();
+            }
+
             if (!inSkipMode && IsCommentOrSkip())
             {
                 inSkipMode = true;
@@ -631,6 +641,26 @@ namespace Orts.Parsers.Msts
             }
 
             return CurrentTokenFromSource;
+        }
+
+        void SkipParenthesizedComment()
+        {
+            // The opening '(' is CurrentTokenFromSource and '*' is upcoming.
+            MoveToNextSourceToken();
+            while (!CurrentTokenFromSource.IsEOF)
+            {
+                if (String.Equals(CurrentTokenFromSource.Contents, "*", StringComparison.Ordinal) &&
+                    UpcomingTokenFromSource.IsBlockEnd)
+                {
+                    // Consume the closing ')' as well as the preceding '*'.
+                    MoveToNextSourceToken();
+                    return;
+                }
+                MoveToNextSourceToken();
+            }
+
+            STFException.TraceWarning(CurrentTokenFromSource,
+                "Unexpected end of file inside an STF parenthesized comment.");
         }
 
         void HandleInclude()

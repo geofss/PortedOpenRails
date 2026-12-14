@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using OpenRails.Web.Content;
 using OpenRails.Web.Simulation;
 
@@ -9,6 +10,116 @@ namespace OpenRails.Web.Parsing;
 /// </summary>
 public sealed class RouteLoader
 {
+    private static T Measure<T>(string stage, Func<T> operation)
+    {
+        Console.WriteLine($"[route-load] BEGIN {stage}");
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            var result = operation();
+            timer.Stop();
+            Console.WriteLine($"[route-load] {stage}: {timer.Elapsed.TotalMilliseconds:F1} ms");
+            return result;
+        }
+        catch (Exception exception)
+        {
+            timer.Stop();
+            Console.Error.WriteLine($"[route-load] {stage} failed after {timer.Elapsed.TotalMilliseconds:F1} ms: {exception.GetType().Name}");
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Loads structural route data in cooperative browser-sized phases. Each phase
+    /// yields back to the WebAssembly event loop so launcher input and painting can
+    /// proceed between expensive operations. Cancellation is checked at every phase.
+    /// Individual parsers remain synchronous; this is cooperative scheduling, not a
+    /// claim that the work runs on a separate CPU thread.
+    /// </summary>
+    public async Task<RouteLoadResult> LoadAsync(
+        IVirtualContentStore store,
+        string routeFilePath,
+        RouteMetadata metadata,
+        RouteLoadOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(metadata);
+        options ??= RouteLoadOptions.Eager;
+
+        async Task YieldPhaseAsync()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        await YieldPhaseAsync();
+        var assets = Measure("asset discovery", () => new RouteAssetLocator().Locate(store, routeFilePath, metadata));
+        await YieldPhaseAsync();
+        var database = Measure("TDB parse and validation", () => new TrackDatabaseReader().Read(store, assets.TrackDatabasePath));
+        await YieldPhaseAsync();
+        var geometryReader = new TrackSectionGeometryReader();
+        var globalSections = Measure("global TSECTION parse", () => geometryReader.ReadGlobal(store, assets.GlobalTrackSectionsPath));
+        await YieldPhaseAsync();
+        var routeSections = assets.RouteTrackSectionsPath is null
+            ? null
+            : Measure("route TSECTION parse", () => geometryReader.ReadRouteSections(store, assets.RouteTrackSectionsPath));
+        await YieldPhaseAsync();
+        var network = Measure("track network build", () => new TrackNetworkBuilder().Build(database, globalSections, routeSections));
+        await YieldPhaseAsync();
+        var signalConfigurationPath = SignalConfigurationLocator.FindForRoute(store.Paths, assets.RouteRoot);
+        var signalConfiguration = signalConfigurationPath is null
+            ? null
+            : Measure("signal configuration parse", () => new SignalConfigurationReader().Read(store, signalConfigurationPath));
+        await YieldPhaseAsync();
+        var signalScripts = signalConfiguration is null ? null : Measure("signal script library parse", () => new SignalScriptLibraryReader().Read(store, assets.RouteRoot, signalConfiguration));
+        await YieldPhaseAsync();
+        var signalling = Measure("signal network build", () => new SignalNetworkBuilder().Build(database, network, signalConfiguration));
+        await YieldPhaseAsync();
+        var trackItemPlacements = Measure("track item placement build", () => new RouteTrackItemPlacementBuilder().Build(network));
+        await YieldPhaseAsync();
+        var terrainTiles = Measure("terrain tile discovery", () => new RouteTerrainTileLocator().Locate(store, assets.RouteRoot, network));
+        await YieldPhaseAsync();
+        var trackShapeAssets = Measure("track shape discovery", () => new TrackShapeAssetLocator().Locate(store, assets.RouteRoot, network));
+        await YieldPhaseAsync();
+        var trackShapeMeshes = options.LoadTrackShapeMeshes
+            ? Measure("track shape mesh and texture loading", () => new RouteTrackShapeMeshLoader().Load(store, assets.RouteRoot, trackShapeAssets, options.MaximumTrackShapeTextureBytes))
+            : new RouteTrackShapeMeshLoadResult(
+                Array.Empty<TrackShapeAssetMesh>(), trackShapeAssets.Missing,
+                Array.Empty<RouteTrackShapeMeshIssue>(),
+                new TrackShapeTextureAssetDiscovery(Array.Empty<TrackShapeTextureAssetReference>(), Array.Empty<TrackShapeTextureAssetIssue>()),
+                new TrackShapeTextureAssetLoadResult(Array.Empty<LoadedTrackShapeTexture>(), Array.Empty<TrackShapeTextureAssetIssue>(), Array.Empty<TrackShapeTextureLoadIssue>()));
+        await YieldPhaseAsync();
+        var trackShapePlacements = Measure("track shape placement build", () => new TrackShapePlacementBuilder().Build(network, trackShapeMeshes.LoadedMeshes));
+        await YieldPhaseAsync();
+        var worldTiles = Measure("WORLD tile discovery", () => new RouteWorldTileLocator().Locate(store, assets.RouteRoot, network));
+        await YieldPhaseAsync();
+        var terrainMeshes = options.LoadTerrainMeshes
+            ? Measure("terrain mesh loading", () => new RouteTerrainMeshLoader().Load(store, terrainTiles))
+            : new RouteTerrainMeshLoadResult(Array.Empty<TerrainTileContent>(), Array.Empty<LoadedRouteTerrainTileMesh>(), terrainTiles.Missing, Array.Empty<RouteTerrainTileIssue>());
+        await YieldPhaseAsync();
+        var terrainTextureAssets = options.LoadTerrainTextures
+            ? Measure("terrain texture discovery", () => new TerrainTextureAssetLocator().Locate(store, assets.RouteRoot, terrainMeshes.LoadedTiles))
+            : new TerrainTextureAssetDiscovery(Array.Empty<TerrainTextureAssetReference>(), Array.Empty<TerrainTextureAssetIssue>());
+        await YieldPhaseAsync();
+        var terrainTextures = options.LoadTerrainTextures
+            ? Measure("terrain texture loading", () => new TerrainTextureAssetLoader().Load(store, terrainTextureAssets))
+            : new TerrainTextureAssetLoadResult(Array.Empty<LoadedTerrainTextureAsset>(), terrainTextureAssets.Missing, Array.Empty<TerrainTextureLoadIssue>());
+        await YieldPhaseAsync();
+        var worldScenery = options.LoadWorldScenery
+            ? Measure("WORLD scenery loading", () => new RouteWorldSceneryLoader().Load(store, assets.RouteRoot, worldTiles))
+            : new RouteWorldSceneryLoadResult(Array.Empty<LoadedWorldSceneryTile>(), worldTiles.Missing, Array.Empty<RouteWorldSceneryIssue>());
+        await YieldPhaseAsync();
+        var validation = Measure("route validation report", () => RouteValidationReport.Build(database, network, terrainTiles, terrainMeshes, trackShapeAssets, trackShapeMeshes, worldTiles, worldScenery, terrainTextures, trackItemPlacements));
+        Console.WriteLine($"[route-load] inventory: nodes={database.EnumerateNodes().Count()}, vectorPaths={network.VectorPaths.Count}, signalItems={database.TrackItems.Count(item => item?.Type == "signal")}, terrainTiles={terrainTiles.Found.Count}, worldTiles={worldTiles.Found.Count}, trackShapes={trackShapeAssets.Found.Count}");
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return new RouteLoadResult(metadata, assets, database, globalSections, routeSections, network, signalling,
+            signalConfiguration, signalScripts, terrainTiles, trackShapeAssets, trackShapeMeshes, trackShapePlacements,
+            worldTiles, terrainMeshes, terrainTextureAssets, terrainTextures, worldScenery, validation, trackItemPlacements);
+    }
+
     public RouteLoadResult Load(
         IVirtualContentStore store,
         string routeFilePath,
@@ -19,27 +130,27 @@ public sealed class RouteLoader
         ArgumentNullException.ThrowIfNull(metadata);
         options ??= RouteLoadOptions.Eager;
 
-        var assets = new RouteAssetLocator().Locate(store, routeFilePath, metadata);
-        var database = new TrackDatabaseReader().Read(store, assets.TrackDatabasePath);
+        var assets = Measure("asset discovery", () => new RouteAssetLocator().Locate(store, routeFilePath, metadata));
+        var database = Measure("TDB parse and validation", () => new TrackDatabaseReader().Read(store, assets.TrackDatabasePath));
 
         var geometryReader = new TrackSectionGeometryReader();
-        var globalSections = geometryReader.ReadGlobal(store, assets.GlobalTrackSectionsPath);
+        var globalSections = Measure("global TSECTION parse", () => geometryReader.ReadGlobal(store, assets.GlobalTrackSectionsPath));
         var routeSections = assets.RouteTrackSectionsPath is null
             ? null
-            : geometryReader.ReadRouteSections(store, assets.RouteTrackSectionsPath);
+            : Measure("route TSECTION parse", () => geometryReader.ReadRouteSections(store, assets.RouteTrackSectionsPath));
 
-        var network = new TrackNetworkBuilder().Build(database, globalSections, routeSections);
+        var network = Measure("track network build", () => new TrackNetworkBuilder().Build(database, globalSections, routeSections));
         var signalConfigurationPath = SignalConfigurationLocator.FindForRoute(store.Paths, assets.RouteRoot);
         var signalConfiguration = signalConfigurationPath is null
             ? null
-            : new SignalConfigurationReader().Read(store, signalConfigurationPath);
-        var signalScripts = signalConfiguration is null ? null : new SignalScriptLibraryReader().Read(store, assets.RouteRoot, signalConfiguration);
-        var signalling = new SignalNetworkBuilder().Build(database, network, signalConfiguration);
-        var trackItemPlacements = new RouteTrackItemPlacementBuilder().Build(network);
-        var terrainTiles = new RouteTerrainTileLocator().Locate(store, assets.RouteRoot, network);
-        var trackShapeAssets = new TrackShapeAssetLocator().Locate(store, assets.RouteRoot, network);
+            : Measure("signal configuration parse", () => new SignalConfigurationReader().Read(store, signalConfigurationPath));
+        var signalScripts = signalConfiguration is null ? null : Measure("signal script library parse", () => new SignalScriptLibraryReader().Read(store, assets.RouteRoot, signalConfiguration));
+        var signalling = Measure("signal network build", () => new SignalNetworkBuilder().Build(database, network, signalConfiguration));
+        var trackItemPlacements = Measure("track item placement build", () => new RouteTrackItemPlacementBuilder().Build(network));
+        var terrainTiles = Measure("terrain tile discovery", () => new RouteTerrainTileLocator().Locate(store, assets.RouteRoot, network));
+        var trackShapeAssets = Measure("track shape discovery", () => new TrackShapeAssetLocator().Locate(store, assets.RouteRoot, network));
         var trackShapeMeshes = options.LoadTrackShapeMeshes
-            ? new RouteTrackShapeMeshLoader().Load(store, assets.RouteRoot, trackShapeAssets, options.MaximumTrackShapeTextureBytes)
+            ? Measure("track shape mesh and texture loading", () => new RouteTrackShapeMeshLoader().Load(store, assets.RouteRoot, trackShapeAssets, options.MaximumTrackShapeTextureBytes))
             : new RouteTrackShapeMeshLoadResult(
                 Array.Empty<TrackShapeAssetMesh>(),
                 trackShapeAssets.Missing,
@@ -51,33 +162,34 @@ public sealed class RouteLoader
                     Array.Empty<LoadedTrackShapeTexture>(),
                     Array.Empty<TrackShapeTextureAssetIssue>(),
                     Array.Empty<TrackShapeTextureLoadIssue>()));
-        var trackShapePlacements = new TrackShapePlacementBuilder().Build(network, trackShapeMeshes.LoadedMeshes);
-        var worldTiles = new RouteWorldTileLocator().Locate(store, assets.RouteRoot, network);
+        var trackShapePlacements = Measure("track shape placement build", () => new TrackShapePlacementBuilder().Build(network, trackShapeMeshes.LoadedMeshes));
+        var worldTiles = Measure("WORLD tile discovery", () => new RouteWorldTileLocator().Locate(store, assets.RouteRoot, network));
         var terrainMeshes = options.LoadTerrainMeshes
-            ? new RouteTerrainMeshLoader().Load(store, terrainTiles)
+            ? Measure("terrain mesh loading", () => new RouteTerrainMeshLoader().Load(store, terrainTiles))
             : new RouteTerrainMeshLoadResult(
                 Array.Empty<TerrainTileContent>(),
                 Array.Empty<LoadedRouteTerrainTileMesh>(),
                 terrainTiles.Missing,
                 Array.Empty<RouteTerrainTileIssue>());
         var terrainTextureAssets = options.LoadTerrainTextures
-            ? new TerrainTextureAssetLocator().Locate(store, assets.RouteRoot, terrainMeshes.LoadedTiles)
+            ? Measure("terrain texture discovery", () => new TerrainTextureAssetLocator().Locate(store, assets.RouteRoot, terrainMeshes.LoadedTiles))
             : new TerrainTextureAssetDiscovery(
                 Array.Empty<TerrainTextureAssetReference>(),
                 Array.Empty<TerrainTextureAssetIssue>());
         var terrainTextures = options.LoadTerrainTextures
-            ? new TerrainTextureAssetLoader().Load(store, terrainTextureAssets)
+            ? Measure("terrain texture loading", () => new TerrainTextureAssetLoader().Load(store, terrainTextureAssets))
             : new TerrainTextureAssetLoadResult(
                 Array.Empty<LoadedTerrainTextureAsset>(),
                 terrainTextureAssets.Missing,
                 Array.Empty<TerrainTextureLoadIssue>());
         var worldScenery = options.LoadWorldScenery
-            ? new RouteWorldSceneryLoader().Load(store, assets.RouteRoot, worldTiles)
+            ? Measure("WORLD scenery loading", () => new RouteWorldSceneryLoader().Load(store, assets.RouteRoot, worldTiles))
             : new RouteWorldSceneryLoadResult(
                 Array.Empty<LoadedWorldSceneryTile>(),
                 worldTiles.Missing,
                 Array.Empty<RouteWorldSceneryIssue>());
-        var validation = RouteValidationReport.Build(database, network, terrainTiles, terrainMeshes, trackShapeAssets, trackShapeMeshes, worldTiles, worldScenery, terrainTextures, trackItemPlacements);
+        var validation = Measure("route validation report", () => RouteValidationReport.Build(database, network, terrainTiles, terrainMeshes, trackShapeAssets, trackShapeMeshes, worldTiles, worldScenery, terrainTextures, trackItemPlacements));
+        Console.WriteLine($"[route-load] inventory: nodes={database.EnumerateNodes().Count()}, vectorPaths={network.VectorPaths.Count}, signalItems={database.TrackItems.Count(item => item?.Type == "signal")}, terrainTiles={terrainTiles.Found.Count}, worldTiles={worldTiles.Found.Count}, trackShapes={trackShapeAssets.Found.Count}");
 
         return new RouteLoadResult(
             metadata,

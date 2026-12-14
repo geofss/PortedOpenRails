@@ -21,12 +21,11 @@ public sealed class RouteStartVectorSelector
         var targetX = routeStart.TileX * TrackNetworkBuilder.TileSizeMeters + routeStart.X;
         var targetZ = routeStart.TileZ * TrackNetworkBuilder.TileSizeMeters + routeStart.Z;
 
-        return Array.AsReadOnly(network.VectorPaths
-            .Where(path => path.ConnectedNodeIndices.Count == 2)
-            .OrderBy(path => DistanceToRouteStart(path, targetX, targetZ))
-            .ThenByDescending(path => path.LengthMeters)
-            .Take(maximumResults)
-            .ToArray());
+        return SelectTopNearest(
+            network.VectorPaths,
+            path => path.ConnectedNodeIndices.Count == 2,
+            path => DistanceToRouteStart(path, targetX, targetZ),
+            maximumResults);
     }
 
     /// <summary>Ranks TDB vectors by proximity to the first point of a native .pat path.</summary>
@@ -40,12 +39,60 @@ public sealed class RouteStartVectorSelector
         if (maximumResults <= 0)
             throw new ArgumentOutOfRangeException(nameof(maximumResults));
         var (targetX, targetZ) = GetWorldPosition(pathStart);
-        return Array.AsReadOnly(network.VectorPaths
-            .Where(path => path.ConnectedNodeIndices.Count == 2)
-            .OrderBy(path => DistanceToStart(path, targetX, targetZ))
-            .ThenByDescending(path => path.LengthMeters)
-            .Take(maximumResults)
-            .ToArray());
+        return SelectTopNearest(
+            network.VectorPaths,
+            path => path.ConnectedNodeIndices.Count == 2,
+            path => DistanceToStart(path, targetX, targetZ),
+            maximumResults);
+    }
+
+    private readonly record struct RankedPath(
+        TrackVectorPath Path,
+        double Distance,
+        double Length,
+        int OriginalIndex);
+
+    /// <summary>
+    /// Keeps only the best K candidates while scanning the network once.
+    /// This changes route-start selection from sorting every vector (O(N log N))
+    /// to bounded O(N log K) work, with the same distance/length/source-order ranking.
+    /// </summary>
+    private static IReadOnlyList<TrackVectorPath> SelectTopNearest(
+        IReadOnlyList<TrackVectorPath> paths,
+        Func<TrackVectorPath, bool> predicate,
+        Func<TrackVectorPath, double> distanceSelector,
+        int maximumResults)
+    {
+        var worstFirst = Comparer<RankedPath>.Create(static (left, right) =>
+        {
+            var comparison = right.Distance.CompareTo(left.Distance);
+            if (comparison != 0) return comparison;
+            comparison = left.Length.CompareTo(right.Length);
+            if (comparison != 0) return comparison;
+            return right.OriginalIndex.CompareTo(left.OriginalIndex);
+        });
+        var candidates = new PriorityQueue<RankedPath, RankedPath>(worstFirst);
+
+        for (var index = 0; index < paths.Count; index++)
+        {
+            var path = paths[index];
+            if (!predicate(path))
+                continue;
+
+            var candidate = new RankedPath(path, distanceSelector(path), path.LengthMeters, index);
+            candidates.Enqueue(candidate, candidate);
+            if (candidates.Count > maximumResults)
+                candidates.Dequeue();
+        }
+
+        var ordered = candidates.UnorderedItems
+            .Select(item => item.Element)
+            .OrderBy(candidate => candidate.Distance)
+            .ThenByDescending(candidate => candidate.Length)
+            .ThenBy(candidate => candidate.OriginalIndex)
+            .Select(candidate => candidate.Path)
+            .ToArray();
+        return Array.AsReadOnly(ordered);
     }
 
     /// <summary>Determines which TDB endpoint matches a native .pat path start.</summary>

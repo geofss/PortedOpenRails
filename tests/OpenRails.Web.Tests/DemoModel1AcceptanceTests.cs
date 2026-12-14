@@ -38,7 +38,8 @@ public sealed class DemoModel1AcceptanceTests
         Assert.False(metadata.Electrified);
         Assert.Equal(new RouteStartCoordinates(-6144, 15144, 877.176, -869.309), metadata.RouteStart);
 
-        var route = new RouteLoader().Load(store, routePath, metadata, RouteLoadOptions.ViewportStreaming);
+        var route = await new RouteLoader().LoadAsync(
+            store, routePath, metadata, RouteLoadOptions.ViewportStreaming);
 
         Assert.True(route.TrackDatabase.NodeCount > 1000,
             $"Expected the real SCE track database, got {route.TrackDatabase.NodeCount} nodes.");
@@ -167,6 +168,7 @@ public sealed class DemoModel1AcceptanceTests
         // decode ACE/DXT DDS pixels and verify the browser-facing RGBA8 payload.
         var rollingShapeLoader = new RollingStockShapeAssetLoader();
         var rollingShapeAssets = new List<TrackShapeAssetMesh>();
+        var rollingMeshesByUid = new Dictionary<int, TrackShapeAssetMesh>();
         var rollingTextureDiscoveries = new List<TrackShapeTextureAssetDiscovery>();
         uint rollingShapeIndex = 0;
         foreach (var car in operationalConsist.Cars.Where(car => !car.IsEndOfTrain))
@@ -183,6 +185,7 @@ public sealed class DemoModel1AcceptanceTests
             var asset = new TrackShapeAssetMesh(rollingShapeIndex++,
                 Path.GetFileName(reference.ShapeAssetPath), reference.ShapeAssetPath, mesh);
             rollingShapeAssets.Add(asset);
+            rollingMeshesByUid[car.Uid] = asset;
             rollingTextureDiscoveries.Add(new RollingStockTextureAssetLocator().Locate(
                 store, reference.Folder, new[] { asset }));
         }
@@ -197,9 +200,11 @@ public sealed class DemoModel1AcceptanceTests
         Assert.All(rollingTextureLoad.Loaded, texture =>
             Assert.Equal(AceTexturePixelFormat.Rgba8, texture.Texture.PixelFormat));
 
-        Assert.NotEmpty(route.TrackShapeMeshes.Textures.Loaded);
-        Assert.All(route.TrackShapeMeshes.Textures.Loaded, texture =>
-            Assert.Equal(AceTexturePixelFormat.Rgba8, texture.Texture.PixelFormat));
+        // Route loading uses ViewportStreaming: route-wide track-shape mesh
+        // and texture decoding must remain deferred until the camera requests
+        // visible assets. The rolling-stock texture chain above is tested eagerly.
+        Assert.Empty(route.TrackShapeMeshes.LoadedMeshes);
+        Assert.Empty(route.TrackShapeMeshes.Textures.Loaded);
 
         var consistLengthMeters = operationalConsist!.Cars
             .Where(car => !car.IsEndOfTrain)
@@ -220,6 +225,18 @@ public sealed class DemoModel1AcceptanceTests
             new[] { new TrackNetworkRouteSegment(selectedPath, IsReversed: false) },
             Array.Empty<string>(), selectedPath.LengthMeters);
         var pathStart = selectedPath.Sections[0].Start;
+
+        // Validate the exact runtime bridge from the authorized consist's
+        // original WagonShape files to renderable WebGL batches. Metadata-only
+        // asset discovery is not sufficient for a playable first frame.
+        var placementResult = new RollingStockTrackPlacementBuilder().Build(
+            operationalConsist, consistCatalog.CarAssets, rollingMeshesByUid, selectedPath);
+        Assert.Contains(placementResult.Placements, placement =>
+            placement.VehicleUid == operationalConsist.Cars.First(car => car.IsEngine).Uid);
+        var firstTrainGeometry = new TrackShapeRenderGeometryBuilder().BuildTextured(
+            placementResult.Placements, rollingTextureLoad.Loaded);
+        Assert.NotEmpty(firstTrainGeometry.Batches);
+        Assert.Contains(firstTrainGeometry.Batches, batch => batch.Vertices.Count >= 15 && batch.Indices.Count >= 3);
         var setupBuilder = new TrainConsistSimulationSetupBuilder();
         var followerSetup = setupBuilder.Build(
             operationalConsist, consistCatalog.CarAssets, selectedPath.LengthMeters,
