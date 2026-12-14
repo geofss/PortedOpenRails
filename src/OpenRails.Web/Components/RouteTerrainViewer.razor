@@ -978,6 +978,7 @@
                         $"terrain patches: {terrainPatchCount}; track/scenery batches: {trackBatchCount}; " +
                         $"TDB start node: {SessionStartTrackNodeIndex?.ToString() ?? "none"}; " +
                         (string.IsNullOrWhiteSpace(issueSummary) ? "No per-car asset error was reported." : $"Details: {issueSummary}");
+                    Console.WriteLine($"[renderer-load] INITIAL SCENE REJECTED: {renderError}");
                     await RefreshRendererDiagnosticsAsync();
                     await LoadingFailed.InvokeAsync(renderError);
                     await InvokeAsync(StateHasChanged);
@@ -1010,6 +1011,7 @@
                         $"uploaded textures {diagnostic.GetProperty("uploadedTerrainTextures")}; GL error {diagnostic.GetProperty("lastGlError")}.";
                 } catch { }
                 renderError = $"Terrain rendering failed: {ex.Message} ({details})";
+                Console.WriteLine($"[renderer-load] FIRST FRAME EXCEPTION: {renderError}");
                 await LoadingFailed.InvokeAsync(renderError);
                 await InvokeAsync(StateHasChanged);
             }
