@@ -1639,3 +1639,121 @@ body { display: block; place-items: initial; overflow-x: hidden; }
     padding: 0 !important;
     border: 0 !important;
 }
+
+
+/* PortedOpenRails rebuild: monochrome black/white interface. */
+:root {
+    color-scheme: dark;
+    --or-bg: #080808;
+    --or-panel: #141414;
+    --or-panel-raised: #1d1d1d;
+    --or-border: #555;
+    --or-border-strong: #888;
+    --or-text: #f4f4f4;
+    --or-muted: #bdbdbd;
+    --or-control: #242424;
+    --or-control-hover: #383838;
+    --or-accent: #fff;
+}
+html, body {
+    background: var(--or-bg) !important;
+    color: var(--or-text) !important;
+    color-scheme: dark;
+}
+body, .shell, .or-mainform-workspace, .or-mainform-selection,
+.or-mainform-details, .or-mainform-group, .or-mode-panel,
+.or-options-dialog, .or-options-page, .or-route-details,
+.or-content-panel, .or-mainform-command-groups {
+    background-color: var(--or-bg) !important;
+    color: var(--or-text) !important;
+}
+.or-mainform-group, .or-mainform-selection, .or-mainform-details,
+.or-options-dialog, .or-options-page, .or-mode-panel,
+.or-route-details, .or-content-panel, fieldset {
+    border-color: var(--or-border) !important;
+    box-shadow: none !important;
+}
+h1, h2, h3, h4, label, legend, dt, dd, p, li, summary,
+.or-mainform-heading, .or-mainform-heading span {
+    color: var(--or-text);
+}
+.hint, small, .muted, .or-muted {
+    color: var(--or-muted) !important;
+}
+button, input, select, textarea, .or-menu-command,
+.or-options-tabs button, .or-action-row button {
+    background: var(--or-control) !important;
+    color: var(--or-text) !important;
+    border: 1px solid var(--or-border-strong) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+button:hover:not(:disabled), .or-menu-command:hover:not(:disabled),
+.or-options-tabs button:hover:not(:disabled) {
+    background: var(--or-control-hover) !important;
+    border-color: #fff !important;
+}
+button:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid #fff !important;
+    outline-offset: 2px;
+}
+button:disabled, input:disabled, select:disabled {
+    color: #888 !important;
+    border-color: #444 !important;
+    opacity: .65;
+}
+.or-menu-command.primary, .or-action-row .primary,
+.or-options-tabs button[aria-selected="true"] {
+    background: #f2f2f2 !important;
+    color: #080808 !important;
+    border-color: #fff !important;
+    font-weight: 700;
+}
+.or-options-backdrop { background: rgb(0 0 0 / 82%) !important; }
+.or-options-dialog {
+    background: #101010 !important;
+    color: #fff !important;
+    border: 1px solid #888 !important;
+}
+.or-options-dialog .or-options-tabs {
+    border-color: #555 !important;
+}
+.or-options-page .hint,
+.or-options-dialog > .hint,
+.or-options-dialog > span.hint {
+    display: none !important;
+}
+.or-options-page input[type="range"] { accent-color: #fff; }
+input[type="checkbox"], input[type="radio"] { accent-color: #fff; }
+.or-simulation-loading {
+    background: #080808 !important;
+    color: #fff !important;
+    text-shadow: none !important;
+}
+.or-simulation-loading-track {
+    background: #171717 !important;
+    border: 1px solid #aaa !important;
+    box-shadow: none !important;
+}
+.or-simulation-loading-fill { background: #fff !important; }
+.or-track-monitor, .or-track-monitor li,
+.or-driving-instrument-strip, .or-driving-instrument-values div {
+    background: #141414 !important;
+    color: #f4f4f4 !important;
+    border-color: #555 !important;
+}
+.or-track-monitor *, .or-driving-instrument-values span,
+.or-driving-instrument-values strong { color: #f4f4f4 !important; }
+.or-driving-speedometer {
+    background: #050505 !important;
+    border-color: #888 !important;
+    color: #fff !important;
+}
+.error, [role="alert"] {
+    color: #fff !important;
+    border-color: #aaa !important;
+}
+a { color: #fff !important; text-decoration: underline; }
+table, th, td { border-color: #555 !important; }
