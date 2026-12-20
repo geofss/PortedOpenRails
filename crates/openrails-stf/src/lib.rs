@@ -152,10 +152,7 @@ impl StfTokenizer {
         }
 
         let mut contents = String::new();
-        loop {
-            let Some(ch) = self.read_char() else {
-                break;
-            };
+        while let Some(ch) = self.read_char() {
             if ch <= ' ' {
                 break;
             }
