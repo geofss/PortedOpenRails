@@ -12,7 +12,7 @@ The rebuild is restarting on the existing `main` branch with a strict **Rust + W
 - HTML/CSS are limited to the browser presentation surface. Any unavoidable browser bootstrap/interop must remain minimal and contain no simulator logic.
 - No prototypes, fake routes, fake trains, placeholder geometry, or scripted movement.
 
-**Current state:** repository and native-source audit is underway. The current `main` branch contains project documentation only; the Rust application source has not yet been added. No feature is being represented as complete.
+**Current state:** the Rust workspace and first STF token-stream subsystem are now on `main`. Its 10 native tests, Clippy checks, formatting check, and WebAssembly target compilation pass in CI. The STF subsystem remains IN PROGRESS; this is not yet a route loader or simulator.
 
 ## Original project and licensing
 
