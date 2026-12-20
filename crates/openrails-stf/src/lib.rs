@@ -718,7 +718,7 @@ impl<R: IncludeResolver> StfReader<R> {
         let opening = self.next_token()?;
         if opening.is_eof {
             self.add_warning(&opening, "Unexpected EOF while expecting a value block.");
-            return Ok(default.unwrap_or_else(|| panic!("block default must be supplied")));
+            return Err(StfError::at(&opening, "Missing value block and no default was supplied."));
         }
         if opening.is_block_end() && default.is_some() {
             self.pending = Some(opening);
@@ -726,7 +726,7 @@ impl<R: IncludeResolver> StfReader<R> {
         }
         if !opening.is_block_start() {
             self.add_warning(&opening, format!("Block not found; found '{}'.", opening.contents));
-            return Ok(default.unwrap_or_else(|| panic!("block default must be supplied")));
+            return Err(StfError::at(&opening, "Expected an opening parenthesis for a value block."));
         }
         let value = read(self, default)?;
         let mut depth = 0usize;
@@ -941,5 +941,60 @@ mod tests {
     fn must_match_is_case_insensitive() {
         let mut reader = StfReader::new("test.stf", "Tr_RouteFile", 1, NoIncludes);
         assert!(reader.must_match("tr_routefile").is_ok());
+    }
+
+    #[test]
+    fn reads_typed_values_and_preserves_closing_parenthesis() {
+        let mut reader = StfReader::new("values.stf", "42 )", 1, NoIncludes);
+        assert_eq!(reader.read_int(Some(7)).unwrap(), 42);
+        assert!(reader.peek_token().unwrap().is_block_end());
+        assert!(reader.next_token().unwrap().is_block_end());
+    }
+
+    #[test]
+    fn reads_float_with_native_unit_suffixes() {
+        let mut reader = StfReader::new("units.stf", "60mph 2.5km 120rpm", 1, NoIncludes);
+        assert!((reader.read_float(StfUnits::SpeedMps, None).unwrap() - 26.8224).abs() < 0.0001);
+        assert!((reader.read_float(StfUnits::DistanceM, None).unwrap() - 2500.0).abs() < 0.0001);
+        assert!((reader.read_float(StfUnits::FrequencyHz, None).unwrap() - 2.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn reads_boolean_forms() {
+        let mut reader = StfReader::new("bool.stf", "true 0 7 false", 1, NoIncludes);
+        assert!(reader.read_bool(None).unwrap());
+        assert!(!reader.read_bool(None).unwrap());
+        assert!(reader.read_bool(None).unwrap());
+        assert!(!reader.read_bool(None).unwrap());
+    }
+
+    #[test]
+    fn reads_first_value_from_a_block_and_consumes_the_rest() {
+        let mut reader = StfReader::new("block.stf", "( 12 ( ignored ) 13 ) After", 1, NoIncludes);
+        assert_eq!(reader.read_int_block(Some(0)).unwrap(), 12);
+        assert_eq!(reader.next_token().unwrap().contents, "After");
+    }
+
+    #[test]
+    fn reads_hexadecimal_values() {
+        let mut reader = StfReader::new("hex.stf", "0xFF ff", 1, NoIncludes);
+        assert_eq!(reader.read_hex(None).unwrap(), 255);
+        assert_eq!(reader.read_hex(None).unwrap(), 255);
+    }
+
+    #[test]
+    fn splits_simis_signature_without_losing_body_lines() {
+        let document = split_simis_document("SIMISA@@@@@@@@@@JINX0t1t\\nRoute ( Demo )\\n");
+        assert_eq!(document.signature.as_deref(), Some("SIMISA@@@@@@@@@@JINX0t1t"));
+        assert_eq!(document.first_body_line, 2);
+        assert_eq!(document.body, "Route ( Demo )\\n");
+    }
+
+    #[test]
+    fn accepts_files_without_a_simis_signature() {
+        let document = split_simis_document("Route ( Demo )");
+        assert_eq!(document.signature, None);
+        assert_eq!(document.first_body_line, 1);
+        assert_eq!(document.body, "Route ( Demo )");
     }
 }
