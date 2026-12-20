@@ -811,3 +811,57 @@ DIRECT PORTING ONLY.
 REAL OPEN RAILS SYSTEMS.
 REAL ROUTE DATA.
 VERIFIED BROWSER SIMULATION.
+
+
+======================================================================
+22. NEW OVERRIDING RULE — RUST + WEBASSEMBLY ONLY
+======================================================================
+
+This section was added on 2026-12-20 at the user's explicit direction. It overrides any earlier wording that implies .NET, C#, Blazor, or JavaScript may be used as application or simulator implementation layers.
+
+LANGUAGE AND RUNTIME POLICY:
+- The simulator, application state, route/content pipeline, parsing, simulation, physics, signalling, AI, UI state, audio state, and rendering implementation must be written in Rust.
+- The browser application must execute the Rust implementation compiled to WebAssembly.
+- Do not build the application on .NET, C#, Blazor, or another managed runtime.
+- Do not implement simulator behaviour, rendering, route parsing, or application business logic in JavaScript or TypeScript.
+- JavaScript is not an alternate implementation language. Use only the smallest unavoidable browser bootstrap/interop boundary when a browser API cannot be called directly from Rust/WASM. Keep that boundary mechanical, documented, and free of simulator logic.
+- HTML/CSS may provide the browser document and styling surface, but all application state transitions and control behaviour must be driven by Rust/WASM.
+- Prefer Rust browser/WASM bindings and browser APIs callable from Rust. Do not add a JS framework.
+- Do not introduce a second runtime to work around a missing Rust feature.
+
+RENDERING:
+- The renderer is Rust and WASM. Rust owns scene state, route-derived geometry, transforms, camera state, materials, visibility, resource lifetime, and render scheduling.
+- A browser graphics API such as WebGPU or WebGL may be the hardware interface, but it must be driven by Rust. It must not become a JavaScript renderer.
+- Select the graphics backend only after a documented capability and parity assessment. Do not choose one solely to make a demo appear.
+- Keep route, terrain, track, scenery, rolling stock, and simulation data contracts typed and owned by Rust.
+
+PORTING:
+- Original Open Rails is written in C#. C# is the authoritative behavioural reference, not an implementation language for this browser project.
+- Translate native algorithms and data contracts into Rust. Preserve units, ordering, state transitions, numerical semantics, error handling, and file-format behaviour.
+- Record the native source path, source revision, class/function, Rust destination, tests, and any browser-specific adaptation for every ported subsystem.
+- Do not mechanically translate source without understanding dependencies or silently replace native behaviour with simplified approximations.
+- Preserve required GPL-3.0 notices and source attribution for code derived from Open Rails. Review third-party asset and dependency licences separately.
+
+BUILD AND CI:
+- The authoritative build must use the Rust toolchain and compile the browser target to WebAssembly.
+- CI must not install or require the .NET SDK, C# compiler, Blazor tooling, or Node-based application build framework.
+- Node may be used only as a test harness or browser automation dependency if unavoidable; it must not implement application behaviour.
+- Test native Rust crates, wasm32 compilation, browser integration, real Demo Model 1 loading, and end-to-end simulation.
+- Remove or replace stale .NET-specific workflow steps only after the replacement Rust/WASM workflow is complete and verified. Do not leave CI claiming success when browser acceptance is skipped.
+
+GIT:
+- Work directly on the existing main branch.
+- Never create another branch, temporary branch, worktree branch, or PR branch.
+- Do not switch to an old feature branch.
+- Never force-push or rewrite main history without explicit permission.
+- Make logical, verified commits to main only.
+
+CURRENT RESTART STATE:
+- The main branch currently contains README.md and Important_Work.txt only.
+- No Rust application source or Cargo workspace exists on main at the time of this addendum.
+- The prior .NET/Blazor description in README is obsolete and must not be used as an implementation requirement.
+- The Demo Model 1 release asset is preserved separately as a GitHub release asset. Do not move it into Git history or delete it.
+- The old CI run #3631 failed before build because the workflow attempted to create .tools/dotnet/dotnet without creating the parent directory. This is a confirmed historical failure, but the old .NET workflow is not the target architecture.
+- First build a source-backed Rust/WASM implementation plan and dependency map. Then port real subsystems in dependency order with tests. Do not create an empty scaffold or visual prototype and call it a restart.
+
+This section is an explicit overriding rule. If any earlier section conflicts with it, follow this section and the user's latest direction.
