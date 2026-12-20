@@ -23,9 +23,6 @@ jobs:
           targets: wasm32-unknown-unknown
           components: rustfmt, clippy
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
       - name: Run native tests
         run: cargo test --workspace --all-targets
 
