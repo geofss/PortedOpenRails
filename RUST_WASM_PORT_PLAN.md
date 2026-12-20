@@ -159,3 +159,34 @@ Track every workstream using only:
 - VERIFIED COMPLETE
 
 A system becomes VERIFIED COMPLETE only after implementation, integration, unit tests, browser tests and relevant Demo Model 1 validation all pass with evidence. Do not report completion percentages as a substitute.
+
+
+## 12. First implementation milestone — STF token stream (IN PROGRESS)
+
+The first Rust subsystem is committed on main:
+
+- Workspace: root Cargo workspace.
+- Crate: `crates/openrails-stf`.
+- Implementation: `StfTokenizer`, `StfToken`, source locations, stable EOF, quoted strings, concatenation, escape handling, `StfReader` preprocessing, comments, skip blocks, include resolver interface, include cycle detection, and an in-memory resolver for tests.
+- No C#, .NET, Blazor, or JavaScript simulator implementation was added.
+- The browser-specific route-storage implementation of `IncludeResolver` has not yet been connected.
+
+**Verified CI run:** Rust and WebAssembly workflow run `50611999442`, on commit `df2bb01f3b63caeb0bf1e869e51fb985631b8980`.
+
+- `cargo fmt --all -- --check`: passed.
+- `cargo test --workspace --all-targets`: passed, 10 tests.
+- `cargo clippy --workspace --all-targets -- -D warnings`: passed.
+- `cargo check -p openrails-stf --target wasm32-unknown-unknown`: passed.
+
+This verifies the crate's current native tests, lint checks, and WASM compilation only. It does **not** mean the full native STFReader has been ported or that route files are loadable yet.
+
+Still required before this subsystem can be VERIFIED COMPLETE:
+- SIMIS header handling integrated with actual route-file loading.
+- Typed numeric readers, booleans, vectors, colours, and native unit suffix conversion.
+- ParseFile/ParseBlock token dispatch and full block/tree semantics.
+- Native-compatible step-back and peek behaviour where required by real parsers.
+- Recursive include handling through the browser virtual filesystem with route-root containment.
+- Differential tests against native Open Rails fixtures and malformed-file cases.
+- Real Demo Model 1 STF file validation.
+
+Status: IN PROGRESS.
