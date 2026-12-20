@@ -1,30 +1,42 @@
-# PortedOpenRails- alpha v1.4 🚂🌍
+# PortedOpenRails — Rust + WebAssembly rebuild
 
-**We are complete rebuilding..**
+**A direct browser port of Open Rails.**
 
-**Open Rails, ported to run in web browser**
+The rebuild is restarting on the existing `main` branch with a strict **Rust + WebAssembly-only implementation**.
 
-**This port is now and will rendering in Rust + WASM soon and The First Release will also launch soon!**
+## Architecture
 
-This port uses **Rust + WASM**
+- Rust owns simulator logic, route parsing and storage, simulation state, physics, signalling, rendering, input, and application behaviour.
+- The Rust application is compiled to WebAssembly for browser execution.
+- No .NET, C#, Blazor, JavaScript simulator, or JavaScript renderer.
+- HTML/CSS are limited to the browser presentation surface. Any unavoidable browser bootstrap/interop must remain minimal and contain no simulator logic.
+- No prototypes, fake routes, fake trains, placeholder geometry, or scripted movement.
 
-> This is early-release (Beta) version, you may encounter bugs or unfinished implementations, don't worry we will surely complete it.
+**Current state:** repository and native-source audit is underway. The current `main` branch contains project documentation only; the Rust application source has not yet been added. No feature is being represented as complete.
 
 ## Original project and licensing
 
-Open Rails: https://github.com/openrails/openrails
+Open Rails source: https://github.com/openrails/openrails
 
-Open Rails is licensed under **GPL-3.0**. Any source copied or modified for this project must retain its copyright and license notices, and derivative distributions must comply with the GPL-3.0, check each component's notices before porting it.
+Open Rails is licensed under **GNU GPL-3.0**. Ported or adapted source must preserve applicable copyright and licence notices and comply with GPL-3.0 distribution requirements. Dependencies and assets must be reviewed separately.
 
 ## Demo Model 1 permission and attribution
 
-The Open Rails Management Team has granted permission to use Demo Model 1 to test this browser port and to distribute it to users, subject to acknowledging the copyright of Making Tracks Ltd. The required acknowledgement and handling conditions are in [Demo Model 1 attribution and permission](docs/DEMO_MODEL_1_ATTRIBUTION.md).
+The Open Rails Management Team granted permission to use and distribute Demo Model 1 for this project, subject to acknowledging the copyright of **Making Tracks Ltd.** The preserved release asset is published under the `demorouteassets` release. The release description contains the required attribution.
+
+Demo Model 1 © Making Tracks Ltd. Used and distributed with permission from the Open Rails Management Team.
+
+## Development rules
+
+- Work only on the existing `main` branch. Do not create branches.
+- Port actual Open Rails behaviour; do not substitute prototypes.
+- Derive implementation from the original native source and record source mappings.
+- Test Rust crates, the WASM build, browser behaviour, and the real Demo Model 1 route.
+- Do not publish a rebuilt application until the full release gate is met and release is explicitly approved.
 
 ## Contributors
 
-- **ChatGPT** — assists me a lot while working this project as I'm a basic coder and doesn't understand most of this thingys..
-- **Me (geofss)** - I'm the tester here, tests stuffs like I'm in chemistry lab lol.
-  
-## Status
+- **ChatGPT** — assisted with project planning, source analysis, and implementation work.
+- **geofss** — project owner and tester.
 
-Released beta version, still has many implementations before full release of the port.
+See [Important_Work.txt](Important_Work.txt) for the complete project specification and [RUST_WASM_PORT_PLAN.md](RUST_WASM_PORT_PLAN.md) for the current restart audit and source map.
