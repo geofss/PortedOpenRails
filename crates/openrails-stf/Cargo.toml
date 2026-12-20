@@ -1,0 +1,11 @@
+[package]
+name = "openrails-stf"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Rust port of the Open Rails STF tokenizer and token-stream preprocessor"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
