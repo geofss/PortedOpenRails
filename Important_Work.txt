@@ -7,6 +7,13 @@ Real-route acceptance target: Authorized Demo Model 1
 Development mode: Terminal-first, source-driven, evidence-based
 
 ======================================================================
+-1. THE BIGGEST RULE EVER: No stopping on small commits
+======================================================================
+
+No stopping till this full are completed.
+
+
+======================================================================
 0. ABSOLUTE RULE: NO PROTOTYPES — DIRECT PORTING ONLY
 ======================================================================
 
