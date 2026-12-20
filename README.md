@@ -5,6 +5,8 @@
 
 **Open Rails, ported to run in web browser**
 
+**This port is now and will rendering in Rust + WASM soon and The First Release will also launch soon!**
+
 This port uses **.NET 10 Blazor WebAssembly**
 
 > This is early-release (Beta) version, you may encounter bugs or unfinished implementations, don't worry we will surely complete it.
