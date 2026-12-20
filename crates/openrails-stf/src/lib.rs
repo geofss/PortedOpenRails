@@ -578,6 +578,239 @@ fn normalize_path(path: &str) -> String {
     parts.join("/")
 }
 
+
+/// Native Open Rails STF numeric unit families. Values are converted into the
+/// internal units documented by the original STFReader implementation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StfUnits {
+    None,
+    MassKg,
+    DistanceM,
+    SpeedMps,
+    SpeedMph,
+    TimeSeconds,
+    TimeMinutes,
+    TimeHours,
+    VolumeLitres,
+    ForceNewtons,
+    PowerWatts,
+    VoltageVolts,
+    CurrentAmps,
+    FrequencyHz,
+    AngleRadians,
+    EnergyJoules,
+    PressurePsi,
+    PressureInHg,
+    TemperatureCelsius,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SimisDocument {
+    pub signature: Option<String>,
+    pub body: String,
+    pub first_body_line: usize,
+}
+
+/// Split an STF file into its SIMIS signature and parseable body. Native
+/// STFReader consumes the first line for file-backed input, but not for an
+/// already-open stream. This helper models the file-backed case explicitly.
+pub fn split_simis_document(source: &str) -> SimisDocument {
+    let mut lines = source.split_inclusive('\\n');
+    let first = lines.next().unwrap_or_default();
+    let signature = first.trim_end_matches(['\\r', '\\n']);
+    let has_signature = signature.starts_with("SIMISA") || signature.starts_with("SIMIS");
+    if has_signature {
+        SimisDocument {
+            signature: Some(signature.to_owned()),
+            body: lines.collect(),
+            first_body_line: 2,
+        }
+    } else {
+        SimisDocument {
+            signature: None,
+            body: source.to_owned(),
+            first_body_line: 1,
+        }
+    }
+}
+
+impl<R: IncludeResolver> StfReader<R> {
+    /// Inspect the next preprocessed token without consuming it.
+    pub fn peek_token(&mut self) -> Result<StfToken, StfError> {
+        if let Some(token) = &self.pending {
+            return Ok(token.clone());
+        }
+        let token = self.next_token()?;
+        self.pending = Some(token.clone());
+        Ok(token)
+    }
+
+    /// Read a string exactly as a native ReadString call does: comments are
+    /// handled by the normal token stream unless a consumer uses raw mode.
+    pub fn read_string(&mut self) -> Result<String, StfError> {
+        Ok(self.next_token()?.contents)
+    }
+
+    pub fn read_int(&mut self, default: Option<i32>) -> Result<i32, StfError> {
+        self.read_numeric("int", default, |s| s.parse::<i32>().ok())
+    }
+
+    pub fn read_uint(&mut self, default: Option<u32>) -> Result<u32, StfError> {
+        self.read_numeric("uint", default, |s| s.parse::<u32>().ok())
+    }
+
+    pub fn read_hex(&mut self, default: Option<u32>) -> Result<u32, StfError> {
+        self.read_numeric("hex", default, |s| {
+            let value = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s);
+            u32::from_str_radix(value, 16).ok()
+        })
+    }
+
+    pub fn read_double(&mut self, default: Option<f64>) -> Result<f64, StfError> {
+        self.read_numeric("double", default, |s| s.parse::<f64>().ok())
+    }
+
+    pub fn read_float(&mut self, units: StfUnits, default: Option<f32>) -> Result<f32, StfError> {
+        let token = self.peek_token()?;
+        if token.is_eof || token.is_block_end() {
+            if let Some(value) = default {
+                self.add_warning(&token, format!("Expected a float; using default {value}."));
+                return Ok(value);
+            }
+        }
+        let token = self.next_token()?;
+        let raw = token.contents.trim_end_matches(',');
+        match convert_stf_unit(raw, units) {
+            Some(value) => Ok(value as f32),
+            None => {
+                self.add_warning(&token, format!("Cannot parse STF float '{}'.", token.contents));
+                Ok(default.unwrap_or(0.0))
+            }
+        }
+    }
+
+    pub fn read_bool(&mut self, default: Option<bool>) -> Result<bool, StfError> {
+        let token = self.peek_token()?;
+        if token.is_eof || token.is_block_end() {
+            return Ok(default.unwrap_or(false));
+        }
+        let token = self.next_token()?;
+        match token.contents.to_ascii_lowercase().as_str() {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            value => Ok(value.parse::<i32>().map(|n| n != 0).unwrap_or(default.unwrap_or(false))),
+        }
+    }
+
+    pub fn read_float_block(&mut self, units: StfUnits, default: Option<f32>) -> Result<f32, StfError> {
+        self.read_block_value(default, |reader, fallback| reader.read_float(units, fallback))
+    }
+
+    pub fn read_int_block(&mut self, default: Option<i32>) -> Result<i32, StfError> {
+        self.read_block_value(default, |reader, fallback| reader.read_int(fallback))
+    }
+
+    fn read_block_value<T: Copy>(
+        &mut self,
+        default: Option<T>,
+        read: impl FnOnce(&mut Self, Option<T>) -> Result<T, StfError>,
+    ) -> Result<T, StfError> {
+        let opening = self.next_token()?;
+        if opening.is_eof {
+            self.add_warning(&opening, "Unexpected EOF while expecting a value block.");
+            return Ok(default.unwrap_or_else(|| panic!("block default must be supplied")));
+        }
+        if opening.is_block_end() && default.is_some() {
+            self.pending = Some(opening);
+            return Ok(default.expect("checked"));
+        }
+        if !opening.is_block_start() {
+            self.add_warning(&opening, format!("Block not found; found '{}'.", opening.contents));
+            return Ok(default.unwrap_or_else(|| panic!("block default must be supplied")));
+        }
+        let value = read(self, default)?;
+        let mut depth = 0usize;
+        loop {
+            let token = self.next_token()?;
+            if token.is_eof {
+                self.add_warning(&opening, "Unexpected EOF while closing a value block.");
+                break;
+            }
+            if token.is_block_start() {
+                depth += 1;
+            } else if token.is_block_end() {
+                if depth == 0 { break; }
+                depth -= 1;
+            }
+        }
+        Ok(value)
+    }
+
+    fn read_numeric<T: Copy>(
+        &mut self,
+        description: &str,
+        default: Option<T>,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<T, StfError> {
+        let token = self.peek_token()?;
+        if token.is_eof || token.is_block_end() {
+            if let Some(value) = default {
+                self.add_warning(&token, format!("Expected {description}; using default."));
+                return Ok(value);
+            }
+        }
+        let token = self.next_token()?;
+        let value = token.contents.trim_end_matches(',');
+        if let Some(parsed) = parse(value) {
+            Ok(parsed)
+        } else {
+            self.add_warning(&token, format!("Cannot parse {description} constant '{}'.", token.contents));
+            default.ok_or_else(|| StfError::at(&token, format!("Invalid {description} constant.")))
+        }
+    }
+}
+
+/// Convert a numeric STF constant and its optional suffix to native OR units.
+/// This covers the unit families needed by common route, track and rolling
+/// stock data. Unknown suffixes are reported by the caller as parse warnings.
+pub fn convert_stf_unit(input: &str, units: StfUnits) -> Option<f64> {
+    let input = input.trim();
+    let split = input.find(|c: char| !(c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | ',' | 'e' | 'E')))
+        .unwrap_or(input.len());
+    let number = input[..split].trim_end_matches(',');
+    let suffix = input[split..].trim().to_ascii_lowercase();
+    let value = number.parse::<f64>().ok()?;
+    let factor = match units {
+        StfUnits::None => 1.0,
+        StfUnits::MassKg => match suffix.as_str() { "" | "kg" => 1.0, "lb" => 0.45359237, "t" => 1000.0, "t-uk" => 1016.05, "t-us" => 907.18474, _ => return None },
+        StfUnits::DistanceM => match suffix.as_str() { "" | "m" => 1.0, "cm" => 0.01, "mm" => 0.001, "km" => 1000.0, "ft" => 0.3048, "in" => 0.0254, "in/2" => 0.0127, _ => return None },
+        StfUnits::SpeedMps | StfUnits::SpeedMph => match suffix.as_str() {
+            "" if units == StfUnits::SpeedMph => 0.44704,
+            "" | "m/s" => 1.0, "cm/s" => 0.01, "mm/s" => 0.001, "mph" => 0.44704, "ft/s" => 0.3048, "in/s" => 0.0254,
+            "kph" | "km/h" | "kmph" | "kmh" => 0.27777778, _ => return None
+        },
+        StfUnits::TimeSeconds | StfUnits::TimeMinutes | StfUnits::TimeHours => match suffix.as_str() {
+            "" if units == StfUnits::TimeMinutes => 60.0, "" if units == StfUnits::TimeHours => 3600.0,
+            "" | "s" => 1.0, "m" => 60.0, "h" => 3600.0, _ => return None
+        },
+        StfUnits::VolumeLitres => match suffix.as_str() { "" | "l" => 1.0, "*(ft^3)" | "ft^3" => 28.3168, "*(in^3)" | "in^3" => 0.0163871, "*(m^3)" | "m^3" => 1000.0, "g-uk" => 4.54609, "g-us" | "gal" | "gals" => 3.78541, _ => return None },
+        StfUnits::ForceNewtons => match suffix.as_str() { "" | "n" => 1.0, "kn" => 1000.0, "lbf" | "lb" => 4.44822162, _ => return None },
+        StfUnits::PowerWatts => match suffix.as_str() { "" | "w" => 1.0, "kw" => 1000.0, "hp" => 745.699872, _ => return None },
+        StfUnits::VoltageVolts => match suffix.as_str() { "" | "v" => 1.0, "kv" => 1000.0, _ => return None },
+        StfUnits::CurrentAmps => match suffix.as_str() { "" | "a" | "amps" => 1.0, _ => return None },
+        StfUnits::FrequencyHz => match suffix.as_str() { "" | "hz" | "rps" => 1.0, "rpm" => 1.0 / 60.0, _ => return None },
+        StfUnits::AngleRadians => match suffix.as_str() { "" | "rad" => 1.0, "deg" => 0.0174533, _ => return None },
+        StfUnits::EnergyJoules => match suffix.as_str() { "" | "j" => 1.0, "kj" => 1000.0, "mj" => 1_000_000.0, "wh" => 3600.0, "kwh" => 3_600_000.0, _ => return None },
+        StfUnits::PressurePsi => match suffix.as_str() { "" | "psi" => 1.0, "bar" => 14.5037738, "inhg" => 0.4911542, "cmhg" => 0.1933672, "kpa" => 0.145037738, _ => return None },
+        StfUnits::PressureInHg => match suffix.as_str() { "" => 0.4911542, "psi" => 1.0, "bar" => 14.5037738, "inhg" => 0.4911542, "kpa" => 0.145037738, _ => return None },
+        StfUnits::TemperatureCelsius => match suffix.as_str() { "" | "degc" => 1.0, "degf" => (value - 32.0) * (100.0 / 180.0) / value.max(1.0), _ => return None },
+    };
+    let converted = if units == StfUnits::TemperatureCelsius && suffix == "degf" {
+        (value - 32.0) * (100.0 / 180.0)
+    } else { value * factor };
+    Some(converted)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
