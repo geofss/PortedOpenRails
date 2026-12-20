@@ -167,18 +167,17 @@ impl RustWebGlRenderer {
         })
     }
 
-    /// Add a named scene batch. Input vertices use the simulator geometry format:
-    /// five floats per vertex (XYZ position and UV). Rust calculates smooth
-    /// vertex normals from triangle topology before uploading the GPU buffer.
+    /// Add a named scene batch. Each vertex is eight floats: XYZ position,
+    /// XYZ normal and UV. Indices are triangle-list indices.
     pub fn add_mesh(&mut self, id: String, vertices: &[f32], indices: &[u32],
         red: f32, green: f32, blue: f32, alpha: f32) -> Result<(), JsValue> {
         if id.is_empty() || self.batches.iter().any(|b| b.id == id) {
             return Err(JsValue::from_str("Scene batch id must be unique and non-empty"));
         }
-        if vertices.is_empty() || vertices.len()%5 != 0 || indices.is_empty() || indices.len()%3 != 0 {
-            return Err(JsValue::from_str("Mesh requires XYZ+UV vertices (5 floats) and triangle indices"));
+        if vertices.is_empty() || vertices.len()%8 != 0 || indices.is_empty() || indices.len()%3 != 0 {
+            return Err(JsValue::from_str("Mesh requires 8-float vertices and triangle indices"));
         }
-        let vertex_count = vertices.len()/5;
+        let vertex_count = vertices.len()/8;
         if vertices.iter().any(|v| !v.is_finite()) || indices.iter().any(|i| *i as usize >= vertex_count) {
             return Err(JsValue::from_str("Mesh contains non-finite data or invalid indices"));
         }
@@ -188,35 +187,7 @@ impl RustWebGlRenderer {
         let vertex_buffer = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("Vertex buffer allocation failed"))?;
         let index_buffer = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("Index buffer allocation failed"))?;
         let vao = self.gl.create_vertex_array().ok_or_else(|| JsValue::from_str("Vertex array allocation failed"))?;
-        let mut packed_vertices = vec![0.0_f32; vertex_count * 8];
-        for (index, vertex) in vertices.chunks_exact(5).enumerate() {
-            let base = index * 8;
-            packed_vertices[base..base+3].copy_from_slice(&vertex[0..3]);
-            packed_vertices[base+6..base+8].copy_from_slice(&vertex[3..5]);
-        }
-        // Accumulate area-weighted face normals, then normalize once per vertex.
-        for triangle in indices.chunks_exact(3) {
-            let a = triangle[0] as usize * 8;
-            let b = triangle[1] as usize * 8;
-            let c = triangle[2] as usize * 8;
-            let ab = [packed_vertices[b]-packed_vertices[a], packed_vertices[b+1]-packed_vertices[a+1], packed_vertices[b+2]-packed_vertices[a+2]];
-            let ac = [packed_vertices[c]-packed_vertices[a], packed_vertices[c+1]-packed_vertices[a+1], packed_vertices[c+2]-packed_vertices[a+2]];
-            let normal = [
-                ab[1]*ac[2]-ab[2]*ac[1],
-                ab[2]*ac[0]-ab[0]*ac[2],
-                ab[0]*ac[1]-ab[1]*ac[0],
-            ];
-            for vertex in [a,b,c] {
-                packed_vertices[vertex+3] += normal[0];
-                packed_vertices[vertex+4] += normal[1];
-                packed_vertices[vertex+5] += normal[2];
-            }
-        }
-        for vertex in packed_vertices.chunks_exact_mut(8) {
-            let normal = normalize([vertex[3],vertex[4],vertex[5]]);
-            vertex[3..6].copy_from_slice(&normal);
-        }
-        let vertex_view = unsafe { Float32Array::view(&packed_vertices) };
+        let vertex_view = unsafe { Float32Array::view(vertices) };
         let index_view = unsafe { Uint32Array::view(indices) };
         self.gl.bind_vertex_array(Some(&vao));
         self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&vertex_buffer));
