@@ -6,10 +6,10 @@
 #![forbid(unsafe_code)]
 
 use openrails_sbr::SbrFile;
-use openrails_trackdb::TrackDatabase;
 use openrails_stf::{
     IncludeResolver, ResolvedStfSource, SimisDocument, StfError, StfReader, split_simis_document,
 };
+use openrails_trackdb::TrackDatabase;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -156,10 +156,12 @@ impl RouteFileIndex {
         let normalized = normalize_route_path(path)?;
         let resolver = RouteStfResolver::new(Arc::new(self.clone()));
         let mut reader = resolver.open_reader(&normalized)?;
-        let document = reader.read_tree().map_err(|error| RouteFsError::InvalidStf {
-            path: normalized.clone(),
-            message: error.to_string(),
-        })?;
+        let document = reader
+            .read_tree()
+            .map_err(|error| RouteFsError::InvalidStf {
+                path: normalized.clone(),
+                message: error.to_string(),
+            })?;
         TrackDatabase::parse(&document).map_err(|error| RouteFsError::InvalidTrackDatabase {
             path: normalized,
             message: error.to_string(),
@@ -437,7 +439,6 @@ mod tests {
         };
         assert_eq!(text.as_bytes(), b"Route ( Demo )");
     }
-
 
     #[test]
     fn loads_track_database_through_route_index_and_simis_header() {
