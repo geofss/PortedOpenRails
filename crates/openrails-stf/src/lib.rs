@@ -602,6 +602,19 @@ pub enum StfUnits {
     PressurePsi,
     PressureInHg,
     TemperatureCelsius,
+    AreaSquareMetres,
+    VolumeCubicFeet,
+    MassRatePoundsPerHour,
+    StiffnessNewtonsPerMetre,
+    ResistanceNewtonsPerMetrePerSecond,
+    PressureRatePsiPerSecond,
+    PressureRateInHgPerSecond,
+    EnergyDensityKjPerKg,
+    TemperatureDifferenceCelsius,
+    RotationalInertiaKgM2,
+    ResistanceDavisC,
+    ForceRateNewtonsPerSecond,
+    PowerRateWattsPerSecond,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -780,8 +793,11 @@ pub fn convert_stf_unit(input: &str, units: StfUnits) -> Option<f64> {
     let number = input[..split].trim_end_matches(',');
     let suffix = input[split..].trim().to_ascii_lowercase();
     let value = number.parse::<f64>().ok()?;
+    if units == StfUnits::None {
+        return suffix.is_empty().then_some(value);
+    }
     let factor = match units {
-        StfUnits::None => 1.0,
+        StfUnits::None => unreachable!("handled above"),
         StfUnits::MassKg => match suffix.as_str() { "" | "kg" => 1.0, "lb" => 0.45359237, "t" => 1000.0, "t-uk" => 1016.05, "t-us" => 907.18474, _ => return None },
         StfUnits::DistanceM => match suffix.as_str() { "" | "m" => 1.0, "cm" => 0.01, "mm" => 0.001, "km" => 1000.0, "ft" => 0.3048, "in" => 0.0254, "in/2" => 0.0127, _ => return None },
         StfUnits::SpeedMps | StfUnits::SpeedMph => match suffix.as_str() {
@@ -793,8 +809,13 @@ pub fn convert_stf_unit(input: &str, units: StfUnits) -> Option<f64> {
             "" if units == StfUnits::TimeMinutes => 60.0, "" if units == StfUnits::TimeHours => 3600.0,
             "" | "s" => 1.0, "m" => 60.0, "h" => 3600.0, _ => return None
         },
+        StfUnits::AreaSquareMetres => match suffix.as_str() { "" | "*(ft^2)" | "ft^2" => 0.09290304, "*(m^2)" | "m^2" => 1.0, _ => return None },
         StfUnits::VolumeLitres => match suffix.as_str() { "" | "l" => 1.0, "*(ft^3)" | "ft^3" => 28.3168, "*(in^3)" | "in^3" => 0.0163871, "*(m^3)" | "m^3" => 1000.0, "g-uk" => 4.54609, "g-us" | "gal" | "gals" => 3.78541, _ => return None },
+        StfUnits::VolumeCubicFeet => match suffix.as_str() { "" | "*(ft^3)" | "ft^3" => 1.0, "*(in^3)" | "in^3" => 0.000578703704, "*(m^3)" | "m^3" => 35.3146667, "l" => 0.0353146667, "g-uk" => 0.16054372, "g-us" | "gal" | "gals" => 0.133680556, _ => return None },
+        StfUnits::MassRatePoundsPerHour => match suffix.as_str() { "" | "lb/h" => 1.0, "kg/h" => 2.20462, "g/h" => 0.00220462, _ => return None },
         StfUnits::ForceNewtons => match suffix.as_str() { "" | "n" => 1.0, "kn" => 1000.0, "lbf" | "lb" => 4.44822162, _ => return None },
+        StfUnits::StiffnessNewtonsPerMetre => match suffix.as_str() { "" | "n/m" => 1.0, _ => return None },
+        StfUnits::ResistanceNewtonsPerMetrePerSecond => match suffix.as_str() { "" | "n/m/s" | "ns/m" => 1.0, "lbf/mph" => 9.9503884, _ => return None },
         StfUnits::PowerWatts => match suffix.as_str() { "" | "w" => 1.0, "kw" => 1000.0, "hp" => 745.699872, _ => return None },
         StfUnits::VoltageVolts => match suffix.as_str() { "" | "v" => 1.0, "kv" => 1000.0, _ => return None },
         StfUnits::CurrentAmps => match suffix.as_str() { "" | "a" | "amps" => 1.0, _ => return None },
@@ -803,9 +824,21 @@ pub fn convert_stf_unit(input: &str, units: StfUnits) -> Option<f64> {
         StfUnits::EnergyJoules => match suffix.as_str() { "" | "j" => 1.0, "kj" => 1000.0, "mj" => 1_000_000.0, "wh" => 3600.0, "kwh" => 3_600_000.0, _ => return None },
         StfUnits::PressurePsi => match suffix.as_str() { "" | "psi" => 1.0, "bar" => 14.5037738, "inhg" => 0.4911542, "cmhg" => 0.1933672, "kpa" => 0.145037738, _ => return None },
         StfUnits::PressureInHg => match suffix.as_str() { "" => 0.4911542, "psi" => 1.0, "bar" => 14.5037738, "inhg" => 0.4911542, "kpa" => 0.145037738, _ => return None },
-        StfUnits::TemperatureCelsius => match suffix.as_str() { "" | "degc" => 1.0, "degf" => (value - 32.0) * (100.0 / 180.0) / value.max(1.0), _ => return None },
+        StfUnits::PressureRatePsiPerSecond | StfUnits::PressureRateInHgPerSecond => match suffix.as_str() {
+            "" if units == StfUnits::PressureRateInHgPerSecond => 0.4911542,
+            "" | "psi/s" => 1.0, "psi/min" => 1.0 / 60.0, "inhg/s" => 0.4911542,
+            "cmhg/s" => 0.1933672, "bar/s" => 14.5037738, "bar/min" => 14.5037738 / 60.0, "kpa/s" => 0.145,
+            _ => return None
+        },
+        StfUnits::EnergyDensityKjPerKg => match suffix.as_str() { "" | "kj/kg" | "j/g" => 1.0, "btu/lb" => 2.326, _ => return None },
+        StfUnits::TemperatureDifferenceCelsius => match suffix.as_str() { "" | "degc" => 1.0, "degf" => 100.0 / 180.0, _ => return None },
+        StfUnits::RotationalInertiaKgM2 => match suffix.as_str() { "" => 1.0, _ => return None },
+        StfUnits::ResistanceDavisC => match suffix.as_str() { "" | "nm/s^2" => 1.0, "lbf/mph^2" => 22.2583849, _ => return None },
+        StfUnits::ForceRateNewtonsPerSecond => match suffix.as_str() { "" | "n/s" => 1.0, "kn/s" => 1000.0, "lbf/s" | "lb/s" => 4.44822162, _ => return None },
+        StfUnits::PowerRateWattsPerSecond => match suffix.as_str() { "" | "w/s" => 1.0, "kw/s" => 1000.0, "hp/s" => 745.699872, _ => return None },
+        StfUnits::TemperatureCelsius => match suffix.as_str() { "" | "degc" => 1.0, "degf" => 1.0, _ => return None },
     };
-    let converted = if units == StfUnits::TemperatureCelsius && suffix == "degf" {
+    let converted = if matches!(units, StfUnits::TemperatureCelsius) && suffix == "degf" {
         (value - 32.0) * (100.0 / 180.0)
     } else { value * factor };
     Some(converted)
@@ -980,6 +1013,32 @@ mod tests {
         let mut reader = StfReader::new("hex.stf", "0xFF ff", 1, NoIncludes);
         assert_eq!(reader.read_hex(None).unwrap(), 255);
         assert_eq!(reader.read_hex(None).unwrap(), 255);
+    }
+
+
+    #[test]
+    fn enforces_suffixes_for_unitless_numbers() {
+        assert_eq!(convert_stf_unit("12", StfUnits::None), Some(12.0));
+        assert_eq!(convert_stf_unit("12m", StfUnits::None), None);
+    }
+
+    #[test]
+    fn converts_native_area_and_cubic_foot_units() {
+        assert!((convert_stf_unit("10", StfUnits::AreaSquareMetres).unwrap() - 0.9290304).abs() < 1e-7);
+        assert!((convert_stf_unit("2m^3", StfUnits::VolumeCubicFeet).unwrap() - 70.6293334).abs() < 1e-6);
+    }
+
+    #[test]
+    fn converts_native_rates_and_temperature_difference() {
+        assert!((convert_stf_unit("60kg/h", StfUnits::MassRatePoundsPerHour).unwrap() - 132.2772).abs() < 1e-4);
+        assert!((convert_stf_unit("60degf", StfUnits::TemperatureDifferenceCelsius).unwrap() - 33.3333333).abs() < 1e-6);
+        assert!((convert_stf_unit("60degf", StfUnits::TemperatureCelsius).unwrap() - 15.5555556).abs() < 1e-6);
+    }
+
+    #[test]
+    fn converts_force_and_power_rates() {
+        assert!((convert_stf_unit("2kn/s", StfUnits::ForceRateNewtonsPerSecond).unwrap() - 2000.0).abs() < 1e-9);
+        assert!((convert_stf_unit("2hp/s", StfUnits::PowerRateWattsPerSecond).unwrap() - 1491.399744).abs() < 1e-6);
     }
 
     #[test]
