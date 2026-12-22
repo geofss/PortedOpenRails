@@ -578,7 +578,6 @@ fn normalize_path(path: &str) -> String {
     parts.join("/")
 }
 
-
 /// Native Open Rails STF numeric unit families. Values are converted into the
 /// internal units documented by the original STFReader implementation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -674,7 +673,10 @@ impl<R: IncludeResolver> StfReader<R> {
 
     pub fn read_hex(&mut self, default: Option<u32>) -> Result<u32, StfError> {
         self.read_numeric("hex", default, |s| {
-            let value = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s);
+            let value = s
+                .strip_prefix("0x")
+                .or_else(|| s.strip_prefix("0X"))
+                .unwrap_or(s);
             u32::from_str_radix(value, 16).ok()
         })
     }
@@ -696,7 +698,10 @@ impl<R: IncludeResolver> StfReader<R> {
         match convert_stf_unit(raw, units) {
             Some(value) => Ok(value as f32),
             None => {
-                self.add_warning(&token, format!("Cannot parse STF float '{}'.", token.contents));
+                self.add_warning(
+                    &token,
+                    format!("Cannot parse STF float '{}'.", token.contents),
+                );
                 Ok(default.unwrap_or(0.0))
             }
         }
@@ -711,12 +716,21 @@ impl<R: IncludeResolver> StfReader<R> {
         match token.contents.to_ascii_lowercase().as_str() {
             "true" => Ok(true),
             "false" => Ok(false),
-            value => Ok(value.parse::<i32>().map(|n| n != 0).unwrap_or(default.unwrap_or(false))),
+            value => Ok(value
+                .parse::<i32>()
+                .map(|n| n != 0)
+                .unwrap_or(default.unwrap_or(false))),
         }
     }
 
-    pub fn read_float_block(&mut self, units: StfUnits, default: Option<f32>) -> Result<f32, StfError> {
-        self.read_block_value(default, |reader, fallback| reader.read_float(units, fallback))
+    pub fn read_float_block(
+        &mut self,
+        units: StfUnits,
+        default: Option<f32>,
+    ) -> Result<f32, StfError> {
+        self.read_block_value(default, |reader, fallback| {
+            reader.read_float(units, fallback)
+        })
     }
 
     pub fn read_int_block(&mut self, default: Option<i32>) -> Result<i32, StfError> {
@@ -738,16 +752,24 @@ impl<R: IncludeResolver> StfReader<R> {
     ) -> Result<[f32; N], StfError> {
         let opening = self.next_token()?;
         if opening.is_eof || opening.is_block_end() {
-            if opening.is_block_end() { self.pending = Some(opening); }
-            else { self.add_warning(&opening, "Unexpected EOF while expecting a vector block."); }
+            if opening.is_block_end() {
+                self.pending = Some(opening);
+            } else {
+                self.add_warning(&opening, "Unexpected EOF while expecting a vector block.");
+            }
             return Ok(default);
         }
         if !opening.is_block_start() {
-            self.add_warning(&opening, format!("Block not found; instead found '{}'.", opening.contents));
+            self.add_warning(
+                &opening,
+                format!("Block not found; instead found '{}'.", opening.contents),
+            );
             return Ok(default);
         }
         let mut values = default;
-        for value in &mut values { *value = self.read_float(units, Some(*value))?; }
+        for value in &mut values {
+            *value = self.read_float(units, Some(*value))?;
+        }
         let mut depth = 0usize;
         loop {
             let token = self.next_token()?;
@@ -755,24 +777,39 @@ impl<R: IncludeResolver> StfReader<R> {
                 self.add_warning(&opening, "Unexpected EOF while closing a vector block.");
                 break;
             }
-            if token.is_block_start() { depth += 1; }
-            else if token.is_block_end() {
-                if depth == 0 { break; }
+            if token.is_block_start() {
+                depth += 1;
+            } else if token.is_block_end() {
+                if depth == 0 {
+                    break;
+                }
                 depth -= 1;
             }
         }
         Ok(values)
     }
 
-    pub fn read_vector2_block(&mut self, units: StfUnits, default: [f32; 2]) -> Result<[f32; 2], StfError> {
+    pub fn read_vector2_block(
+        &mut self,
+        units: StfUnits,
+        default: [f32; 2],
+    ) -> Result<[f32; 2], StfError> {
         self.read_vector_block(units, default)
     }
 
-    pub fn read_vector3_block(&mut self, units: StfUnits, default: [f32; 3]) -> Result<[f32; 3], StfError> {
+    pub fn read_vector3_block(
+        &mut self,
+        units: StfUnits,
+        default: [f32; 3],
+    ) -> Result<[f32; 3], StfError> {
         self.read_vector_block(units, default)
     }
 
-    pub fn read_vector4_block(&mut self, units: StfUnits, default: [f32; 4]) -> Result<[f32; 4], StfError> {
+    pub fn read_vector4_block(
+        &mut self,
+        units: StfUnits,
+        default: [f32; 4],
+    ) -> Result<[f32; 4], StfError> {
         self.read_vector_block(units, default)
     }
 
@@ -783,7 +820,10 @@ impl<R: IncludeResolver> StfReader<R> {
 
     pub fn step_back_one_item(&mut self, token: StfToken) -> Result<(), StfError> {
         if self.pending.is_some() {
-            return Err(StfError::at(&token, "Cannot step back while another token is pending."));
+            return Err(StfError::at(
+                &token,
+                "Cannot step back while another token is pending.",
+            ));
         }
         self.pending = Some(token);
         Ok(())
@@ -795,7 +835,9 @@ impl<R: IncludeResolver> StfReader<R> {
     ) -> Result<(), StfError> {
         loop {
             let token = self.next_token()?;
-            if token.is_eof { return Ok(()); }
+            if token.is_eof {
+                return Ok(());
+            }
             if token.is_block_start() {
                 self.skip_rest_of_block(&token)?;
                 continue;
@@ -814,7 +856,9 @@ impl<R: IncludeResolver> StfReader<R> {
                 self.add_warning(&token, "Unexpected EOF while parsing an STF block.");
                 return Ok(());
             }
-            if token.is_block_end() { return Ok(()); }
+            if token.is_block_end() {
+                return Ok(());
+            }
             if token.is_block_start() {
                 self.skip_rest_of_block(&token)?;
                 continue;
@@ -831,15 +875,24 @@ impl<R: IncludeResolver> StfReader<R> {
         let opening = self.next_token()?;
         if opening.is_eof {
             self.add_warning(&opening, "Unexpected EOF while expecting a value block.");
-            return Err(StfError::at(&opening, "Missing value block and no default was supplied."));
+            return Err(StfError::at(
+                &opening,
+                "Missing value block and no default was supplied.",
+            ));
         }
         if opening.is_block_end() && default.is_some() {
             self.pending = Some(opening);
             return Ok(default.expect("checked"));
         }
         if !opening.is_block_start() {
-            self.add_warning(&opening, format!("Block not found; found '{}'.", opening.contents));
-            return Err(StfError::at(&opening, "Expected an opening parenthesis for a value block."));
+            self.add_warning(
+                &opening,
+                format!("Block not found; found '{}'.", opening.contents),
+            );
+            return Err(StfError::at(
+                &opening,
+                "Expected an opening parenthesis for a value block.",
+            ));
         }
         let value = read(self, default)?;
         let mut depth = 0usize;
@@ -852,7 +905,9 @@ impl<R: IncludeResolver> StfReader<R> {
             if token.is_block_start() {
                 depth += 1;
             } else if token.is_block_end() {
-                if depth == 0 { break; }
+                if depth == 0 {
+                    break;
+                }
                 depth -= 1;
             }
         }
@@ -877,7 +932,10 @@ impl<R: IncludeResolver> StfReader<R> {
         if let Some(parsed) = parse(value) {
             Ok(parsed)
         } else {
-            self.add_warning(&token, format!("Cannot parse {description} constant '{}'.", token.contents));
+            self.add_warning(
+                &token,
+                format!("Cannot parse {description} constant '{}'.", token.contents),
+            );
             default.ok_or_else(|| StfError::at(&token, format!("Invalid {description} constant.")))
         }
     }
@@ -888,7 +946,8 @@ impl<R: IncludeResolver> StfReader<R> {
 /// stock data. Unknown suffixes are reported by the caller as parse warnings.
 pub fn convert_stf_unit(input: &str, units: StfUnits) -> Option<f64> {
     let input = input.trim();
-    let split = input.find(|c: char| !(c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | ',' | 'e' | 'E')))
+    let split = input
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | ',' | 'e' | 'E')))
         .unwrap_or(input.len());
     let number = input[..split].trim_end_matches(',');
     let suffix = input[split..].trim().to_ascii_lowercase();
@@ -898,49 +957,193 @@ pub fn convert_stf_unit(input: &str, units: StfUnits) -> Option<f64> {
     }
     let factor = match units {
         StfUnits::None => unreachable!("handled above"),
-        StfUnits::MassKg => match suffix.as_str() { "" | "kg" => 1.0, "lb" => 0.45359237, "t" => 1000.0, "t-uk" => 1016.05, "t-us" => 907.18474, _ => return None },
-        StfUnits::DistanceM => match suffix.as_str() { "" | "m" => 1.0, "cm" => 0.01, "mm" => 0.001, "km" => 1000.0, "ft" => 0.3048, "in" => 0.0254, "in/2" => 0.0127, _ => return None },
+        StfUnits::MassKg => match suffix.as_str() {
+            "" | "kg" => 1.0,
+            "lb" => 0.45359237,
+            "t" => 1000.0,
+            "t-uk" => 1016.05,
+            "t-us" => 907.18474,
+            _ => return None,
+        },
+        StfUnits::DistanceM => match suffix.as_str() {
+            "" | "m" => 1.0,
+            "cm" => 0.01,
+            "mm" => 0.001,
+            "km" => 1000.0,
+            "ft" => 0.3048,
+            "in" => 0.0254,
+            "in/2" => 0.0127,
+            _ => return None,
+        },
         StfUnits::SpeedMps | StfUnits::SpeedMph => match suffix.as_str() {
             "" if units == StfUnits::SpeedMph => 0.44704,
-            "" | "m/s" => 1.0, "cm/s" => 0.01, "mm/s" => 0.001, "mph" => 0.44704, "ft/s" => 0.3048, "in/s" => 0.0254,
-            "kph" | "km/h" | "kmph" | "kmh" => 0.27777778, _ => return None
+            "" | "m/s" => 1.0,
+            "cm/s" => 0.01,
+            "mm/s" => 0.001,
+            "mph" => 0.44704,
+            "ft/s" => 0.3048,
+            "in/s" => 0.0254,
+            "kph" | "km/h" | "kmph" | "kmh" => 0.27777778,
+            _ => return None,
         },
-        StfUnits::TimeSeconds | StfUnits::TimeMinutes | StfUnits::TimeHours => match suffix.as_str() {
-            "" if units == StfUnits::TimeMinutes => 60.0, "" if units == StfUnits::TimeHours => 3600.0,
-            "" | "s" => 1.0, "m" => 60.0, "h" => 3600.0, _ => return None
+        StfUnits::TimeSeconds | StfUnits::TimeMinutes | StfUnits::TimeHours => {
+            match suffix.as_str() {
+                "" if units == StfUnits::TimeMinutes => 60.0,
+                "" if units == StfUnits::TimeHours => 3600.0,
+                "" | "s" => 1.0,
+                "m" => 60.0,
+                "h" => 3600.0,
+                _ => return None,
+            }
+        }
+        StfUnits::AreaSquareMetres => match suffix.as_str() {
+            "" | "*(ft^2)" | "ft^2" => 0.09290304,
+            "*(m^2)" | "m^2" => 1.0,
+            _ => return None,
         },
-        StfUnits::AreaSquareMetres => match suffix.as_str() { "" | "*(ft^2)" | "ft^2" => 0.09290304, "*(m^2)" | "m^2" => 1.0, _ => return None },
-        StfUnits::VolumeLitres => match suffix.as_str() { "" | "l" => 1.0, "*(ft^3)" | "ft^3" => 28.3168, "*(in^3)" | "in^3" => 0.0163871, "*(m^3)" | "m^3" => 1000.0, "g-uk" => 4.54609, "g-us" | "gal" | "gals" => 3.78541, _ => return None },
-        StfUnits::VolumeCubicFeet => match suffix.as_str() { "" | "*(ft^3)" | "ft^3" => 1.0, "*(in^3)" | "in^3" => 0.000578703704, "*(m^3)" | "m^3" => 35.3146667, "l" => 0.0353146667, "g-uk" => 0.16054372, "g-us" | "gal" | "gals" => 0.133680556, _ => return None },
-        StfUnits::MassRatePoundsPerHour => match suffix.as_str() { "" | "lb/h" => 1.0, "kg/h" => 2.20462, "g/h" => 0.00220462, _ => return None },
-        StfUnits::ForceNewtons => match suffix.as_str() { "" | "n" => 1.0, "kn" => 1000.0, "lbf" | "lb" => 4.44822162, _ => return None },
-        StfUnits::StiffnessNewtonsPerMetre => match suffix.as_str() { "" | "n/m" => 1.0, _ => return None },
-        StfUnits::ResistanceNewtonsPerMetrePerSecond => match suffix.as_str() { "" | "n/m/s" | "ns/m" => 1.0, "lbf/mph" => 9.9503884, _ => return None },
-        StfUnits::PowerWatts => match suffix.as_str() { "" | "w" => 1.0, "kw" => 1000.0, "hp" => 745.699872, _ => return None },
-        StfUnits::VoltageVolts => match suffix.as_str() { "" | "v" => 1.0, "kv" => 1000.0, _ => return None },
-        StfUnits::CurrentAmps => match suffix.as_str() { "" | "a" | "amps" => 1.0, _ => return None },
-        StfUnits::FrequencyHz => match suffix.as_str() { "" | "hz" | "rps" => 1.0, "rpm" => 1.0 / 60.0, _ => return None },
-        StfUnits::AngleRadians => match suffix.as_str() { "" | "rad" => 1.0, "deg" => 0.0174533, _ => return None },
-        StfUnits::EnergyJoules => match suffix.as_str() { "" | "j" => 1.0, "kj" => 1000.0, "mj" => 1_000_000.0, "wh" => 3600.0, "kwh" => 3_600_000.0, _ => return None },
-        StfUnits::PressurePsi => match suffix.as_str() { "" | "psi" => 1.0, "bar" => 14.5037738, "inhg" => 0.4911542, "cmhg" => 0.1933672, "kpa" => 0.145037738, _ => return None },
-        StfUnits::PressureInHg => match suffix.as_str() { "" => 0.4911542, "psi" => 1.0, "bar" => 14.5037738, "inhg" => 0.4911542, "kpa" => 0.145037738, _ => return None },
-        StfUnits::PressureRatePsiPerSecond | StfUnits::PressureRateInHgPerSecond => match suffix.as_str() {
-            "" if units == StfUnits::PressureRateInHgPerSecond => 0.4911542,
-            "" | "psi/s" => 1.0, "psi/min" => 1.0 / 60.0, "inhg/s" => 0.4911542,
-            "cmhg/s" => 0.1933672, "bar/s" => 14.5037738, "bar/min" => 14.5037738 / 60.0, "kpa/s" => 0.145,
-            _ => return None
+        StfUnits::VolumeLitres => match suffix.as_str() {
+            "" | "l" => 1.0,
+            "*(ft^3)" | "ft^3" => 28.3168,
+            "*(in^3)" | "in^3" => 0.0163871,
+            "*(m^3)" | "m^3" => 1000.0,
+            "g-uk" => 4.54609,
+            "g-us" | "gal" | "gals" => 3.78541,
+            _ => return None,
         },
-        StfUnits::EnergyDensityKjPerKg => match suffix.as_str() { "" | "kj/kg" | "j/g" => 1.0, "btu/lb" => 2.326, _ => return None },
-        StfUnits::TemperatureDifferenceCelsius => match suffix.as_str() { "" | "degc" => 1.0, "degf" => 100.0 / 180.0, _ => return None },
-        StfUnits::RotationalInertiaKgM2 => match suffix.as_str() { "" => 1.0, _ => return None },
-        StfUnits::ResistanceDavisC => match suffix.as_str() { "" | "nm/s^2" => 1.0, "lbf/mph^2" => 22.2583849, _ => return None },
-        StfUnits::ForceRateNewtonsPerSecond => match suffix.as_str() { "" | "n/s" => 1.0, "kn/s" => 1000.0, "lbf/s" | "lb/s" => 4.44822162, _ => return None },
-        StfUnits::PowerRateWattsPerSecond => match suffix.as_str() { "" | "w/s" => 1.0, "kw/s" => 1000.0, "hp/s" => 745.699872, _ => return None },
-        StfUnits::TemperatureCelsius => match suffix.as_str() { "" | "degc" => 1.0, "degf" => 1.0, _ => return None },
+        StfUnits::VolumeCubicFeet => match suffix.as_str() {
+            "" | "*(ft^3)" | "ft^3" => 1.0,
+            "*(in^3)" | "in^3" => 0.000578703704,
+            "*(m^3)" | "m^3" => 35.3146667,
+            "l" => 0.0353146667,
+            "g-uk" => 0.16054372,
+            "g-us" | "gal" | "gals" => 0.133680556,
+            _ => return None,
+        },
+        StfUnits::MassRatePoundsPerHour => match suffix.as_str() {
+            "" | "lb/h" => 1.0,
+            "kg/h" => 2.20462,
+            "g/h" => 0.00220462,
+            _ => return None,
+        },
+        StfUnits::ForceNewtons => match suffix.as_str() {
+            "" | "n" => 1.0,
+            "kn" => 1000.0,
+            "lbf" | "lb" => 4.44822162,
+            _ => return None,
+        },
+        StfUnits::StiffnessNewtonsPerMetre => match suffix.as_str() {
+            "" | "n/m" => 1.0,
+            _ => return None,
+        },
+        StfUnits::ResistanceNewtonsPerMetrePerSecond => match suffix.as_str() {
+            "" | "n/m/s" | "ns/m" => 1.0,
+            "lbf/mph" => 9.9503884,
+            _ => return None,
+        },
+        StfUnits::PowerWatts => match suffix.as_str() {
+            "" | "w" => 1.0,
+            "kw" => 1000.0,
+            "hp" => 745.699872,
+            _ => return None,
+        },
+        StfUnits::VoltageVolts => match suffix.as_str() {
+            "" | "v" => 1.0,
+            "kv" => 1000.0,
+            _ => return None,
+        },
+        StfUnits::CurrentAmps => match suffix.as_str() {
+            "" | "a" | "amps" => 1.0,
+            _ => return None,
+        },
+        StfUnits::FrequencyHz => match suffix.as_str() {
+            "" | "hz" | "rps" => 1.0,
+            "rpm" => 1.0 / 60.0,
+            _ => return None,
+        },
+        StfUnits::AngleRadians => match suffix.as_str() {
+            "" | "rad" => 1.0,
+            "deg" => 0.0174533,
+            _ => return None,
+        },
+        StfUnits::EnergyJoules => match suffix.as_str() {
+            "" | "j" => 1.0,
+            "kj" => 1000.0,
+            "mj" => 1_000_000.0,
+            "wh" => 3600.0,
+            "kwh" => 3_600_000.0,
+            _ => return None,
+        },
+        StfUnits::PressurePsi => match suffix.as_str() {
+            "" | "psi" => 1.0,
+            "bar" => 14.5037738,
+            "inhg" => 0.4911542,
+            "cmhg" => 0.1933672,
+            "kpa" => 0.145037738,
+            _ => return None,
+        },
+        StfUnits::PressureInHg => match suffix.as_str() {
+            "" => 0.4911542,
+            "psi" => 1.0,
+            "bar" => 14.5037738,
+            "inhg" => 0.4911542,
+            "kpa" => 0.145037738,
+            _ => return None,
+        },
+        StfUnits::PressureRatePsiPerSecond | StfUnits::PressureRateInHgPerSecond => {
+            match suffix.as_str() {
+                "" if units == StfUnits::PressureRateInHgPerSecond => 0.4911542,
+                "" | "psi/s" => 1.0,
+                "psi/min" => 1.0 / 60.0,
+                "inhg/s" => 0.4911542,
+                "cmhg/s" => 0.1933672,
+                "bar/s" => 14.5037738,
+                "bar/min" => 14.5037738 / 60.0,
+                "kpa/s" => 0.145,
+                _ => return None,
+            }
+        }
+        StfUnits::EnergyDensityKjPerKg => match suffix.as_str() {
+            "" | "kj/kg" | "j/g" => 1.0,
+            "btu/lb" => 2.326,
+            _ => return None,
+        },
+        StfUnits::TemperatureDifferenceCelsius => match suffix.as_str() {
+            "" | "degc" => 1.0,
+            "degf" => 100.0 / 180.0,
+            _ => return None,
+        },
+        StfUnits::RotationalInertiaKgM2 => match suffix.as_str() {
+            "" => 1.0,
+            _ => return None,
+        },
+        StfUnits::ResistanceDavisC => match suffix.as_str() {
+            "" | "nm/s^2" => 1.0,
+            "lbf/mph^2" => 22.2583849,
+            _ => return None,
+        },
+        StfUnits::ForceRateNewtonsPerSecond => match suffix.as_str() {
+            "" | "n/s" => 1.0,
+            "kn/s" => 1000.0,
+            "lbf/s" | "lb/s" => 4.44822162,
+            _ => return None,
+        },
+        StfUnits::PowerRateWattsPerSecond => match suffix.as_str() {
+            "" | "w/s" => 1.0,
+            "kw/s" => 1000.0,
+            "hp/s" => 745.699872,
+            _ => return None,
+        },
+        StfUnits::TemperatureCelsius => match suffix.as_str() {
+            "" | "degc" => 1.0,
+            "degf" => 1.0,
+            _ => return None,
+        },
     };
     let converted = if matches!(units, StfUnits::TemperatureCelsius) && suffix == "degf" {
         (value - 32.0) * (100.0 / 180.0)
-    } else { value * factor };
+    } else {
+        value * factor
+    };
     Some(converted)
 }
 
@@ -1108,34 +1311,63 @@ mod tests {
         assert_eq!(reader.next_token().unwrap().contents, "After");
     }
 
-
     #[test]
     fn reads_vector_blocks_with_native_defaults_and_nested_extras() {
-        let mut reader = StfReader::new("vectors.stf", "( 1m 2m 3m ( ignored ) 99 ) ( 4 5 )", 1, NoIncludes);
-        assert_eq!(reader.read_vector3_block(StfUnits::DistanceM, [0.0; 3]).unwrap(), [1.0, 2.0, 3.0]);
-        assert_eq!(reader.read_vector2_block(StfUnits::None, [8.0, 9.0]).unwrap(), [4.0, 5.0]);
+        let mut reader = StfReader::new(
+            "vectors.stf",
+            "( 1m 2m 3m ( ignored ) 99 ) ( 4 5 )",
+            1,
+            NoIncludes,
+        );
+        assert_eq!(
+            reader
+                .read_vector3_block(StfUnits::DistanceM, [0.0; 3])
+                .unwrap(),
+            [1.0, 2.0, 3.0]
+        );
+        assert_eq!(
+            reader
+                .read_vector2_block(StfUnits::None, [8.0, 9.0])
+                .unwrap(),
+            [4.0, 5.0]
+        );
     }
 
     #[test]
     fn vector_block_preserves_closing_parenthesis_when_defaulted() {
         let mut reader = StfReader::new("vectors.stf", ") After", 1, NoIncludes);
-        assert_eq!(reader.read_vector3_block(StfUnits::None, [1.0, 2.0, 3.0]).unwrap(), [1.0, 2.0, 3.0]);
+        assert_eq!(
+            reader
+                .read_vector3_block(StfUnits::None, [1.0, 2.0, 3.0])
+                .unwrap(),
+            [1.0, 2.0, 3.0]
+        );
         assert!(reader.end_of_block().unwrap());
         assert_eq!(reader.next_token().unwrap().contents, ")");
     }
 
     #[test]
     fn parse_file_and_parse_block_dispatch_tokens() {
-        let mut reader = StfReader::new("dispatch.stf", "root ( unknown ( nested ) ) item ( child ( skipped ) ) tail", 1, NoIncludes);
+        let mut reader = StfReader::new(
+            "dispatch.stf",
+            "root ( unknown ( nested ) ) item ( child ( skipped ) ) tail",
+            1,
+            NoIncludes,
+        );
         let mut seen = Vec::new();
-        reader.parse_file(|reader, token| {
-            seen.push(token.contents.clone());
-            if token.contents == "item" {
-                reader.must_match("(")?;
-                reader.parse_block(|_, child| { seen.push(child.contents); Ok(()) })?;
-            }
-            Ok(())
-        }).unwrap();
+        reader
+            .parse_file(|reader, token| {
+                seen.push(token.contents.clone());
+                if token.contents == "item" {
+                    reader.must_match("(")?;
+                    reader.parse_block(|_, child| {
+                        seen.push(child.contents);
+                        Ok(())
+                    })?;
+                }
+                Ok(())
+            })
+            .unwrap();
         assert_eq!(seen, ["root", "item", "child", "tail"]);
     }
 
@@ -1153,7 +1385,6 @@ mod tests {
         assert_eq!(reader.read_hex(None).unwrap(), 255);
     }
 
-
     #[test]
     fn enforces_suffixes_for_unitless_numbers() {
         assert_eq!(convert_stf_unit("12", StfUnits::None), Some(12.0));
@@ -1162,27 +1393,54 @@ mod tests {
 
     #[test]
     fn converts_native_area_and_cubic_foot_units() {
-        assert!((convert_stf_unit("10", StfUnits::AreaSquareMetres).unwrap() - 0.9290304).abs() < 1e-7);
-        assert!((convert_stf_unit("2m^3", StfUnits::VolumeCubicFeet).unwrap() - 70.6293334).abs() < 1e-6);
+        assert!(
+            (convert_stf_unit("10", StfUnits::AreaSquareMetres).unwrap() - 0.9290304).abs() < 1e-7
+        );
+        assert!(
+            (convert_stf_unit("2m^3", StfUnits::VolumeCubicFeet).unwrap() - 70.6293334).abs()
+                < 1e-6
+        );
     }
 
     #[test]
     fn converts_native_rates_and_temperature_difference() {
-        assert!((convert_stf_unit("60kg/h", StfUnits::MassRatePoundsPerHour).unwrap() - 132.2772).abs() < 1e-4);
-        assert!((convert_stf_unit("60degf", StfUnits::TemperatureDifferenceCelsius).unwrap() - 33.3333333).abs() < 1e-6);
-        assert!((convert_stf_unit("60degf", StfUnits::TemperatureCelsius).unwrap() - 15.5555556).abs() < 1e-6);
+        assert!(
+            (convert_stf_unit("60kg/h", StfUnits::MassRatePoundsPerHour).unwrap() - 132.2772).abs()
+                < 1e-4
+        );
+        assert!(
+            (convert_stf_unit("60degf", StfUnits::TemperatureDifferenceCelsius).unwrap()
+                - 33.3333333)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            (convert_stf_unit("60degf", StfUnits::TemperatureCelsius).unwrap() - 15.5555556).abs()
+                < 1e-6
+        );
     }
 
     #[test]
     fn converts_force_and_power_rates() {
-        assert!((convert_stf_unit("2kn/s", StfUnits::ForceRateNewtonsPerSecond).unwrap() - 2000.0).abs() < 1e-9);
-        assert!((convert_stf_unit("2hp/s", StfUnits::PowerRateWattsPerSecond).unwrap() - 1491.399744).abs() < 1e-6);
+        assert!(
+            (convert_stf_unit("2kn/s", StfUnits::ForceRateNewtonsPerSecond).unwrap() - 2000.0)
+                .abs()
+                < 1e-9
+        );
+        assert!(
+            (convert_stf_unit("2hp/s", StfUnits::PowerRateWattsPerSecond).unwrap() - 1491.399744)
+                .abs()
+                < 1e-6
+        );
     }
 
     #[test]
     fn splits_simis_signature_without_losing_body_lines() {
         let document = split_simis_document("SIMISA@@@@@@@@@@JINX0t1t\nRoute ( Demo )\n");
-        assert_eq!(document.signature.as_deref(), Some("SIMISA@@@@@@@@@@JINX0t1t"));
+        assert_eq!(
+            document.signature.as_deref(),
+            Some("SIMISA@@@@@@@@@@JINX0t1t")
+        );
         assert_eq!(document.first_body_line, 2);
         assert_eq!(document.body, "Route ( Demo )\n");
     }
