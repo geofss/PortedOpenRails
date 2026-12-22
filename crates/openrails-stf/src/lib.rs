@@ -745,6 +745,14 @@ impl<R: IncludeResolver> StfReader<R> {
         self.read_block_value(default, |reader, fallback| reader.read_hex(fallback))
     }
 
+    /// Read an Open Rails/XNA packed color block, preserving the native
+    /// red/blue byte swap used by STFReader.ReadColorBlock.
+    pub fn read_color_block(&mut self, default: Option<u32>) -> Result<u32, StfError> {
+        let packed_default = default.unwrap_or(0xFF00_0000);
+        let parsed = self.read_hex_block(Some(swap_color_bytes(packed_default)))?;
+        Ok(swap_color_bytes(parsed))
+    }
+
     fn read_vector_block<const N: usize>(
         &mut self,
         units: StfUnits,
@@ -941,6 +949,11 @@ impl<R: IncludeResolver> StfReader<R> {
             default.ok_or_else(|| StfError::at(&token, format!("Invalid {description} constant.")))
         }
     }
+}
+
+/// Swap red and blue bytes exactly as Open Rails does for XNA Color.PackedValue.
+fn swap_color_bytes(color: u32) -> u32 {
+    (color & 0xFF00_FF00) | ((color & 0x0000_00FF) << 16) | ((color & 0x00FF_0000) >> 16)
 }
 
 /// Convert a numeric STF constant and its optional suffix to native OR units.
@@ -1371,6 +1384,20 @@ mod tests {
             })
             .unwrap();
         assert_eq!(seen, ["root", "item", "child", "tail"]);
+    }
+
+
+    #[test]
+    fn reads_color_blocks_with_native_red_blue_byte_swap() {
+        let mut reader = StfReader::new("color.stf", "( 0xFFABCDEF )", 1, NoIncludes);
+        assert_eq!(reader.read_color_block(None).unwrap(), 0xFFEFCDAB);
+    }
+
+    #[test]
+    fn color_block_uses_default_and_preserves_closing_parenthesis() {
+        let mut reader = StfReader::new("color.stf", ") After", 1, NoIncludes);
+        assert_eq!(reader.read_color_block(Some(0xFF112233)).unwrap(), 0xFF112233);
+        assert_eq!(reader.next_token().unwrap().contents, ")");
     }
 
     #[test]
