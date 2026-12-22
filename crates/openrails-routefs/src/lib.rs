@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use openrails_sbr::SbrFile;
+use openrails_trackdb::TrackDatabase;
 use openrails_stf::{
     IncludeResolver, ResolvedStfSource, SimisDocument, StfError, StfReader, split_simis_document,
 };
@@ -21,6 +22,8 @@ pub enum RouteFsError {
     NotFound { path: String },
     InvalidText { path: String, reason: String },
     InvalidSbr { path: String, message: String },
+    InvalidStf { path: String, message: String },
+    InvalidTrackDatabase { path: String, message: String },
     SizeOverflow,
 }
 
@@ -45,6 +48,12 @@ impl fmt::Display for RouteFsError {
                     f,
                     "Route binary file '{path}' could not be opened: {message}"
                 )
+            }
+            Self::InvalidStf { path, message } => {
+                write!(f, "Route STF file '{path}' could not be parsed: {message}")
+            }
+            Self::InvalidTrackDatabase { path, message } => {
+                write!(f, "Track database '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -137,6 +146,21 @@ impl RouteFileIndex {
         let normalized = normalize_route_path(path)?;
         let bytes = self.read_bytes(&normalized)?;
         SbrFile::open_shared(bytes, normalized.clone()).map_err(|error| RouteFsError::InvalidSbr {
+            path: normalized,
+            message: error.to_string(),
+        })
+    }
+
+    /// Load the route TrackDB through the indexed STF resolver and Rust parser.
+    pub fn read_track_database(&self, path: &str) -> Result<TrackDatabase, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let resolver = RouteStfResolver::new(Arc::new(self.clone()));
+        let mut reader = resolver.open_reader(&normalized)?;
+        let document = reader.read_tree().map_err(|error| RouteFsError::InvalidStf {
+            path: normalized.clone(),
+            message: error.to_string(),
+        })?;
+        TrackDatabase::parse(&document).map_err(|error| RouteFsError::InvalidTrackDatabase {
             path: normalized,
             message: error.to_string(),
         })
@@ -412,6 +436,27 @@ mod tests {
             panic!("expected text SBR payload");
         };
         assert_eq!(text.as_bytes(), b"Route ( Demo )");
+    }
+
+
+    #[test]
+    fn loads_track_database_through_route_index_and_simis_header() {
+        let mut index = RouteFileIndex::new();
+        index
+            .insert(
+                "ROUTE/NETWORK/TRACKDB.TDB",
+                b"SIMISA@@@@@@@@@@JINX0t1t\\nTrackDB ( TrackNodes ( 1 TrackNode ( 1 TrEndNode ( ) UiD ( 1 2 3 0 4 5 6 7 8 0 0 0 ) TrPins ( 1 0 TrPin ( 1 0 ) ) ) ) TrItemTable ( 1 EmptyItem ( TrItemId ( 0 ) ) ) )".to_vec(),
+            )
+            .unwrap();
+        let database = index
+            .read_track_database("route/network/trackdb.tdb")
+            .unwrap();
+        assert_eq!(database.track_nodes.len(), 2);
+        assert_eq!(database.node(1).unwrap().index, 1);
+        assert_eq!(
+            database.item(0).unwrap().kind,
+            openrails_trackdb::TrackItemKind::Empty
+        );
     }
 
     #[test]
