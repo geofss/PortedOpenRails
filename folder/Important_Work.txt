@@ -1,0 +1,867 @@
+PORTED OPEN RAILS — IMPORTANT WORK
+MASTER DIRECT-PORTING SPECIFICATION AND COMPLETE PROJECT HANDOVER
+Repository: geofss/PortedOpenRails
+Target: Browser-based port of Open Rails
+Renderer: Rust + WebAssembly
+Real-route acceptance target: Authorized Demo Model 1
+Development mode: Terminal-first, source-driven, evidence-based
+
+======================================================================
+-1. THE BIGGEST RULE EVER: No stopping on small commits
+======================================================================
+
+No stopping till this full are completed.
+
+
+======================================================================
+0. ABSOLUTE RULE: NO PROTOTYPES — DIRECT PORTING ONLY
+======================================================================
+
+The goal is to port the real Open Rails simulator into a browser. This is not a prototype, mockup, simplified simulator, visual demonstration, or independently invented replacement.
+
+Original Open Rails source code and runtime behaviour are the authority. Before implementing a subsystem, inspect its original source, classes, algorithms, data structures, dependencies, data formats, and execution flow. Port the real behaviour. Adapt only platform-specific components that cannot run in a browser, and preserve their required semantics.
+
+PROHIBITED:
+- Prototype-first development followed by promises to replace it.
+- Fake routes, fake track networks, fake trains, fake activities, fake signals, or fake physics.
+- Placeholder cubes, decorative geometry, or scripted train movement.
+- UI controls that do not invoke real systems.
+- Stubbing missing features and reporting them complete.
+- Simplifying native algorithms merely to make a test pass.
+- Hiding failures behind long timeouts, loading overlays, or false progress.
+- Rewriting functioning native systems without a demonstrated technical reason.
+- Claiming parity because a project compiles or a menu appears.
+
+If a feature is not ported, label it IN PROGRESS or BLOCKED, identify the native source and dependencies, explain the blocker, and retain it in the completion ledger. Never quietly omit it.
+
+The finished product must be a real browser port of Open Rails with real route content, integrated simulation systems, and verified behaviour.
+
+======================================================================
+1. AUTHORITATIVE PROJECT DECISIONS AND HISTORY
+======================================================================
+
+Repository: geofss/PortedOpenRails
+Original simulator: Open Rails
+Previously used public site: https://geofss.github.io/PortedOpenRails/
+Authorized test route: Demo Model 1
+
+Apply the latest user decisions where earlier requirements conflict:
+
+UI:
+- Earlier direction requested the original Open Rails UI.
+- The latest direction supersedes that visual requirement: use a fresh black-and-white monochrome UI.
+- No neon, unnecessary visual effects, or descriptions beneath menu options.
+- The UI may be redesigned, but its controls must operate real ported simulator systems.
+
+Renderer:
+- Latest direction is a full Rust + WebAssembly renderer rebuild.
+- Do not preserve an incomplete legacy renderer just to create a demo.
+- Do not discard useful native rendering rules, asset semantics, or data structures.
+- Integrate Rust/WASM rendering with the actual route, train, camera, and simulation lifecycle.
+
+Porting:
+- UI appearance is custom as specified above.
+- Simulation mathematics and internal behaviour derive from Open Rails.
+- Routes and assets must be real, human-created, and authorized.
+- No invented route or substitute assets.
+- Complete systems, not isolated visual patches.
+
+Workflow:
+- Terminal-first development is preferred.
+- AI should inspect, edit, build, test, and debug in a controlled working directory.
+- Avoid copying large unverified code fragments between chats.
+- Work carefully for as long as required; long runtime is not proof of correctness.
+- Keep public deployment unavailable during rebuild until explicit release approval.
+- User prefers direct repository work over pull requests, but this does not authorize destructive operations.
+
+Repository history:
+- main was reset to contain README.md only in commit 368e704d7073ae1c793ed79a7e37f9cf540a7b44.
+- This reset did not delete the repository or release assets.
+- Do not assume other branches were deleted.
+- Do not assume the website is offline.
+- Audit current GitHub state before relying on historical branches, commits, workflows, or files.
+- Do not restore old prototype code blindly.
+
+======================================================================
+2. FIRST PRINCIPLES AND ENGINEERING RULES
+======================================================================
+
+The AI must act as a careful engineering team, not a code generator optimizing for visible activity.
+
+Before editing:
+1. Inspect repository status and the full relevant tree.
+2. Inspect all branches, tags, commit history, and release assets.
+3. Identify the authoritative source tree and its provenance.
+4. Inspect the original Open Rails source for the relevant systems.
+5. Read current documentation, handovers, and existing tests.
+6. Inventory existing implementation, duplicate code, and abandoned experiments.
+7. Inspect dependencies, toolchains, build scripts, CI, and deployment settings.
+8. Run and record a baseline build/test without changing source.
+9. Identify active concurrent work and avoid shared-file conflicts.
+10. Produce a dependency-aware implementation plan.
+
+During implementation:
+- Work in an isolated, clean working directory or branch.
+- Preserve one authoritative implementation per subsystem.
+- Preserve native data contracts and behaviour.
+- Make integrated, maintainable changes.
+- Add tests alongside implementation.
+- Include cancellation, diagnostics, failure handling, and recovery.
+- Do not edit the same worktree concurrently with another AI.
+- Do not repeatedly change CI configuration without diagnosing logs.
+- Avoid commit storms and speculative changes.
+- Never claim background work is running unless it actually is.
+
+Git safety:
+- Never run destructive commands such as git reset --hard, git clean -xfd, force-push, branch deletion, or bulk deletion without explicit authorization and a verified recovery point.
+- Never overwrite another agent's uncommitted changes.
+- Preserve source history, release assets, route packages, permissions, and attribution.
+- Commit logical verified checkpoints.
+- Push only when authorized and ready.
+- Record commit IDs, test commands, results, and artifacts.
+- A successful push or green workflow is not proof of simulator acceptance.
+
+======================================================================
+3. COMPLETE SYSTEM SCOPE — 17 WORKSTREAMS
+======================================================================
+
+Audit these 17 workstreams against the current repository and original Open Rails source. This is the required scope inventory, not a claim that every item is currently unfinished.
+
+1) RUST + WASM RENDERER
+- Full rendering engine and browser bridge.
+- Real route geometry and asset integration.
+- Terrain, track, scenery, rolling stock, materials, textures and shaders.
+- Lighting, fog, transparency, seasonal assets, LOD and culling.
+- Animation, cameras, GPU lifecycle, disposal and context-loss recovery.
+- Integration with the actual session lifecycle.
+
+2) ROUTE PACKAGE IMPORT AND CONTENT PIPELINE
+- Browser ZIP import and validation.
+- Large archive handling and virtual file access.
+- OPFS or suitable persistent storage.
+- Nested STF includes and dependency resolution.
+- Asset provenance and missing-file diagnostics.
+- Route indexing, cancellation, retry and recovery.
+- Activity, Explore, timetable, path and consist discovery.
+
+3) TERRAIN
+- Native terrain data decoding.
+- Terrain patches, materials, textures and seasonal substitution.
+- Correct placement, normals, seams, LOD, visibility and streaming.
+- GPU upload, cache and disposal.
+- Real-route visual validation.
+
+4) TRACK GEOMETRY AND NETWORK
+- TDB parsing and topology.
+- Track sections, nodes, shapes, switches, branches and junctions.
+- Shape variants, materials, textures, alignment and placement.
+- Connectivity, route traversal, path selection and reservations.
+- No disconnected decorative track meshes.
+
+5) WORLD SCENERY
+- WORLD tile parsing and required block variants.
+- Shape hierarchy, transforms, materials, textures and transparency.
+- Buildings, structures, vegetation, forests and scenery.
+- LOD, visibility, malformed tile recovery and diagnostics.
+- Validation against actual Demo Model 1 tiles.
+
+6) ROLLING STOCK
+- Real locomotive, carriage and wagon configurations and shapes.
+- Shape hierarchy, materials, textures and dependencies.
+- Bogies, wheels, couplers, equipment and animation.
+- Cab art, controls, gauges, overlays and locomotive-specific systems.
+- Correct consist composition and placement.
+
+7) PHYSICS AND TRAIN SIMULATION
+- Traction, power, resistance, braking and dynamic braking.
+- Adhesion, wheel slip, motors, electrical systems and equipment.
+- Coupler springs, damping, slack and train dynamics.
+- Multiple locomotives and control interactions.
+- Deterministic comparison with native reference scenarios.
+
+8) SIGNALLING AND INTERLOCKING
+- Native signal circuits and signal-position logic.
+- Signal aspects and script behaviour.
+- Junction reservations, deadlocks and path queries.
+- Call-on, shunting, approach control and partial clearance.
+- Timing triggers and required SIGSCR functionality.
+- Signal-aware train movement and regression tests.
+
+9) ACTIVITIES AND TIMETABLES
+- Activity and Explore modes.
+- Activity events and outcomes.
+- Player and AI services.
+- Station stops, passenger and wagon pickup/drop-off.
+- Train assembly, consists, paths and timetable logic.
+- End-to-end validation using a real supported Demo Model 1 session.
+
+10) AI TRAFFIC AND DISPATCHING
+- Service creation and lifecycle.
+- Path following and timetable adherence.
+- Signal-aware movement.
+- Conflict detection and resolution.
+- Dispatching and multi-train coordination.
+- Correct interaction with reservations and interlocking.
+
+11) CAMERAS AND CONTROLS
+- Cab, external, passenger, trackside and supported free camera.
+- Camera transitions and correct train-relative positioning.
+- Keyboard, mouse and supported gamepad input.
+- Native control mappings and protection.
+- Train, camera, signal and activity commands.
+- No disconnected decorative controls.
+
+12) USER INTERFACE
+- Custom monochrome black-and-white visual design.
+- Main menu, route/activity/locomotive/consist selection.
+- Loading, HUD, cab, pause, in-game menus, settings and dialogs.
+- Functional options, persistence and input mapping.
+- Responsive desktop and supported mobile layouts.
+- Error, warning, recovery and accessibility states.
+
+13) AUDIO
+- Sound scripts, triggers and WAV asset loading.
+- Engine, brake, horn, wheel/track and environmental sounds.
+- Browser audio lifecycle and autoplay handling.
+- Mixer, volume controls, options and cleanup.
+- Sound must be triggered by actual simulation state.
+
+14) WEATHER AND ENVIRONMENT
+- Weather, rain, snow, fog and atmosphere.
+- Lighting and seasonal textures.
+- Water and supported environmental effects.
+- Native time/weather interaction where applicable.
+- Correct interaction with rendering and simulation.
+
+15) MULTIPLAYER
+- Native protocol investigation and browser-compatible networking.
+- Lobby and session lifecycle.
+- Player/train ownership and replication.
+- State synchronization and recovery.
+- Compatibility testing with original Open Rails where feasible.
+- No fake multiplayer menu or local-only imitation.
+
+16) BROWSER COMPATIBILITY AND PERFORMANCE
+- Chromium, Firefox and Safari where supported.
+- High-end desktop and high-end mobile validation.
+- Memory and CPU profiling.
+- GPU resource lifecycle and graphics-context loss.
+- Large route package handling.
+- Long-session stability and leak detection.
+- Low-memory and unsupported-device recovery.
+
+17) TESTING, REGRESSION AND FINAL ACCEPTANCE
+- Native reference scenarios.
+- Unit and integration tests.
+- Browser route import and indexing.
+- Real route rendering and session startup.
+- Terrain, tracks, scenery, train and activity validation.
+- Physics, signals, AI, audio, cameras and controls.
+- Performance, stability and long-session tests.
+- Meaningful end-to-end CI.
+- Preserve logs and screenshots/recordings.
+
+======================================================================
+4. DEMO MODEL 1 — AUTHORIZATION, ATTRIBUTION AND USAGE
+======================================================================
+
+Demo Model 1 is the designated real route for development, integration, and acceptance testing.
+
+The user reports that Chris, responding on behalf of the Open Rails Management Team through Help Scout, granted permission to use and distribute Demo Model 1 for testing and users, subject to acknowledging the copyright of Making Tracks Ltd.
+
+Required:
+- Preserve the permission correspondence as project documentation if supplied or identified.
+- Include clear Making Tracks Ltd. copyright acknowledgement in README and appropriate in-app/about documentation.
+- Do not claim ownership of the route, route design, or original assets.
+- Do not remove original attribution from redistributed route content.
+- Do not assume permission for Demo Model 1 applies to unrelated routes or third-party assets.
+- Keep route licensing separate from the application's own source-code licence.
+
+Previously reported package size is approximately 273 MB (about 0.27 GB). Verify the actual archive, integrity, and checksum before use.
+
+The route is not decorative sample content. It must be loaded from its genuine authorized package and used to exercise the real simulator.
+
+======================================================================
+5. ROUTE PACKAGE, STORAGE AND INDEXING
+======================================================================
+
+Implement a robust route package pipeline.
+
+Required sequence:
+1. Discover or import the authorized package.
+2. Verify package integrity and expected structure.
+3. Inspect archive entries without corrupting paths or encodings.
+4. Build a virtual content index.
+5. Persist suitable data in browser storage.
+6. Parse route configuration and required STF files.
+7. Resolve nested includes and virtual paths.
+8. Parse track database and network.
+9. Parse terrain and WORLD content.
+10. Resolve shape, texture, sound and rolling-stock dependencies.
+11. Discover valid activities, paths, consists and timetables.
+12. Produce diagnostics for missing or invalid assets.
+13. Make the route selectable only after required validation.
+
+Use OPFS or another appropriate persistent browser storage mechanism. Avoid materializing an entire large archive into memory unnecessarily.
+
+The earlier project target discussed a 2 GiB route-package limit. Treat this as a target to validate, not a guaranteed browser capability. Measure storage quotas, file-system behaviour, browser limits and memory requirements. Fail safely when a package cannot be supported.
+
+Historical diagnostic clues reported by the user:
+- Initial OPFS indexing of approximately 4,427 files.
+- A later possible bundled index target of approximately 4,247 files.
+- Errors involving SCE.trk, SCE.tdb, ActivityTerrainSeasonFolder and JsonElementHasWrongType.
+- Need for automatic valid track-node/start-position selection.
+- A previous report of 297 missing/failed route world objects.
+
+These are historical observations, not current verified counts. Reproduce and diagnose against the current source and actual package. Do not hardcode these counts or suppress missing assets.
+
+First launch:
+- Offer installation of authorized Demo Model 1.
+- Explain storage requirements.
+- Do not claim installation success until integrity checks and indexing finish.
+
+Subsequent launches:
+- Detect valid stored content.
+- Avoid unnecessary downloads or reindexing.
+- Detect missing/corrupt storage and provide recovery.
+- Persist the user's choice not to be prompted again when explicitly selected.
+
+======================================================================
+6. LOADING, CANCELLATION AND ROOT-CAUSE PERFORMANCE
+======================================================================
+
+The browser must remain responsive during indexing and startup.
+
+Instrument each expensive stage with:
+- Start/end timestamps and duration.
+- Input/output counts.
+- Memory estimates where measurable.
+- Cancellation state.
+- Error details.
+- Retry outcome.
+
+Move CPU-heavy parsing/construction into workers when safe. Use bounded concurrency and avoid unbounded memory growth.
+
+Build efficient indexes for track nodes, sections, signal circuits, junction connections, paths, route tiles, scenery dependencies, activities, timetables and rolling-stock assets.
+
+Cache reusable parsed data with explicit invalidation rules.
+
+Historical freeze clues:
+- Browser task manager reportedly showed a tab reaching approximately 100% CPU without corresponding memory growth.
+- One route-indexing run reportedly took 14.357 seconds.
+- One complete-route-loading stage after indexing reportedly took 0.628 seconds.
+- A later smoke test timed out waiting for the 3D viewport canvas after roughly 214 seconds.
+- Earlier tests timed out waiting for activity selection, locomotive selection, Start readiness and viewport initialization.
+- A WebGL2 diagnostic once showed geometry counts at zero; a later test reported small nonzero geometry and texture-upload values.
+
+These are historical, not current verified measurements. Reproduce them before drawing conclusions.
+
+Investigate the complete execution path from index completion through UI state, session construction, renderer creation, geometry upload, first frame and train placement.
+
+Do not fix a CPU-bound freeze by merely increasing timeouts or adding an endless loading overlay.
+
+Loading UI:
+- Simple monochrome "Loading..." text.
+- Progress bar and percentage.
+- Accurate stage reporting.
+- Responsive controls wherever safe.
+- Never false 100%.
+- Retry recoverable file operations.
+- Actionable error dialog for unrecoverable failures.
+- Menu recovery remains possible.
+
+======================================================================
+7. RUST + WASM RENDERER — FULL IMPLEMENTATION
+======================================================================
+
+The renderer is a complete subsystem integrated with the actual application.
+
+Audit and port native Open Rails rendering behaviour and asset formats. Use Rust + WebAssembly as directed. A browser graphics API bridge is acceptable when necessary, but Rust must not be an empty wrapper around an unfinished JavaScript renderer.
+
+Required:
+- Scene and render lifecycle.
+- Camera and projection.
+- Terrain geometry and materials.
+- Track geometry and trackside structures.
+- WORLD scenery and shape hierarchy.
+- Rolling-stock geometry.
+- Texture formats, alpha, mipmaps, filtering and wrapping.
+- Seasonal substitution.
+- Material and shader selection.
+- Lighting, fog, transparency and depth handling.
+- Animation and transforms.
+- LOD and visibility.
+- GPU buffers and textures.
+- Resource caches and disposal.
+- Resize and device-pixel-ratio handling.
+- Context-loss recovery.
+- Diagnostics and performance instrumentation.
+
+Render the viewport at the intended browser content width. Do not force browser fullscreen unless explicitly required.
+
+The first useful view must show the actual selected train in the actual route environment, not a map-only screen.
+
+Initialize the camera around the real player train and support camera changes.
+
+Do not lower graphics quality arbitrarily to conceal a rendering failure. Optimize measured bottlenecks while preserving required fidelity.
+
+======================================================================
+8. TRACK, SIGNAL AND ROUTE LOGIC
+======================================================================
+
+Track rendering and track simulation are separate requirements; both must work.
+
+Port:
+- Track database structures.
+- Track node and section relationships.
+- Track shape geometry.
+- Junction and switch topology.
+- Branch selection.
+- Path traversal.
+- Track reservations.
+- Train position and orientation.
+- Signal circuits and aspect computation.
+- Interlocking and deadlock behaviour.
+- Call-on and shunting rules.
+- Approach control and partial clearance.
+
+Rendered track must correspond to the actual network. Train movement must follow valid topology, not a visually convenient path.
+
+Signal aspects must be produced by real signal logic and route state, not arbitrary colour changes.
+
+======================================================================
+9. TRAIN, CONSIST AND PHYSICS
+======================================================================
+
+A session must load the actual locomotive and consist assigned by the selected activity or Explore configuration.
+
+Port native configuration and behaviour for locomotives, carriages, wagons, bogies, wheels, couplers, brakes, brake shoes, handbrakes, traction, power, dynamic braking, motors, electrical equipment, resistance, adhesion, wheel slip, cab controls, gauges and animation.
+
+Train movement must be driven by the simulation engine, not scripted visual translation.
+
+Test numerical behaviour against native Open Rails scenarios, including acceleration, coasting, braking, gradients, coupler behaviour and multiple locomotives where supported.
+
+Do not invent values to make a test pass. Trace values to route data, rolling-stock configuration and native algorithms.
+
+======================================================================
+10. ACTIVITIES, EXPLORE, TIMETABLES AND AI
+======================================================================
+
+Implement actual session selection and startup:
+- Route selection.
+- Activity selection.
+- Explore mode.
+- Timetable selection.
+- Player service and consist.
+- Valid path and starting position.
+- Session initialization.
+- AI service initialization.
+- Activity event handling.
+- Station and passenger operations.
+- Wagon pickup/drop-off.
+- Train assembly.
+- Activity completion and outcome.
+
+Cache expensive selection data only with correct invalidation.
+
+Do not create fake activity names or dummy locomotive options to satisfy UI tests.
+
+AI trains must use valid paths, signals, timetable rules and dispatching logic. Multi-train movement must respect reservations and conflicts.
+
+======================================================================
+11. CAMERAS, INPUT, CAB AND UI
+======================================================================
+
+The custom monochrome UI must expose real simulator functions.
+
+Required screens and controls:
+- Main menu.
+- Route selection.
+- Activity/Explore/timetable selection.
+- Locomotive and consist selection.
+- Loading and error recovery.
+- Simulation viewport.
+- HUD.
+- Cab controls and gauges.
+- Pause and in-game menu.
+- Camera selection.
+- Settings and input mapping.
+- Tutorial and update information.
+- About, credits and route attribution.
+
+Visual rules:
+- Black and white / restrained monochrome.
+- No neon.
+- No unnecessary visual effects.
+- No descriptions beneath menu options.
+- Consistent spacing, typography and focus states.
+- Clear errors and hardware warnings.
+- Responsive supported layouts.
+
+Historical hardware-warning requirement:
+- Explain that the simulator is intended for high-end PCs and high-end mobile devices.
+- Include an Okay action.
+- Include a persistent "Don't show again" option.
+- Persist the choice.
+- Do not imply unsupported devices are guaranteed to work.
+
+Camera requirements:
+- Cab, external, passenger, trackside and free camera where supported.
+- Native-style transitions and input.
+- Correct camera attachment and train-relative orientation.
+
+Controls must invoke actual simulation and camera systems. A visible control that does nothing is incomplete.
+
+======================================================================
+12. AUDIO, WEATHER AND ENVIRONMENT
+======================================================================
+
+Port actual audio configuration and event logic:
+- Sound scripts.
+- WAV and supported audio asset loading.
+- Engine, horn, brake, wheel/track and environmental sounds.
+- State-driven triggers.
+- Mixer and volume settings.
+- Browser autoplay restrictions and user activation.
+- Audio cleanup and session disposal.
+
+Port supported environment behaviour:
+- Weather.
+- Rain and snow.
+- Fog.
+- Lighting.
+- Atmosphere.
+- Seasonal textures.
+- Water.
+- Time-of-day interaction.
+- Environmental simulation effects.
+
+Document browser-specific limitations. Do not label a decorative particle effect as native weather parity.
+
+======================================================================
+13. MULTIPLAYER
+======================================================================
+
+Investigate original Open Rails multiplayer before designing the browser port.
+
+Required scope:
+- Protocol and message model.
+- Lobby and session lifecycle.
+- Player identity and ownership.
+- Train ownership.
+- Train-state replication.
+- Synchronization.
+- Conflict handling.
+- Network interruption and reconnection.
+- Compatibility with native Open Rails clients where technically and legally feasible.
+
+Do not implement a fake multiplayer menu or local-only imitation and mark it complete. Require multi-client tests and protocol evidence.
+
+======================================================================
+14. BROWSER SUPPORT, HARDWARE AND STABILITY
+======================================================================
+
+Primary target: modern desktop browsers.
+Secondary target: supported high-end mobile devices.
+
+Test Chromium, Firefox and Safari where feasible; high-end desktop GPUs; integrated graphics where supported; high-end mobile; storage exhaustion; low-memory conditions; worker cancellation; WebAssembly memory limits; GPU context loss; tab background/foreground transitions; long sessions; route reload; session disposal; CPU, memory and GPU usage.
+
+Historical user test context:
+- Android 10 phone reportedly froze during a top-view camera test.
+- Work laptop was later described as Intel Core 7 Ultra, RTX 2050 and 32 GB RAM.
+Treat these as historical test context, not universal hardware support guarantees.
+
+Do not claim every device is supported. Do not hide instability by disabling required features without an explicit documented compatibility mode.
+
+======================================================================
+15. BUILD, CI AND END-TO-END TESTING
+======================================================================
+
+CI must build and test the actual application. A workflow that only compiles a library, skips browser tests, or uploads artifacts without running the real route smoke test is not acceptance.
+
+Every meaningful system needs unit tests, integration tests, native reference tests where possible, browser tests, real-route validation, regression tests and failure-path tests.
+
+Historical CI clue:
+- A prior workflow run #3631 (run ID 50599244739) failed during "Set up the local .NET toolchain".
+- Build, Demo Model 1 staging and Chromium smoke tests were skipped.
+- The shown step attempted to symlink tools/dotnet/dotnet into .tools/dotnet/dotnet and add .tools/dotnet to PATH.
+- Exact failure cause was not established.
+- Earlier runs repeatedly failed around workflow/toolchain setup.
+- This is historical; inspect current Actions before changing anything.
+- Read exact logs. Do not guess and repeatedly edit YAML.
+
+Real browser smoke test:
+1. Launch browser with a clean controlled profile.
+2. Load application shell.
+3. Detect or install Demo Model 1.
+4. Index and validate route.
+5. Load required route content.
+6. Select Activity or Explore mode.
+7. Populate real activity, locomotive and consist choices.
+8. Verify Start readiness.
+9. Start the real session.
+10. Wait for the actual 3D viewport and first rendered frame.
+11. Verify real terrain, track, scenery and rolling stock.
+12. Verify train placement and camera.
+13. Exercise controls and movement.
+14. Capture logs and visual evidence.
+15. Dispose and reload to test recovery.
+
+Do not rely on brittle selectors alone as proof of functionality. Validate application state and rendered content.
+
+======================================================================
+16. DOCUMENTATION, ATTRIBUTION AND PROJECT RECORDS
+======================================================================
+
+Maintain:
+- README.
+- Architecture overview.
+- Native-to-browser subsystem mapping.
+- Build/development instructions.
+- Route installation and storage guide.
+- Supported browser/hardware matrix.
+- Attribution and permission records.
+- Known limitations.
+- Testing instructions.
+- Release notes.
+- System completion ledger.
+
+Acknowledge Making Tracks Ltd. for Demo Model 1 as required by the permission terms.
+
+Credit contributors accurately. Do not claim a person or tool performed work it did not perform.
+
+Keep a changelog of significant changes and user-visible behaviour.
+
+======================================================================
+17. IMPLEMENTATION LEDGER AND COMPLETION RULES
+======================================================================
+
+Maintain one live ledger entry for each of the 17 workstreams.
+
+Allowed statuses only:
+- NOT STARTED
+- IN PROGRESS
+- BLOCKED
+- VERIFIED COMPLETE
+
+For each system record:
+- Native Open Rails source files examined.
+- Native classes/functions/data structures mapped.
+- Ported files.
+- Browser-specific adaptations.
+- Dependencies completed.
+- Unit tests.
+- Integration tests.
+- Browser tests.
+- Demo Model 1 tests.
+- Evidence links/logs.
+- Remaining limitations.
+
+A system is VERIFIED COMPLETE only when:
+1. Required native behaviour is identified.
+2. Port is implemented.
+3. Dependencies and integration are complete.
+4. Tests pass.
+5. Real browser behaviour is verified.
+6. Demo Model 1 validation passes where applicable.
+7. No known critical blocker remains.
+8. Evidence is recorded.
+
+Do not use subjective percentages such as 93%, 95% or 99% instead of acceptance evidence.
+
+======================================================================
+18. RELEASE AND DEPLOYMENT
+======================================================================
+
+Keep public deployment unavailable during rebuild until the user explicitly approves release.
+
+Do not delete the repository to take the website offline. Do not delete release assets or route archives as a deployment workaround. Inspect Pages and deployment settings before changing them, and explain the effect.
+
+Release gate:
+- Required system integration complete.
+- Real Demo Model 1 acceptance complete.
+- Browser regression complete.
+- Performance and stability reviewed.
+- Attribution and licensing verified.
+- Documentation complete.
+- Release artifacts reviewed.
+- Explicit user approval obtained before publishing.
+
+A green CI workflow alone does not make the project release-ready.
+
+======================================================================
+19. FIRST TASK — READ-ONLY REPOSITORY AND SOURCE AUDIT
+======================================================================
+
+Do not begin by writing code. First perform a read-only audit.
+
+Inspect:
+- Current main branch.
+- Every available branch.
+- Commit history and tags.
+- Existing release assets.
+- Current deployment and Pages configuration.
+- Repository files and source tree.
+- Existing Rust/WASM code.
+- Existing .NET/C# port.
+- Browser JavaScript and UI.
+- Tests and CI workflows.
+- Build environment and dependencies.
+- Original Open Rails source and relevant native subsystems.
+- Demo Model 1 package availability, integrity and attribution records.
+
+Produce:
+A. Repository state report.
+B. Authoritative source recommendation with evidence.
+C. Native Open Rails subsystem map.
+D. Complete 17-workstream implementation ledger.
+E. Dependency graph and implementation order.
+F. Build/test baseline with exact logs.
+G. Risks, blockers and recovery plan.
+H. Full implementation plan.
+
+Do not delete, reset, overwrite, merge, or push anything during this audit.
+
+After the audit and authorization, implement in dependency order. Keep changes isolated and test each integrated milestone.
+
+======================================================================
+20. DEPENDENCY-AWARE IMPLEMENTATION ORDER
+======================================================================
+
+Do not implement systems in arbitrary order. Derive a dependency graph from the native source and current architecture. A likely high-level order to validate is:
+
+1. Repository recovery, source provenance, toolchain and reproducible build.
+2. Native source mapping, data contracts and browser platform abstraction.
+3. Route package import, virtual content, storage, indexing and diagnostics.
+4. Route configuration, STF parsing, dependency resolution and track database.
+5. Terrain, track topology, WORLD scenery and asset pipelines.
+6. Rust/WASM renderer integration with actual geometry and materials.
+7. Rolling-stock loading, consist construction and train placement.
+8. Simulation session lifecycle, physics and controls.
+9. Signals, interlocking, paths, reservations and junction behaviour.
+10. Activities, Explore, timetable and AI traffic.
+11. Cameras, cab, HUD, UI, audio and environment.
+12. Multiplayer after core single-player simulation and protocol mapping.
+13. Browser performance, stability, compatibility and long-session testing.
+14. Full acceptance, documentation, release audit and explicit publication approval.
+
+This is a planning sequence, not permission to ignore native dependencies. Adjust it only with documented architectural reasons.
+
+======================================================================
+21. FINAL ACCEPTANCE CHECKLIST
+======================================================================
+
+[ ] Direct-port architecture documented and verified.
+[ ] Original Open Rails source mapped to browser implementation.
+[ ] Monochrome UI implemented with functional controls.
+[ ] Demo Model 1 authorization and attribution documented.
+[ ] Real route package imported and validated.
+[ ] Persistent storage and recovery work.
+[ ] Route configuration and nested dependencies resolve.
+[ ] Track database and network load.
+[ ] Terrain renders from real route data.
+[ ] Track renders from real route data.
+[ ] WORLD scenery renders from real route data.
+[ ] Materials and textures resolve correctly.
+[ ] Real rolling stock loads.
+[ ] Actual Activity/Explore session initializes.
+[ ] Train appears at a valid starting position.
+[ ] Camera systems work.
+[ ] Player controls work.
+[ ] Physics-driven movement works.
+[ ] Traction and braking work.
+[ ] Junctions and signals work.
+[ ] AI/timetable behaviour works where required.
+[ ] Audio works where implemented.
+[ ] Weather/environment works where implemented.
+[ ] Multiplayer passes multi-client tests before being advertised.
+[ ] Browser compatibility is documented and tested.
+[ ] No critical startup, renderer or simulation errors remain.
+[ ] Memory/GPU cleanup and long-session tests pass.
+[ ] CI runs meaningful end-to-end acceptance.
+[ ] Documentation and attribution are complete.
+[ ] User explicitly approves deployment.
+
+======================================================================
+22. FINAL INSTRUCTION
+======================================================================
+
+Build the real browser port of Open Rails.
+
+Use original Open Rails source as the behavioural authority.
+Use authorized Demo Model 1 as the real route validation target.
+Use Rust + WebAssembly for the renderer.
+Use the latest monochrome UI direction.
+Use the terminal for careful, reproducible engineering.
+Investigate before editing.
+Integrate complete systems.
+Test actual behaviour.
+Record evidence.
+Protect the repository and all recoverable work.
+
+NO PROTOTYPES.
+NO FAKE ROUTES.
+NO FAKE TRAINS.
+NO FAKE SYSTEMS.
+NO PLACEHOLDER COMPLETION.
+NO UNVERIFIED CLAIMS.
+NO DESTRUCTIVE GIT OPERATIONS WITHOUT AUTHORIZATION.
+
+DIRECT PORTING ONLY.
+REAL OPEN RAILS SYSTEMS.
+REAL ROUTE DATA.
+VERIFIED BROWSER SIMULATION.
+
+
+======================================================================
+22. NEW OVERRIDING RULE — RUST + WEBASSEMBLY ONLY
+======================================================================
+
+This section was added on 2026-12-20 at the user's explicit direction. It overrides any earlier wording that implies .NET, C#, Blazor, or JavaScript may be used as application or simulator implementation layers.
+
+LANGUAGE AND RUNTIME POLICY:
+- The simulator, application state, route/content pipeline, parsing, simulation, physics, signalling, AI, UI state, audio state, and rendering implementation must be written in Rust.
+- The browser application must execute the Rust implementation compiled to WebAssembly.
+- Do not build the application on .NET, C#, Blazor, or another managed runtime.
+- Do not implement simulator behaviour, rendering, route parsing, or application business logic in JavaScript or TypeScript.
+- JavaScript is not an alternate implementation language. Use only the smallest unavoidable browser bootstrap/interop boundary when a browser API cannot be called directly from Rust/WASM. Keep that boundary mechanical, documented, and free of simulator logic.
+- HTML/CSS may provide the browser document and styling surface, but all application state transitions and control behaviour must be driven by Rust/WASM.
+- Prefer Rust browser/WASM bindings and browser APIs callable from Rust. Do not add a JS framework.
+- Do not introduce a second runtime to work around a missing Rust feature.
+
+RENDERING:
+- The renderer is Rust and WASM. Rust owns scene state, route-derived geometry, transforms, camera state, materials, visibility, resource lifetime, and render scheduling.
+- A browser graphics API such as WebGPU or WebGL may be the hardware interface, but it must be driven by Rust. It must not become a JavaScript renderer.
+- Select the graphics backend only after a documented capability and parity assessment. Do not choose one solely to make a demo appear.
+- Keep route, terrain, track, scenery, rolling stock, and simulation data contracts typed and owned by Rust.
+
+PORTING:
+- Original Open Rails is written in C#. C# is the authoritative behavioural reference, not an implementation language for this browser project.
+- Translate native algorithms and data contracts into Rust. Preserve units, ordering, state transitions, numerical semantics, error handling, and file-format behaviour.
+- Record the native source path, source revision, class/function, Rust destination, tests, and any browser-specific adaptation for every ported subsystem.
+- Do not mechanically translate source without understanding dependencies or silently replace native behaviour with simplified approximations.
+- Preserve required GPL-3.0 notices and source attribution for code derived from Open Rails. Review third-party asset and dependency licences separately.
+
+BUILD AND CI:
+- The authoritative build must use the Rust toolchain and compile the browser target to WebAssembly.
+- CI must not install or require the .NET SDK, C# compiler, Blazor tooling, or Node-based application build framework.
+- Node may be used only as a test harness or browser automation dependency if unavoidable; it must not implement application behaviour.
+- Test native Rust crates, wasm32 compilation, browser integration, real Demo Model 1 loading, and end-to-end simulation.
+- Remove or replace stale .NET-specific workflow steps only after the replacement Rust/WASM workflow is complete and verified. Do not leave CI claiming success when browser acceptance is skipped.
+
+GIT:
+- Work directly on the existing main branch.
+- Never create another branch, temporary branch, worktree branch, or PR branch.
+- Do not switch to an old feature branch.
+- Never force-push or rewrite main history without explicit permission.
+- Make logical, verified commits to main only.
+
+CURRENT RESTART STATE:
+- The main branch currently contains README.md and Important_Work.txt only.
+- No Rust application source or Cargo workspace exists on main at the time of this addendum.
+- The prior .NET/Blazor description in README is obsolete and must not be used as an implementation requirement.
+- The Demo Model 1 release asset is preserved separately as a GitHub release asset. Do not move it into Git history or delete it.
+- The old CI run #3631 failed before build because the workflow attempted to create .tools/dotnet/dotnet without creating the parent directory. This is a confirmed historical failure, but the old .NET workflow is not the target architecture.
+- First build a source-backed Rust/WASM implementation plan and dependency map. Then port real subsystems in dependency order with tests. Do not create an empty scaffold or visual prototype and call it a restart.
+
+This section is an explicit overriding rule. If any earlier section conflicts with it, follow this section and the user's latest direction.
