@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use openrails_stf::{StfDocument, StfElement, StfToken};
+use openrails_stf::{StfDocument, StfElement};
 use std::error::Error;
 use std::fmt;
 
