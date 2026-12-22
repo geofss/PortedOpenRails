@@ -41,7 +41,10 @@ impl fmt::Display for RouteFsError {
                 write!(f, "Route text file '{path}' cannot be decoded: {reason}")
             }
             Self::InvalidSbr { path, message } => {
-                write!(f, "Route binary file '{path}' could not be opened: {message}")
+                write!(
+                    f,
+                    "Route binary file '{path}' could not be opened: {message}"
+                )
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -133,11 +136,9 @@ impl RouteFileIndex {
     pub fn read_sbr(&self, path: &str) -> Result<SbrFile, RouteFsError> {
         let normalized = normalize_route_path(path)?;
         let bytes = self.read_bytes(&normalized)?;
-        SbrFile::open_shared(bytes, normalized.clone()).map_err(|error| {
-            RouteFsError::InvalidSbr {
-                path: normalized,
-                message: error.to_string(),
-            }
+        SbrFile::open_shared(bytes, normalized.clone()).map_err(|error| RouteFsError::InvalidSbr {
+            path: normalized,
+            message: error.to_string(),
         })
     }
 
@@ -392,7 +393,6 @@ mod tests {
         assert_eq!(tokens, ["Root", "(", "Included", "(", "Value", ")", ")"]);
     }
 
-
     #[test]
     fn opens_sbr_files_from_the_route_index_without_a_copy() {
         let mut bytes = b"SIMISA@@@@@@@@@@".to_vec();
@@ -404,7 +404,10 @@ mod tests {
         let mut index = RouteFileIndex::new();
         index.insert("ROUTE/MAIN.TRK", bytes).unwrap();
         let file = index.read_sbr("route/main.trk").unwrap();
-        assert_eq!(file.header.content_kind, openrails_sbr::SbrContentKind::Text);
+        assert_eq!(
+            file.header.content_kind,
+            openrails_sbr::SbrContentKind::Text
+        );
         let openrails_sbr::SbrPayload::Text(text) = file.payload else {
             panic!("expected text SBR payload");
         };
