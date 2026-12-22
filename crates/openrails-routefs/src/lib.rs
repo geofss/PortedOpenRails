@@ -7,9 +7,11 @@
 
 use openrails_sbr::SbrFile;
 use openrails_stf::{
-    IncludeResolver, ResolvedStfSource, SimisDocument, StfError, StfReader, split_simis_document,
+    IncludeResolver, ResolvedStfSource, SimisDocument, StfDocument, StfError, StfReader,
+    split_simis_document,
 };
 use openrails_trackdb::TrackDatabase;
+use openrails_tsection::TrackSectionsFile;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -24,6 +26,7 @@ pub enum RouteFsError {
     InvalidSbr { path: String, message: String },
     InvalidStf { path: String, message: String },
     InvalidTrackDatabase { path: String, message: String },
+    InvalidTrackSections { path: String, message: String },
     SizeOverflow,
 }
 
@@ -54,6 +57,9 @@ impl fmt::Display for RouteFsError {
             }
             Self::InvalidTrackDatabase { path, message } => {
                 write!(f, "Track database '{path}' could not be parsed: {message}")
+            }
+            Self::InvalidTrackSections { path, message } => {
+                write!(f, "Track sections '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -154,15 +160,46 @@ impl RouteFileIndex {
     /// Load the route TrackDB through the indexed STF resolver and Rust parser.
     pub fn read_track_database(&self, path: &str) -> Result<TrackDatabase, RouteFsError> {
         let normalized = normalize_route_path(path)?;
+        let document = self.read_stf_tree(&normalized)?;
+        TrackDatabase::parse(&document).map_err(|error| RouteFsError::InvalidTrackDatabase {
+            path: normalized,
+            message: error.to_string(),
+        })
+    }
+
+    /// Load global TSECTION.DAT and optionally merge route-specific dynamic
+    /// sections and paths from the route's TSECTION.DAT.
+    pub fn read_track_sections(
+        &self,
+        global_path: &str,
+        route_path: Option<&str>,
+    ) -> Result<TrackSectionsFile, RouteFsError> {
+        let global_path = normalize_route_path(global_path)?;
+        let global_document = self.read_stf_tree(&global_path)?;
+        let mut sections = TrackSectionsFile::parse_global(&global_document).map_err(|error| {
+            RouteFsError::InvalidTrackSections {
+                path: global_path.clone(),
+                message: error.to_string(),
+            }
+        })?;
+        if let Some(route_path) = route_path {
+            let route_path = normalize_route_path(route_path)?;
+            let route_document = self.read_stf_tree(&route_path)?;
+            sections.merge_route(&route_document).map_err(|error| {
+                RouteFsError::InvalidTrackSections {
+                    path: route_path,
+                    message: error.to_string(),
+                }
+            })?;
+        }
+        Ok(sections)
+    }
+
+    fn read_stf_tree(&self, path: &str) -> Result<StfDocument, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
         let resolver = RouteStfResolver::new(Arc::new(self.clone()));
         let mut reader = resolver.open_reader(&normalized)?;
-        let document = reader
-            .read_tree()
-            .map_err(|error| RouteFsError::InvalidStf {
-                path: normalized.clone(),
-                message: error.to_string(),
-            })?;
-        TrackDatabase::parse(&document).map_err(|error| RouteFsError::InvalidTrackDatabase {
+        reader.read_tree().map_err(|error| RouteFsError::InvalidStf {
             path: normalized,
             message: error.to_string(),
         })
@@ -457,6 +494,43 @@ mod tests {
         assert_eq!(
             database.item(0).unwrap().kind,
             openrails_trackdb::TrackItemKind::Empty
+        );
+    }
+
+
+    #[test]
+    fn loads_global_and_route_tsection_files_from_virtual_route() {
+        let mut index = RouteFileIndex::new();
+
+        let mut global = b"SIMISA@@@@@@@@@@JINX0T0t______".to_vec();
+        global.push(b'\\n');
+        global.extend_from_slice(
+            b"TrackSections ( 100 TrackSection ( 1 SectionSize ( 2.5 10 ) ) ) TrackShapes ( 200 TrackShape ( 5 FileName ( track.s ) NumPaths ( 0 ) ) )",
+        );
+        index.insert("GLOBAL/TSECTION.DAT", global).unwrap();
+
+        let mut route = b"SIMISA@@@@@@@@@@JINX0T0t______".to_vec();
+        route.push(b'\\n');
+        route.extend_from_slice(
+            b"TrackSections ( 300 TrackSection ( SectionCurve ( 0 0 ) 10 5 0 ) ) SectionIdx ( 1 TrackPath ( 500 1 10 ) )",
+        );
+        index.insert("ROUTE/TSECTION.DAT", route).unwrap();
+
+        let sections = index
+            .read_track_sections("global/tsection.dat", Some("route/tsection.dat"))
+            .unwrap();
+        assert_eq!(
+            sections.get_section(1).unwrap().size.as_ref().unwrap().length,
+            10.0
+        );
+        assert_eq!(
+            sections.get_section(10).unwrap().size.as_ref().unwrap().length,
+            5.0
+        );
+        assert_eq!(sections.get_dynamic_path(500).unwrap().track_sections, [10]);
+        assert_eq!(
+            sections.get_shape(5).unwrap().file_name.as_deref(),
+            Some("track.s")
         );
     }
 
