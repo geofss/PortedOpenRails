@@ -59,6 +59,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openrails-trackdb"
+version = "0.1.0"
+dependencies = [
+ "openrails-stf",
+]
+
+[[package]]
 name = "openrails-stf"
 version = "0.1.0"
 

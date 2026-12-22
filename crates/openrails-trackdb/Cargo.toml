@@ -1,0 +1,9 @@
+[package]
+name = "openrails-trackdb"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Rust parser for Open Rails MSTS track database files"
+
+[dependencies]
+openrails-stf = { path = "../openrails-stf" }
