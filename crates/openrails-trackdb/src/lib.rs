@@ -154,17 +154,12 @@ impl TrackDatabase {
         tile_z: i32,
         world_id: i32,
     ) -> Option<&TrackJunctionNode> {
-        self.track_nodes
-            .iter()
-            .flatten()
-            .find_map(|node| {
-                let uid = node.uid.as_ref()?;
-                let junction = node.junction.as_ref()?;
-                (uid.world_tile_x == tile_x
-                    && uid.world_tile_z == tile_z
-                    && uid.world_id == world_id)
-                    .then_some(junction)
-            })
+        self.track_nodes.iter().flatten().find_map(|node| {
+            let uid = node.uid.as_ref()?;
+            let junction = node.junction.as_ref()?;
+            (uid.world_tile_x == tile_x && uid.world_tile_z == tile_z && uid.world_id == world_id)
+                .then_some(junction)
+        })
     }
 }
 
@@ -184,7 +179,11 @@ impl TrackNode {
         node_count: usize,
         warnings: &mut Vec<TrackDbWarning>,
     ) -> Result<Self, TrackDbError> {
-        let index = parse_u32(atom_at(element, 0, "TrackNode index")?, element, "TrackNode index")?;
+        let index = parse_u32(
+            atom_at(element, 0, "TrackNode index")?,
+            element,
+            "TrackNode index",
+        )?;
         let uid = element
             .block_named("uid")
             .map(TrackUid::parse)
@@ -199,15 +198,15 @@ impl TrackNode {
             .transpose()?;
         let is_end = element.block_named("trendnode").is_some();
 
-        let (input_pins, output_pins, pins) = if let Some(pin_block) = element.block_named("trpins") {
+        let (input_pins, output_pins, pins) = if let Some(pin_block) = element.block_named("trpins")
+        {
             parse_pins(pin_block, node_count, warnings)?
         } else {
             (0, 0, Vec::new())
         };
 
-        let kind_count = usize::from(junction.is_some())
-            + usize::from(vector.is_some())
-            + usize::from(is_end);
+        let kind_count =
+            usize::from(junction.is_some()) + usize::from(vector.is_some()) + usize::from(is_end);
         if kind_count > 1 {
             warnings.push(TrackDbWarning::at(
                 element,
@@ -341,7 +340,10 @@ impl TrackVectorNode {
         } else {
             Vec::new()
         };
-        Ok(Self { sections, item_refs })
+        Ok(Self {
+            sections,
+            item_refs,
+        })
     }
 }
 
@@ -441,7 +443,10 @@ fn parse_item_table(
         if id >= count {
             return Err(TrackDbError::at(
                 child,
-                format!("TrItemId {} is outside declared table size {count}.", item.id),
+                format!(
+                    "TrItemId {} is outside declared table size {count}.",
+                    item.id
+                ),
             ));
         }
         if items[id].is_some() {
@@ -564,7 +569,8 @@ fn parse_pins(
     let output_pins = parse_u32(values[1], element, "TrPins output count")?;
     let expected_count = input_pins
         .checked_add(output_pins)
-        .ok_or_else(|| TrackDbError::at(element, "TrPins count overflow."))? as usize;
+        .ok_or_else(|| TrackDbError::at(element, "TrPins count overflow."))?
+        as usize;
 
     let mut pins = Vec::new();
     for pin in element.blocks_named("trpin") {
@@ -654,7 +660,10 @@ fn parse_item_refs(
     let mut refs = Vec::new();
     for item_ref in element.blocks_named("tritemref") {
         if refs.len() >= count {
-            warnings.push(TrackDbWarning::at(item_ref, "Extra TrItemRef beyond declared count."));
+            warnings.push(TrackDbWarning::at(
+                item_ref,
+                "Extra TrItemRef beyond declared count.",
+            ));
             continue;
         }
         refs.push(parse_u32(
@@ -736,7 +745,10 @@ fn require_len(
     if values.len() < count {
         return Err(TrackDbError::at(
             element,
-            format!("{description} requires {count} values, found {}.", values.len()),
+            format!(
+                "{description} requires {count} values, found {}.",
+                values.len()
+            ),
         ));
     }
     Ok(())
@@ -767,13 +779,11 @@ mod tests {
 
     fn parse(input: &str) -> Result<TrackDatabase, TrackDbError> {
         let mut reader = StfReader::new("test.tdb", input, 1, NoIncludes);
-        let document = reader
-            .read_tree()
-            .map_err(|error| TrackDbError {
-                source_name: error.source_name,
-                line_number: error.line_number,
-                message: error.message,
-            })?;
+        let document = reader.read_tree().map_err(|error| TrackDbError {
+            source_name: error.source_name,
+            line_number: error.line_number,
+            message: error.message,
+        })?;
         TrackDatabase::parse(&document)
     }
 
@@ -820,7 +830,9 @@ mod tests {
         assert_eq!(item.p_data.as_ref().unwrap().pz, 7.0);
         assert_eq!(item.s_data.as_ref().unwrap().s_data2, "platform data");
         assert!(item.extra_blocks.iter().any(|block| {
-            block.name().is_some_and(|name| name.eq_ignore_ascii_case("station"))
+            block
+                .name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("station"))
         }));
     }
 
@@ -830,19 +842,19 @@ mod tests {
             "TrackDB ( TrackNodes ( 1 TrackNode ( 1 TrJunctionNode ( switch 42 ) UiD ( 2 3 4 0 5 6 7 8 9 0 0 0 ) TrPins ( 1 2 TrPin ( 1 0 ) TrPin ( 1 1 ) TrPin ( 1 2 ) ) ) ) TrItemTable ( 0 ) )",
         )
         .unwrap();
-        assert_eq!(
-            db.get_junction_node(2, 3, 4).unwrap().shape_index,
-            42
-        );
+        assert_eq!(db.get_junction_node(2, 3, 4).unwrap().shape_index, 42);
     }
 
     #[test]
     fn rejects_track_node_index_mismatch() {
-        let error = parse(
-            "TrackDB ( TrackNodes ( 1 TrackNode ( 2 TrEndNode ( ) ) ) TrItemTable ( 0 ) )",
-        )
-        .unwrap_err();
-        assert!(error.message.contains("does not match native table position"));
+        let error =
+            parse("TrackDB ( TrackNodes ( 1 TrackNode ( 2 TrEndNode ( ) ) ) TrItemTable ( 0 ) )")
+                .unwrap_err();
+        assert!(
+            error
+                .message
+                .contains("does not match native table position")
+        );
     }
 
     #[test]
@@ -851,6 +863,10 @@ mod tests {
             "TrackDB ( TrackNodes ( 1 TrackNode ( 1 TrEndNode ( ) TrPins ( 1 0 TrPin ( 9 0 ) ) ) ) TrItemTable ( 0 ) )",
         )
         .unwrap();
-        assert!(db.warnings.iter().any(|warning| warning.message.contains("invalid TrackNode")));
+        assert!(
+            db.warnings
+                .iter()
+                .any(|warning| warning.message.contains("invalid TrackNode"))
+        );
     }
 }
