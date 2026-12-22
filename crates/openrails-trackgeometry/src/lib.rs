@@ -447,19 +447,17 @@ mod tests {
 
     #[test]
     fn computes_curved_section_arc_length() {
-        let mut database = database_with_vector(
+        let database = database_with_vector(
             12,
             vec![TrackPin {
                 link: 2,
                 direction: 1,
             }],
         );
-        let mut sections = section_file();
-        sections.dynamic_paths.clear();
+        let sections = section_file();
         let geometry = TrackGeometry::build(&database, &sections);
         let expected = 50.0 * std::f64::consts::FRAC_PI_2;
         assert!((geometry.vector_sections[0].length_m - expected).abs() < 0.001);
-        database.track_nodes.clear();
     }
 
     #[test]
