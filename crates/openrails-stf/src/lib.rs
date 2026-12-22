@@ -554,10 +554,7 @@ impl IncludeResolver for MemoryIncludeResolver {
     }
 }
 
-fn resolve_relative_path(
-    including_source: &str,
-    include_path: &str,
-) -> Result<String, StfError> {
+fn resolve_relative_path(including_source: &str, include_path: &str) -> Result<String, StfError> {
     let error = |message: &str| StfError {
         source_name: including_source.to_owned(),
         line_number: 1,
@@ -572,7 +569,9 @@ fn resolve_relative_path(
         || source.contains(':')
         || source.contains('\0')
     {
-        return Err(error("Absolute or invalid STF include paths are not allowed."));
+        return Err(error(
+            "Absolute or invalid STF include paths are not allowed.",
+        ));
     }
 
     let parent = source.rsplit_once('/').map_or("", |(parent, _)| parent);
@@ -592,7 +591,9 @@ fn resolve_relative_path(
         }
     }
     if parts.is_empty() {
-        return Err(error("STF include path resolves to the virtual route root."));
+        return Err(error(
+            "STF include path resolves to the virtual route root.",
+        ));
     }
     Ok(parts.join("/"))
 }
@@ -1292,20 +1293,25 @@ mod tests {
         assert_eq!(result, ["Before", "Included", "(", "Value", ")", "After"]);
     }
 
-
     #[test]
     fn rejects_absolute_and_drive_prefixed_include_paths() {
         let resolver = MemoryIncludeResolver::default();
-        let absolute = resolver.resolve("route/main.stf", "/outside.stf").unwrap_err();
+        let absolute = resolver
+            .resolve("route/main.stf", "/outside.stf")
+            .unwrap_err();
         assert!(absolute.message.contains("Absolute or invalid"));
-        let drive = resolver.resolve("route/main.stf", "C:/outside.stf").unwrap_err();
+        let drive = resolver
+            .resolve("route/main.stf", "C:/outside.stf")
+            .unwrap_err();
         assert!(drive.message.contains("Absolute or invalid"));
     }
 
     #[test]
     fn rejects_include_paths_that_escape_virtual_route_root() {
         let resolver = MemoryIncludeResolver::default();
-        let error = resolver.resolve("route/main.stf", "../../outside.stf").unwrap_err();
+        let error = resolver
+            .resolve("route/main.stf", "../../outside.stf")
+            .unwrap_err();
         assert!(error.message.contains("escapes the virtual route root"));
     }
 
