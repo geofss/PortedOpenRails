@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Case-insensitive, route-rooted virtual file index for MSTS/Open Rails content.
+//! The storage backend is intentionally abstract: OPFS or archive adapters can
+//! populate this index without moving simulator or parsing logic into JavaScript.
+
+#![forbid(unsafe_code)]
+
+use openrails_stf::{
+    IncludeResolver, ResolvedStfSource, SimisDocument, StfError, StfReader,
+    split_simis_document,
+};
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
+use std::sync::Arc;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RouteFsError {
+    InvalidPath { path: String, reason: String },
+    DuplicatePath { existing: String, incoming: String },
+    NotFound { path: String },
+    InvalidText { path: String, reason: String },
+    SizeOverflow,
+}
+
+impl fmt::Display for RouteFsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidPath { path, reason } => write!(f, "Invalid route path '{path}': {reason}"),
+            Self::DuplicatePath { existing, incoming } => {
+                write!(f, "Route paths '{existing}' and '{incoming}' collide case-insensitively.")
+            }
+            Self::NotFound { path } => write!(f, "Route file '{path}' was not found."),
+            Self::InvalidText { path, reason } => {
+                write!(f, "Route text file '{path}' cannot be decoded: {reason}")
+            }
+            Self::SizeOverflow => write!(f, "Route file index size overflowed its supported range."),
+        }
+    }
+}
+
+impl Error for RouteFsError {}
+
+#[derive(Clone, Debug)]
+struct IndexedFile {
+    path: String,
+    bytes: Arc<[u8]>,
+}
+
+/// In-memory metadata/content index. A browser storage adapter can stream
+/// verified archive entries into this type; the index itself has no JS logic.
+#[derive(Clone, Debug, Default)]
+pub struct RouteFileIndex {
+    files: BTreeMap<String, IndexedFile>,
+    total_bytes: u64,
+}
+
+impl RouteFileIndex {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn insert(
+        &mut self,
+        path: impl AsRef<str>,
+        bytes: impl Into<Vec<u8>>,
+    ) -> Result<(), RouteFsError> {
+        let path = normalize_route_path(path.as_ref())?;
+        let key = path.to_ascii_lowercase();
+        if let Some(existing) = self.files.get(&key) {
+            return Err(RouteFsError::DuplicatePath {
+                existing: existing.path.clone(),
+                incoming: path,
+            });
+        }
+
+        let bytes = bytes.into();
+        let size = u64::try_from(bytes.len()).map_err(|_| RouteFsError::SizeOverflow)?;
+        let total_bytes = self
+            .total_bytes
+            .checked_add(size)
+            .ok_or(RouteFsError::SizeOverflow)?;
+
+        self.files.insert(
+            key,
+            IndexedFile {
+                path,
+                bytes: Arc::from(bytes),
+            },
+        );
+        self.total_bytes = total_bytes;
+        Ok(())
+    }
+
+    pub fn contains(&self, path: &str) -> Result<bool, RouteFsError> {
+        let path = normalize_route_path(path)?;
+        Ok(self.files.contains_key(&path.to_ascii_lowercase()))
+    }
+
+    pub fn read_bytes(&self, path: &str) -> Result<Arc<[u8]>, RouteFsError> {
+        let path = normalize_route_path(path)?;
+        self.files
+            .get(&path.to_ascii_lowercase())
+            .map(|file| Arc::clone(&file.bytes))
+            .ok_or(RouteFsError::NotFound { path })
+    }
+
+    pub fn read_text(&self, path: &str) -> Result<String, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let bytes = self.read_bytes(&normalized)?;
+        decode_text(&normalized, &bytes)
+    }
+
+    pub fn read_stf_document(&self, path: &str) -> Result<SimisDocument, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let text = self.read_text(&normalized)?;
+        Ok(split_simis_document(&text))
+    }
+
+    pub fn file_count(&self) -> usize {
+        self.files.len()
+    }
+
+    pub fn total_bytes(&self) -> u64 {
+        self.total_bytes
+    }
+
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.files.values().map(|file| file.path.as_str())
+    }
+}
+
+/// Safe canonical route-relative path. Absolute paths, drive prefixes, NULs,
+/// and traversal above the route root are rejected before storage lookup.
+pub fn normalize_route_path(path: &str) -> Result<String, RouteFsError> {
+    let normalized = path.replace('\\', "/");
+    let invalid = |reason: &str| RouteFsError::InvalidPath {
+        path: path.to_owned(),
+        reason: reason.to_owned(),
+    };
+
+    if normalized.starts_with('/')
+        || normalized.contains(':')
+        || normalized.contains('\0')
+    {
+        return Err(invalid("absolute, drive-prefixed, or NUL-containing paths are forbidden"));
+    }
+
+    let mut parts: Vec<&str> = Vec::new();
+    for component in normalized.split('/') {
+        match component {
+            "" | "." => {}
+            ".." => {
+                if parts.pop().is_none() {
+                    return Err(invalid("path escapes the route root"));
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+
+    if parts.is_empty() {
+        return Err(invalid("path resolves to the route root"));
+    }
+    Ok(parts.join("/"))
+}
+
+fn resolve_include_path(including_source: &str, include_path: &str) -> Result<String, RouteFsError> {
+    let source = normalize_route_path(including_source)?;
+    let include = include_path.replace('\\', "/");
+    if include.starts_with('/') || include.contains(':') || include.contains('\0') {
+        return Err(RouteFsError::InvalidPath {
+            path: include_path.to_owned(),
+            reason: "absolute, drive-prefixed, or NUL-containing include paths are forbidden".to_owned(),
+        });
+    }
+
+    let parent = source.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let joined = if parent.is_empty() {
+        include
+    } else {
+        format!("{parent}/{include}")
+    };
+    normalize_route_path(&joined)
+}
+
+fn decode_text(path: &str, bytes: &[u8]) -> Result<String, RouteFsError> {
+    let invalid = |reason: &str| RouteFsError::InvalidText {
+        path: path.to_owned(),
+        reason: reason.to_owned(),
+    };
+
+    if let Some(content) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        return String::from_utf8(content.to_vec()).map_err(|error| invalid(&error.to_string()));
+    }
+    if let Some(content) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        return decode_utf16(path, content, true);
+    }
+    if let Some(content) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        return decode_utf16(path, content, false);
+    }
+    String::from_utf8(bytes.to_vec()).map_err(|error| invalid(&error.to_string()))
+}
+
+fn decode_utf16(path: &str, bytes: &[u8], little_endian: bool) -> Result<String, RouteFsError> {
+    let invalid = |reason: &str| RouteFsError::InvalidText {
+        path: path.to_owned(),
+        reason: reason.to_owned(),
+    };
+    if bytes.len() % 2 != 0 {
+        return Err(invalid("UTF-16 byte count is not even"));
+    }
+
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|pair| {
+            if little_endian {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        })
+        .collect();
+
+    char::decode_utf16(units)
+        .collect::<Result<String, _>>()
+        .map_err(|error| invalid(&error.to_string()))
+}
+
+/// Connects the virtual route index to the STF include resolver. The same
+/// resolver can open the root file and resolve nested includes consistently.
+#[derive(Clone, Debug)]
+pub struct RouteStfResolver {
+    index: Arc<RouteFileIndex>,
+}
+
+impl RouteStfResolver {
+    pub fn new(index: Arc<RouteFileIndex>) -> Self {
+        Self { index }
+    }
+
+    pub fn index(&self) -> &Arc<RouteFileIndex> {
+        &self.index
+    }
+
+    pub fn open_reader(&self, path: &str) -> Result<StfReader<Self>, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let document = self.index.read_stf_document(&normalized)?;
+        Ok(StfReader::new(
+            normalized,
+            document.body,
+            document.first_body_line,
+            self.clone(),
+        ))
+    }
+}
+
+impl IncludeResolver for RouteStfResolver {
+    fn resolve(
+        &self,
+        including_source: &str,
+        include_path: &str,
+    ) -> Result<ResolvedStfSource, StfError> {
+        let path = resolve_include_path(including_source, include_path).map_err(|error| StfError {
+            source_name: including_source.to_owned(),
+            line_number: 1,
+            message: error.to_string(),
+        })?;
+        let text = self.index.read_text(&path).map_err(|error| StfError {
+            source_name: including_source.to_owned(),
+            line_number: 1,
+            message: error.to_string(),
+        })?;
+        let document = split_simis_document(&text);
+        Ok(ResolvedStfSource {
+            source_name: path,
+            contents: document.body,
+            simis_header_consumed: document.signature.is_some(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_up_paths_case_insensitively_and_normalizes_separators() {
+        let mut index = RouteFileIndex::new();
+        index.insert("GLOBAL\\TSECTION.DAT", b"sections".to_vec()).unwrap();
+        assert_eq!(&*index.read_bytes("global/tsection.dat").unwrap(), b"sections");
+        assert!(index.contains("Global/TSection.Dat").unwrap());
+        assert_eq!(index.file_count(), 1);
+        assert_eq!(index.total_bytes(), 8);
+    }
+
+    #[test]
+    fn rejects_absolute_drive_and_root_escape_paths() {
+        for path in ["/outside/file", "C:/outside/file", "../../outside/file"] {
+            assert!(normalize_route_path(path).is_err(), "{path}");
+        }
+    }
+
+    #[test]
+    fn rejects_case_insensitive_duplicate_paths() {
+        let mut index = RouteFileIndex::new();
+        index.insert("GLOBAL/TSECTION.DAT", vec![1]).unwrap();
+        assert!(matches!(
+            index.insert("global/tsection.dat", vec![2]),
+            Err(RouteFsError::DuplicatePath { .. })
+        ));
+        assert_eq!(index.total_bytes(), 1);
+    }
+
+    #[test]
+    fn decodes_utf8_and_bom_marked_utf16() {
+        let mut index = RouteFileIndex::new();
+        index.insert("utf8.stf", b"\xEF\xBB\xBFhello".to_vec()).unwrap();
+        index.insert("utf16le.stf", vec![0xFF, 0xFE, b'h', 0, b'i', 0]).unwrap();
+        index.insert("utf16be.stf", vec![0xFE, 0xFF, 0, b'h', 0, b'i']).unwrap();
+        assert_eq!(index.read_text("utf8.stf").unwrap(), "hello");
+        assert_eq!(index.read_text("utf16le.stf").unwrap(), "hi");
+        assert_eq!(index.read_text("utf16be.stf").unwrap(), "hi");
+    }
+
+    #[test]
+    fn opens_simis_root_file_and_resolves_nested_includes() {
+        let mut index = RouteFileIndex::new();
+        index
+            .insert(
+                "route/main.stf",
+                b"SIMISA@@@@@@@@@@JINX0t1t\nRoot ( include ( nested/part.stf ) )\n".to_vec(),
+            )
+            .unwrap();
+        index
+            .insert(
+                "route/nested/part.stf",
+                b"SIMISA@@@@@@@@@@JINX0t1t\nIncluded ( Value )\n".to_vec(),
+            )
+            .unwrap();
+
+        let resolver = RouteStfResolver::new(Arc::new(index));
+        let mut reader = resolver.open_reader("ROUTE\\MAIN.STF").unwrap();
+        let mut tokens = Vec::new();
+        loop {
+            let token = reader.next_token().unwrap();
+            if token.is_eof { break; }
+            tokens.push(token.contents);
+        }
+        assert_eq!(tokens, ["Root", "(", "Included", "(", "Value", ")", ")"]);
+    }
+
+    #[test]
+    fn nested_include_cannot_escape_route_root() {
+        let mut index = RouteFileIndex::new();
+        index.insert("route/main.stf", b"include ( ../../escape.stf )".to_vec()).unwrap();
+        let resolver = RouteStfResolver::new(Arc::new(index));
+        let mut reader = resolver.open_reader("route/main.stf").unwrap();
+        let error = reader.next_token().unwrap_err();
+        assert!(error.message.contains("escapes the route root"));
+    }
+}

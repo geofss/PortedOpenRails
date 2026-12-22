@@ -1,0 +1,9 @@
+[package]
+name = "openrails-routefs"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Route-rooted virtual file index and STF include adapter for Open Rails"
+
+[dependencies]
+openrails-stf = { path = "../openrails-stf" }
