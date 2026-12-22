@@ -497,6 +497,15 @@ mod tests {
         bytes
     }
 
+    fn utf16_field(value: &str) -> Vec<u8> {
+        let mut units: Vec<u16> = value.encode_utf16().collect();
+        units.resize(16, u16::from(b'@'));
+        units
+            .into_iter()
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    }
+
     fn binary_block(id: u16, flags: u16, label: &str, payload: &[u8]) -> Vec<u8> {
         let label: Vec<u16> = label.encode_utf16().collect();
         let mut label_bytes = Vec::new();
@@ -627,6 +636,38 @@ mod tests {
         assert_eq!(block.id(), Some(0x2345));
         assert_eq!(block.label(), Some("compressed"));
         assert_eq!(block.read_i32().unwrap(), 123);
+    }
+
+
+    #[test]
+    fn decompresses_utf16_compressed_sbr_files() {
+        use flate2::write::DeflateEncoder;
+        use flate2::Compression;
+        use std::io::Write;
+
+        let mut decompressed = utf16_field("JINX0b1b");
+        decompressed.extend(binary_block(0x3456, 0x0001, "wide", &456_i32.to_le_bytes()));
+
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&decompressed).unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        let mut bytes = vec![0xFF, 0xFE];
+        bytes.extend(utf16_field("SIMISA@F"));
+        bytes.extend_from_slice(&[0x78, 0x9C]);
+        bytes.extend(compressed);
+
+        let file = SbrFile::open(bytes, "unicode-compressed.tdb").unwrap();
+        assert!(file.header.unicode);
+        assert!(file.header.compressed);
+        assert!(file.header.signature.starts_with("SIMISA@F"));
+        let SbrPayload::Binary(mut root) = file.payload else {
+            panic!("expected binary payload");
+        };
+        let mut block = root.read_sub_block().unwrap();
+        assert_eq!(block.id(), Some(0x3456));
+        assert_eq!(block.label(), Some("wide"));
+        assert_eq!(block.read_i32().unwrap(), 456);
     }
 
     #[test]
