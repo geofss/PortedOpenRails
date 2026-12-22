@@ -1,0 +1,9 @@
+[package]
+name = "openrails-tsection"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Global and route TSECTION.DAT parser for Open Rails"
+
+[dependencies]
+openrails-stf = { path = "../openrails-stf" }
