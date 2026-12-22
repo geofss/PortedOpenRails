@@ -687,11 +687,11 @@ impl<R: IncludeResolver> StfReader<R> {
 
     pub fn read_float(&mut self, units: StfUnits, default: Option<f32>) -> Result<f32, StfError> {
         let token = self.peek_token()?;
-        if token.is_eof || token.is_block_end() {
-            if let Some(value) = default {
-                self.add_warning(&token, format!("Expected a float; using default {value}."));
-                return Ok(value);
-            }
+        if (token.is_eof || token.is_block_end())
+            && let Some(value) = default
+        {
+            self.add_warning(&token, format!("Expected a float; using default {value}."));
+            return Ok(value);
         }
         let token = self.next_token()?;
         let raw = token.contents.trim_end_matches(',');
@@ -880,9 +880,11 @@ impl<R: IncludeResolver> StfReader<R> {
                 "Missing value block and no default was supplied.",
             ));
         }
-        if opening.is_block_end() && default.is_some() {
+        if opening.is_block_end()
+            && let Some(value) = default
+        {
             self.pending = Some(opening);
-            return Ok(default.expect("checked"));
+            return Ok(value);
         }
         if !opening.is_block_start() {
             self.add_warning(
@@ -921,11 +923,11 @@ impl<R: IncludeResolver> StfReader<R> {
         parse: impl FnOnce(&str) -> Option<T>,
     ) -> Result<T, StfError> {
         let token = self.peek_token()?;
-        if token.is_eof || token.is_block_end() {
-            if let Some(value) = default {
-                self.add_warning(&token, format!("Expected {description}; using default."));
-                return Ok(value);
-            }
+        if (token.is_eof || token.is_block_end())
+            && let Some(value) = default
+        {
+            self.add_warning(&token, format!("Expected {description}; using default."));
+            return Ok(value);
         }
         let token = self.next_token()?;
         let value = token.contents.trim_end_matches(',');
