@@ -12,6 +12,7 @@ use openrails_stf::{
 };
 use openrails_trackdb::TrackDatabase;
 use openrails_tsection::TrackSectionsFile;
+use openrails_trackgeometry::TrackGeometry;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -193,6 +194,19 @@ impl RouteFileIndex {
             })?;
         }
         Ok(sections)
+    }
+
+
+    /// Resolve the TrackDB graph against global and route TSECTION data.
+    pub fn read_track_geometry(
+        &self,
+        trackdb_path: &str,
+        global_tsection_path: &str,
+        route_tsection_path: Option<&str>,
+    ) -> Result<TrackGeometry, RouteFsError> {
+        let database = self.read_track_database(trackdb_path)?;
+        let sections = self.read_track_sections(global_tsection_path, route_tsection_path)?;
+        Ok(TrackGeometry::build(&database, &sections))
     }
 
     fn read_stf_tree(&self, path: &str) -> Result<StfDocument, RouteFsError> {
@@ -545,6 +559,34 @@ mod tests {
             sections.get_shape(5).unwrap().file_name.as_deref(),
             Some("track.s")
         );
+    }
+
+
+    #[test]
+    fn resolves_track_geometry_from_real_route_index_files() {
+        let mut index = RouteFileIndex::new();
+
+        let mut trackdb = b"SIMISA@@@@@@@@@@JINX0t1t".to_vec();
+        trackdb.push(10);
+        trackdb.extend_from_slice(
+            b"TrackDB ( TrackNodes ( 2 TrackNode ( 1 TrVectorNode ( TrVectorSections ( 1 10 0 0 0 0 0 0 00 0 0 0 0 0 0 0 0 ) TrItemRefs ( 0 ) ) TrPins ( 1 1 TrPin ( 2 0 ) TrPin ( 2 1 ) ) ) TrackNode ( 2 TrEndNode ( ) TrPins ( 1 0 TrPin ( 1 0 ) ) ) ) TrItemTable ( 0 ) )",
+        );
+        index.insert("ROUTE/TRACKDB.TDB", trackdb).unwrap();
+
+        let mut tsection = b"SIMISA@@@@@@@@@@JINX0T0t______".to_vec();
+        tsection.push(10);
+        tsection.extend_from_slice(
+            b"TrackSections ( 100 TrackSection ( 10 SectionSize ( 2 5 ) ) ) TrackShapes ( 0 )",
+        );
+        index.insert("GLOBAL/TSECTION.DAT", tsection).unwrap();
+
+        let geometry = index
+            .read_track_geometry("route/trackdb.tdb", "global/tsection.dat", None)
+            .unwrap();
+        assert_eq!(geometry.vector_sections.len(), 1);
+        assert_eq!(geometry.vector_sections[0].section_chain, [10]);
+        assert_eq!(geometry.vector_sections[0].length_m, 5.0);
+        assert_eq!(geometry.edges.len(), 3);
     }
 
     #[test]

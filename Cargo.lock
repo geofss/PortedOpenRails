@@ -51,6 +51,7 @@ dependencies = [
  "openrails-stf",
  "openrails-trackdb",
  "openrails-tsection",
+ "openrails-trackgeometry",
 ]
 
 [[package]]

@@ -10,3 +10,4 @@ openrails-stf = { path = "../openrails-stf" }
 openrails-sbr = { path = "../openrails-sbr" }
 openrails-trackdb = { path = "../openrails-trackdb" }
 openrails-tsection = { path = "../openrails-tsection" }
+openrails-trackgeometry = { path = "../openrails-trackgeometry" }
