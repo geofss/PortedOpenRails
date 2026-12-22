@@ -1292,6 +1292,23 @@ mod tests {
         assert_eq!(result, ["Before", "Included", "(", "Value", ")", "After"]);
     }
 
+
+    #[test]
+    fn rejects_absolute_and_drive_prefixed_include_paths() {
+        let resolver = MemoryIncludeResolver::default();
+        let absolute = resolver.resolve("route/main.stf", "/outside.stf").unwrap_err();
+        assert!(absolute.message.contains("Absolute or invalid"));
+        let drive = resolver.resolve("route/main.stf", "C:/outside.stf").unwrap_err();
+        assert!(drive.message.contains("Absolute or invalid"));
+    }
+
+    #[test]
+    fn rejects_include_paths_that_escape_virtual_route_root() {
+        let resolver = MemoryIncludeResolver::default();
+        let error = resolver.resolve("route/main.stf", "../../outside.stf").unwrap_err();
+        assert!(error.message.contains("escapes the virtual route root"));
+    }
+
     #[test]
     fn detects_circular_includes() {
         let mut resolver = MemoryIncludeResolver::default();
