@@ -157,23 +157,26 @@ fn decompress_simisa_if_needed(
     let unicode = bytes.starts_with(&[0xFF, 0xFE]);
     let (signature, header_size, compressed_start) = if unicode {
         if bytes.len() < 34 {
-            return Err(SbrError::new(file_name, bytes.len(), "truncated UTF-16 SIMISA header"));
+            return Err(SbrError::new(
+                file_name,
+                bytes.len(),
+                "truncated UTF-16 SIMISA header",
+            ));
         }
         (
-            decode_utf16(&bytes[2..34])
-                .map_err(|message| SbrError::new(file_name, 2, message))?,
+            decode_utf16(&bytes[2..34]).map_err(|message| SbrError::new(file_name, 2, message))?,
             34,
             36,
         )
     } else {
         if bytes.len() < 16 {
-            return Err(SbrError::new(file_name, bytes.len(), "truncated ASCII SIMISA header"));
+            return Err(SbrError::new(
+                file_name,
+                bytes.len(),
+                "truncated ASCII SIMISA header",
+            ));
         }
-        (
-            String::from_utf8_lossy(&bytes[..8]).into_owned(),
-            16,
-            18,
-        )
+        (String::from_utf8_lossy(&bytes[..8]).into_owned(), 16, 18)
     };
 
     if !signature.starts_with("SIMISA@F") {
@@ -189,9 +192,13 @@ fn decompress_simisa_if_needed(
 
     let mut decoder = DeflateDecoder::new(&bytes[compressed_start..]);
     let mut decoded = Vec::new();
-    decoder
-        .read_to_end(&mut decoded)
-        .map_err(|error| SbrError::new(file_name, compressed_start, format!("DEFLATE decode failed: {error}")))?;
+    decoder.read_to_end(&mut decoded).map_err(|error| {
+        SbrError::new(
+            file_name,
+            compressed_start,
+            format!("DEFLATE decode failed: {error}"),
+        )
+    })?;
 
     let mut reconstructed = bytes[..header_size].to_vec();
     if unicode {
@@ -594,8 +601,8 @@ mod tests {
 
     #[test]
     fn decompresses_compressed_binary_sbr_files() {
-        use flate2::write::DeflateEncoder;
         use flate2::Compression;
+        use flate2::write::DeflateEncoder;
         use std::io::Write;
 
         let block = binary_block(0x2345, 0x0102, "compressed", &123_i32.to_le_bytes());
