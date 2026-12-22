@@ -425,10 +425,10 @@ mod tests {
 
     #[test]
     fn parses_ascii_binary_header_and_payload_offset() {
-        let bytes = ascii_header("JINX0b00");
+        let bytes = ascii_header("JINX0b1b");
         let header = SbrHeader::parse(&bytes, "route.tdb").unwrap();
         assert_eq!(header.signature, "SIMISA@@");
-        assert_eq!(header.subheader, "JINX0b00");
+        assert_eq!(header.subheader, "JINX0b1b");
         assert_eq!(header.content_kind, SbrContentKind::Binary);
         assert_eq!(header.payload_offset, 32);
         assert_eq!(header.token_offset, 0);
@@ -436,14 +436,14 @@ mod tests {
 
     #[test]
     fn applies_world_file_token_offset() {
-        let bytes = ascii_header("JINX0w00");
+        let bytes = ascii_header("JINX0w1b");
         let header = SbrHeader::parse(&bytes, "tile.w").unwrap();
         assert_eq!(header.token_offset, 300);
     }
 
     #[test]
     fn reads_binary_block_header_label_and_typed_data() {
-        let mut bytes = ascii_header("JINX0b00");
+        let mut bytes = ascii_header("JINX0b1b");
         bytes.extend(binary_block(0x1234, 0xABCD, "A", &42_i32.to_le_bytes()));
         let file = SbrFile::open(bytes, "route.tdb").unwrap();
         let SbrPayload::Binary(mut root) = file.payload else {
@@ -462,7 +462,7 @@ mod tests {
     fn reads_nested_blocks_with_independent_bounded_cursors() {
         let inner = binary_block(7, 0, "", &99_u32.to_le_bytes());
         let outer = binary_block(8, 1, "outer", &inner);
-        let mut bytes = ascii_header("JINX0b00");
+        let mut bytes = ascii_header("JINX0b1b");
         bytes.extend(outer);
         let file = SbrFile::open(bytes, "nested.tdb").unwrap();
         let SbrPayload::Binary(mut root) = file.payload else {
@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn rejects_records_that_extend_beyond_the_parent() {
-        let mut bytes = ascii_header("JINX0b00");
+        let mut bytes = ascii_header("JINX0b1b");
         bytes.extend_from_slice(&1_u16.to_le_bytes());
         bytes.extend_from_slice(&0_u16.to_le_bytes());
         bytes.extend_from_slice(&100_u32.to_le_bytes());
