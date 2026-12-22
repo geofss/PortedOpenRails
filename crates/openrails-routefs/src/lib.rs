@@ -445,7 +445,7 @@ mod tests {
         index
             .insert(
                 "ROUTE/NETWORK/TRACKDB.TDB",
-                b"SIMISA@@@@@@@@@@JINX0t1t\\nTrackDB ( TrackNodes ( 1 TrackNode ( 1 TrEndNode ( ) UiD ( 1 2 3 0 4 5 6 7 8 0 0 0 ) TrPins ( 1 0 TrPin ( 1 0 ) ) ) ) TrItemTable ( 1 EmptyItem ( TrItemId ( 0 ) ) ) )".to_vec(),
+                b"SIMISA@@@@@@@@@@JINX0t1t\nTrackDB ( TrackNodes ( 1 TrackNode ( 1 TrEndNode ( ) UiD ( 1 2 3 0 4 5 6 7 8 0 0 0 ) TrPins ( 1 0 TrPin ( 1 0 ) ) ) ) TrItemTable ( 1 EmptyItem ( TrItemId ( 0 ) ) ) )".to_vec(),
             )
             .unwrap();
         let database = index
