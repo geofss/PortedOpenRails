@@ -199,10 +199,12 @@ impl RouteFileIndex {
         let normalized = normalize_route_path(path)?;
         let resolver = RouteStfResolver::new(Arc::new(self.clone()));
         let mut reader = resolver.open_reader(&normalized)?;
-        reader.read_tree().map_err(|error| RouteFsError::InvalidStf {
-            path: normalized,
-            message: error.to_string(),
-        })
+        reader
+            .read_tree()
+            .map_err(|error| RouteFsError::InvalidStf {
+                path: normalized,
+                message: error.to_string(),
+            })
     }
 
     pub fn file_count(&self) -> usize {
@@ -497,7 +499,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn loads_global_and_route_tsection_files_from_virtual_route() {
         let mut index = RouteFileIndex::new();
@@ -520,11 +521,23 @@ mod tests {
             .read_track_sections("global/tsection.dat", Some("route/tsection.dat"))
             .unwrap();
         assert_eq!(
-            sections.get_section(1).unwrap().size.as_ref().unwrap().length,
+            sections
+                .get_section(1)
+                .unwrap()
+                .size
+                .as_ref()
+                .unwrap()
+                .length,
             10.0
         );
         assert_eq!(
-            sections.get_section(10).unwrap().size.as_ref().unwrap().length,
+            sections
+                .get_section(10)
+                .unwrap()
+                .size
+                .as_ref()
+                .unwrap()
+                .length,
             5.0
         );
         assert_eq!(sections.get_dynamic_path(500).unwrap().track_sections, [10]);
