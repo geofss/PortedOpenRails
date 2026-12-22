@@ -11,8 +11,8 @@ use openrails_stf::{
     split_simis_document,
 };
 use openrails_trackdb::TrackDatabase;
-use openrails_tsection::TrackSectionsFile;
 use openrails_trackgeometry::TrackGeometry;
+use openrails_tsection::TrackSectionsFile;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -195,7 +195,6 @@ impl RouteFileIndex {
         }
         Ok(sections)
     }
-
 
     /// Resolve the TrackDB graph against global and route TSECTION data.
     pub fn read_track_geometry(
@@ -560,7 +559,6 @@ mod tests {
             Some("track.s")
         );
     }
-
 
     #[test]
     fn resolves_track_geometry_from_real_route_index_files() {
