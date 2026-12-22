@@ -216,17 +216,18 @@ fn decode_utf16(path: &str, bytes: &[u8], little_endian: bool) -> Result<String,
         path: path.to_owned(),
         reason: reason.to_owned(),
     };
-    if bytes.len() % 2 != 0 {
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    if !remainder.is_empty() {
         return Err(invalid("UTF-16 byte count is not even"));
     }
 
-    let units: Vec<u16> = bytes
-        .chunks_exact(2)
+    let units: Vec<u16> = pairs
+        .iter()
         .map(|pair| {
             if little_endian {
-                u16::from_le_bytes([pair[0], pair[1]])
+                u16::from_le_bytes(*pair)
             } else {
-                u16::from_be_bytes([pair[0], pair[1]])
+                u16::from_be_bytes(*pair)
             }
         })
         .collect();
