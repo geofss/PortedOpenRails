@@ -59,7 +59,11 @@ impl SbrHeader {
     pub fn parse(bytes: &[u8], file_name: &str) -> Result<Self, SbrError> {
         if bytes.starts_with(&[0xFF, 0xFE]) {
             if bytes.len() < 66 {
-                return Err(SbrError::new(file_name, bytes.len(), "truncated UTF-16 SIMISA header"));
+                return Err(SbrError::new(
+                    file_name,
+                    bytes.len(),
+                    "truncated UTF-16 SIMISA header",
+                ));
             }
             let signature = decode_utf16(&bytes[2..34])
                 .map_err(|message| SbrError::new(file_name, 2, message))?;
@@ -68,7 +72,11 @@ impl SbrHeader {
             Self::from_fields(signature, subheader, true, 66, file_name)
         } else {
             if bytes.len() < 32 {
-                return Err(SbrError::new(file_name, bytes.len(), "truncated ASCII SIMISA header"));
+                return Err(SbrError::new(
+                    file_name,
+                    bytes.len(),
+                    "truncated ASCII SIMISA header",
+                ));
             }
             let signature = String::from_utf8_lossy(&bytes[..8]).into_owned();
             if signature.starts_with("SIMISA@F") {
@@ -85,18 +93,15 @@ impl SbrHeader {
             };
             let payload_offset = subheader_offset + 16;
             if bytes.len() < payload_offset {
-                return Err(SbrError::new(file_name, bytes.len(), "truncated SIMISA subheader"));
+                return Err(SbrError::new(
+                    file_name,
+                    bytes.len(),
+                    "truncated SIMISA subheader",
+                ));
             }
-            let subheader =
-                String::from_utf8_lossy(&bytes[subheader_offset..subheader_offset + 8])
-                    .into_owned();
-            Self::from_fields(
-                signature,
-                subheader,
-                false,
-                payload_offset,
-                file_name,
-            )
+            let subheader = String::from_utf8_lossy(&bytes[subheader_offset..subheader_offset + 8])
+                .into_owned();
+            Self::from_fields(signature, subheader, false, payload_offset, file_name)
         }
     }
 
@@ -201,14 +206,7 @@ impl BinaryBlockReader {
         }
     }
 
-    fn child(
-        &self,
-        cursor: usize,
-        end: usize,
-        id: u32,
-        flags: u16,
-        label: String,
-    ) -> Self {
+    fn child(&self, cursor: usize, end: usize, id: u32, flags: u16, label: String) -> Self {
         Self {
             data: Arc::clone(&self.data),
             cursor,
@@ -305,9 +303,8 @@ impl BinaryBlockReader {
             .checked_mul(2)
             .ok_or_else(|| SbrError::new(&self.file_name, self.cursor, "string length overflow"))?;
         let bytes = self.read_bytes(byte_count)?;
-        decode_utf16(bytes).map_err(|message| {
-            SbrError::new(&self.file_name, self.cursor - byte_count, message)
-        })
+        decode_utf16(bytes)
+            .map_err(|message| SbrError::new(&self.file_name, self.cursor - byte_count, message))
     }
 
     pub fn read_vector3(&mut self) -> Result<[f32; 3], SbrError> {
@@ -359,8 +356,9 @@ impl BinaryBlockReader {
             ));
         }
         let label_bytes = self.read_bytes(label_byte_length)?;
-        let label = decode_utf16(label_bytes)
-            .map_err(|message| SbrError::new(&self.file_name, self.cursor - label_byte_length, message))?;
+        let label = decode_utf16(label_bytes).map_err(|message| {
+            SbrError::new(&self.file_name, self.cursor - label_byte_length, message)
+        })?;
         let child_cursor = self.cursor;
         self.cursor = record_end;
         Ok(self.child(child_cursor, record_end, id, flags, label))
@@ -489,14 +487,24 @@ mod tests {
         let SbrPayload::Binary(mut root) = file.payload else {
             panic!("expected binary payload");
         };
-        assert!(root.read_sub_block().unwrap_err().message.contains("beyond parent boundary"));
+        assert!(
+            root.read_sub_block()
+                .unwrap_err()
+                .message
+                .contains("beyond parent boundary")
+        );
     }
 
     #[test]
     fn rejects_compressed_files_until_deflate_is_integrated() {
         let mut bytes = b"SIMISA@F".to_vec();
         bytes.resize(32, 0);
-        assert!(SbrHeader::parse(&bytes, "compressed.w").unwrap_err().message.contains("DEFLATE"));
+        assert!(
+            SbrHeader::parse(&bytes, "compressed.w")
+                .unwrap_err()
+                .message
+                .contains("DEFLATE")
+        );
     }
 
     #[test]
