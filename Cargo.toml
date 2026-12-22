@@ -1,3 +1,3 @@
 [workspace]
-members = ["crates/openrails-stf", "crates/openrails-routefs"]
+members = ["crates/openrails-stf", "crates/openrails-routefs", "crates/openrails-sbr"]
 resolver = "2"
