@@ -161,32 +161,80 @@ Track every workstream using only:
 A system becomes VERIFIED COMPLETE only after implementation, integration, unit tests, browser tests and relevant Demo Model 1 validation all pass with evidence. Do not report completion percentages as a substitute.
 
 
-## 12. First implementation milestone — STF token stream (IN PROGRESS)
+## 12. Current Rust implementation milestones — IN PROGRESS
 
-The first Rust subsystem is committed on main:
+Three Rust crates now form the first route-format foundation. None is marked VERIFIED COMPLETE; route storage, real route fixtures, full native parity and browser integration remain outstanding.
 
-- Workspace: root Cargo workspace.
-- Crate: `crates/openrails-stf`.
-- Implementation: `StfTokenizer`, `StfToken`, source locations, stable EOF, quoted strings, concatenation, escape handling, `StfReader` preprocessing, comments, skip blocks, include resolver interface, include cycle detection, and an in-memory resolver for tests.
-- No C#, .NET, Blazor, or JavaScript simulator implementation was added.
-- The browser-specific route-storage implementation of `IncludeResolver` has not yet been connected.
+### 12.1 STF token stream and reader — IN PROGRESS
 
-**Verified CI run:** Rust and WebAssembly workflow run `50611999442`, on commit `df2bb01f3b63caeb0bf1e869e51fb985631b8980`.
+Crate: `crates/openrails-stf`
+
+Implemented:
+- Tokenization with source locations, stable EOF, quoted strings, concatenation, escapes and parenthesis tokens.
+- Comment, skip-block and nested include preprocessing.
+- Include-cycle detection and bounded include depth.
+- Typed integer, unsigned, hexadecimal, float, double and boolean readers.
+- Native unit families and suffix conversion, including rates, areas, volumes, forces, power, pressure, temperature, energy and angles.
+- Scalar, vector2/vector3/vector4, hexadecimal and packed-color block readers.
+- Peek, one-token step-back, end-of-block, ParseFile and ParseBlock dispatch.
+- SIMIS text document header splitting.
+- Memory include resolver with absolute-path and virtual-root traversal rejection.
+
+### 12.2 Route virtual filesystem — IN PROGRESS
+
+Crate: `crates/openrails-routefs`
+
+Implemented:
+- Case-insensitive route-relative path index with original path preservation.
+- Duplicate case-collision rejection.
+- File count and indexed byte accounting.
+- Safe path normalization; absolute, drive-prefixed, NUL-containing and root-escaping paths are rejected.
+- UTF-8, UTF-8 BOM, UTF-16LE BOM and UTF-16BE BOM text decoding.
+- STF document loading and nested include resolution through the route index.
+- SBR file opening directly from shared indexed byte buffers without copying the route-file allocation.
+
+Not yet implemented:
+- ZIP archive streaming/import.
+- OPFS persistence and browser storage recovery.
+- Large-package cancellation, quotas, retry and diagnostics.
+- Full route dependency indexing and real Demo Model 1 validation.
+
+### 12.3 SIMISA structured binary reader — IN PROGRESS
+
+Crate: `crates/openrails-sbr`
+
+Implemented from the native Open Rails `SBR.cs` structure:
+- ASCII and UTF-16 SIMISA header/subheader parsing.
+- Text versus binary content classification.
+- World-file token offset handling.
+- Bounded binary block records with token IDs, flags, labels and nested readers.
+- Little-endian integer, unsigned, flags, float, string and Vector3 readers.
+- Record-boundary validation and trailing-byte accounting.
+- Shared Arc-backed route data to avoid copying large file buffers.
+
+Known blocker:
+- Compressed `SIMISA@F` DEFLATE streams are detected and rejected explicitly. The native DEFLATE path still needs a Rust/WASM-compatible implementation and real compressed fixtures.
+
+### 12.4 Verified CI evidence
+
+Latest verified workflow run: [51108921543](https://github.com/geofss/PortedOpenRails/actions/runs/51108921543), commit `0f3b3a12252ef68a1ea5303f93972f5ffd107437`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets`: passed, 10 tests.
+- `cargo test --workspace --all-targets`: passed, 44 tests total (29 STF, 7 route filesystem, 8 SBR).
 - `cargo clippy --workspace --all-targets -- -D warnings`: passed.
-- `cargo check -p openrails-stf --target wasm32-unknown-unknown`: passed.
+- `cargo check --workspace --target wasm32-unknown-unknown`: passed for all workspace crates.
 
-This verifies the crate's current native tests, lint checks, and WASM compilation only. It does **not** mean the full native STFReader has been ported or that route files are loadable yet.
+The workflow now compiles the entire Rust workspace to WebAssembly, not only the STF crate.
 
-Still required before this subsystem can be VERIFIED COMPLETE:
-- SIMIS header handling integrated with actual route-file loading.
-- Typed numeric readers, booleans, vectors, colours, and native unit suffix conversion.
-- ParseFile/ParseBlock token dispatch and full block/tree semantics.
-- Native-compatible step-back and peek behaviour where required by real parsers.
-- Recursive include handling through the browser virtual filesystem with route-root containment.
-- Differential tests against native Open Rails fixtures and malformed-file cases.
-- Real Demo Model 1 STF file validation.
+### 12.5 Remaining acceptance gates
 
-Status: IN PROGRESS.
+- Complete native STFReader semantics and differential tests against native fixtures.
+- Implement and validate compressed SIMISA@F decoding.
+- Add ZIP import and a browser OPFS-backed route provider in Rust/WASM.
+- Validate all three parsers against genuine Demo Model 1 files.
+- Port track database and route configuration readers.
+- Build the terrain, track, WORLD scenery and rolling-stock dependency pipeline.
+- Integrate actual Rust/WASM renderer and simulator lifecycle.
+- Add browser smoke tests and real-route session acceptance.
+
+All three crates remain IN PROGRESS. A green parser CI run does not establish route-load, renderer, simulator or overall project completion.
