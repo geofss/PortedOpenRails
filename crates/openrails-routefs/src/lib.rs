@@ -503,14 +503,14 @@ mod tests {
         let mut index = RouteFileIndex::new();
 
         let mut global = b"SIMISA@@@@@@@@@@JINX0T0t______".to_vec();
-        global.push(b'\n');
+        global.push(10);
         global.extend_from_slice(
             b"TrackSections ( 100 TrackSection ( 1 SectionSize ( 2.5 10 ) ) ) TrackShapes ( 200 TrackShape ( 5 FileName ( track.s ) NumPaths ( 0 ) ) )",
         );
         index.insert("GLOBAL/TSECTION.DAT", global).unwrap();
 
         let mut route = b"SIMISA@@@@@@@@@@JINX0T0t______".to_vec();
-        route.push(b'\n');
+        route.push(10);
         route.extend_from_slice(
             b"TrackSections ( 300 TrackSection ( SectionCurve ( 0 0 ) 10 5 0 ) ) SectionIdx ( 1 TrackPath ( 500 1 10 ) )",
         );
