@@ -39,7 +39,11 @@ impl TSectionError {
 
 impl fmt::Display for TSectionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}: {}", self.source_name, self.line_number, self.message)
+        write!(
+            f,
+            "{}:{}: {}",
+            self.source_name, self.line_number, self.message
+        )
     }
 }
 
@@ -118,7 +122,11 @@ impl TrackSectionsFile {
     }
 
     fn merge_standard_track_sections(&mut self, element: &StfElement) -> Result<(), TSectionError> {
-        self.max_section_index = parse_u32(atom_at(element, 0, "MaxSectionIndex")?, element, "MaxSectionIndex")?;
+        self.max_section_index = parse_u32(
+            atom_at(element, 0, "MaxSectionIndex")?,
+            element,
+            "MaxSectionIndex",
+        )?;
         for section_element in element.blocks_named("tracksection") {
             let section = TrackSection::parse_standard(section_element)?;
             self.insert_section(section_element, section);
@@ -127,7 +135,11 @@ impl TrackSectionsFile {
     }
 
     fn merge_route_track_sections(&mut self, element: &StfElement) -> Result<(), TSectionError> {
-        let max_index = parse_u32(atom_at(element, 0, "route MaxSectionIndex")?, element, "route MaxSectionIndex")?;
+        let max_index = parse_u32(
+            atom_at(element, 0, "route MaxSectionIndex")?,
+            element,
+            "route MaxSectionIndex",
+        )?;
         self.max_section_index = self.max_section_index.max(max_index);
         for section_element in element.blocks_named("tracksection") {
             let section = TrackSection::parse_route(section_element)?;
@@ -147,7 +159,11 @@ impl TrackSectionsFile {
     }
 
     fn merge_track_shapes(&mut self, element: &StfElement) -> Result<(), TSectionError> {
-        self.max_shape_index = parse_u32(atom_at(element, 0, "MaxShapeIndex")?, element, "MaxShapeIndex")?;
+        self.max_shape_index = parse_u32(
+            atom_at(element, 0, "MaxShapeIndex")?,
+            element,
+            "MaxShapeIndex",
+        )?;
         for shape_element in element.blocks_named("trackshape") {
             let shape = TrackShape::parse(shape_element, &mut self.warnings)?;
             if self.track_shapes.contains_key(&shape.shape_index) {
@@ -217,7 +233,11 @@ pub struct TrackSection {
 
 impl TrackSection {
     fn parse_standard(element: &StfElement) -> Result<Self, TSectionError> {
-        let section_index = parse_u32(atom_at(element, 0, "TrackSection index")?, element, "TrackSection index")?;
+        let section_index = parse_u32(
+            atom_at(element, 0, "TrackSection index")?,
+            element,
+            "TrackSection index",
+        )?;
         let size = element
             .block_named("sectionsize")
             .map(parse_section_size)
@@ -302,7 +322,11 @@ impl TrackShape {
         element: &StfElement,
         warnings: &mut Vec<TSectionWarning>,
     ) -> Result<Self, TSectionError> {
-        let shape_index = parse_u32(atom_at(element, 0, "TrackShape index")?, element, "TrackShape index")?;
+        let shape_index = parse_u32(
+            atom_at(element, 0, "TrackShape index")?,
+            element,
+            "TrackShape index",
+        )?;
         let file_name = element
             .block_named("filename")
             .and_then(|block| block.atom_values().next())
@@ -319,7 +343,9 @@ impl TrackShape {
             .unwrap_or(0);
         let clearance_distance = element
             .block_named("clearancedist")
-            .map(|block| parse_distance(atom_at(block, 0, "ClearanceDist")?, block, "ClearanceDist"))
+            .map(|block| {
+                parse_distance(atom_at(block, 0, "ClearanceDist")?, block, "ClearanceDist")
+            })
             .transpose()?
             .unwrap_or(0.0);
 
@@ -376,7 +402,10 @@ impl SectionIdx {
         require_len(element, &values, 5, "SectionIdx")?;
         let no_sections = parse_u32(values[0], element, "SectionIdx NoSections")?;
         if no_sections as usize > MAX_TSECTION_RECORDS {
-            return Err(TSectionError::at(element, "SectionIdx count exceeds the safety limit."));
+            return Err(TSectionError::at(
+                element,
+                "SectionIdx count exceeds the safety limit.",
+            ));
         }
         let mut track_sections = Vec::new();
         for value in values.iter().skip(5).take(no_sections as usize) {
@@ -419,7 +448,10 @@ impl TrackPath {
         let dynamic_section_index = parse_u32(values[0], element, "TrackPath DynamicSectionIndex")?;
         let no_sections = parse_u32(values[1], element, "TrackPath NoSections")?;
         if no_sections as usize > MAX_TSECTION_RECORDS {
-            return Err(TSectionError::at(element, "TrackPath count exceeds the safety limit."));
+            return Err(TSectionError::at(
+                element,
+                "TrackPath count exceeds the safety limit.",
+            ));
         }
         let mut track_sections = Vec::new();
         for value in values.iter().skip(2).take(no_sections as usize) {
@@ -487,7 +519,10 @@ fn require_len(
     if values.len() < count {
         return Err(TSectionError::at(
             element,
-            format!("{description} requires {count} values, found {}.", values.len()),
+            format!(
+                "{description} requires {count} values, found {}.",
+                values.len()
+            ),
         ));
     }
     Ok(())
@@ -560,7 +595,10 @@ mod tests {
         );
         file.merge_route(&route).unwrap();
 
-        assert_eq!(file.get_section(10).unwrap().size.as_ref().unwrap().length, 5.0);
+        assert_eq!(
+            file.get_section(10).unwrap().size.as_ref().unwrap().length,
+            5.0
+        );
         let curve = file.get_section(11).unwrap().curve.as_ref().unwrap();
         assert!((curve.angle_degrees - 90.0).abs() < 0.001);
         assert_eq!(curve.radius, 50.0);
@@ -573,10 +611,7 @@ mod tests {
         let route = document("SectionIdx ( 1 TrackPath ( 300 2 10 11 ) )");
         file.merge_route(&route).unwrap();
         assert_eq!(file.dynamic_section_count, 1);
-        assert_eq!(
-            file.get_dynamic_path(300).unwrap().track_sections,
-            [10, 11]
-        );
+        assert_eq!(file.get_dynamic_path(300).unwrap().track_sections, [10, 11]);
     }
 
     #[test]
@@ -587,7 +622,10 @@ mod tests {
         let mut file = TrackSectionsFile::parse_global(&global).unwrap();
         let route = document("TrackSections ( 20 TrackSection ( SectionCurve ( 0 0 ) 1 25 0 ) )");
         file.merge_route(&route).unwrap();
-        assert_eq!(file.get_section(1).unwrap().size.as_ref().unwrap().length, 25.0);
+        assert_eq!(
+            file.get_section(1).unwrap().size.as_ref().unwrap().length,
+            25.0
+        );
         assert!(!file.warnings.is_empty());
     }
 
@@ -595,6 +633,11 @@ mod tests {
     fn rejects_invalid_shape_references() {
         let global = document("TrackSections ( 1 ) TrackShapes ( 1 )");
         let file = TrackSectionsFile::parse_global(&global).unwrap();
-        assert!(file.get_shape(999).unwrap_err().message.contains("was not found"));
+        assert!(
+            file.get_shape(999)
+                .unwrap_err()
+                .message
+                .contains("was not found")
+        );
     }
 }
