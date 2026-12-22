@@ -44,6 +44,99 @@ impl StfToken {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StfElement {
+    Atom(StfToken),
+    Block {
+        name: Option<StfToken>,
+        opening: StfToken,
+        children: Vec<StfElement>,
+    },
+}
+
+impl StfElement {
+    pub fn atom(&self) -> Option<&str> {
+        match self {
+            Self::Atom(token) => Some(&token.contents),
+            Self::Block { .. } => None,
+        }
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Block { name: Some(token), .. } => Some(&token.contents),
+            Self::Atom(_) | Self::Block { name: None, .. } => None,
+        }
+    }
+
+    pub fn source(&self) -> &StfToken {
+        match self {
+            Self::Atom(token) => token,
+            Self::Block { name: Some(token), .. } => token,
+            Self::Block { name: None, opening, .. } => opening,
+        }
+    }
+
+    pub fn children(&self) -> Option<&[StfElement]> {
+        match self {
+            Self::Block { children, .. } => Some(children),
+            Self::Atom(_) => None,
+        }
+    }
+
+    pub fn block_named(&self, name: &str) -> Option<&StfElement> {
+        self.children()?.iter().find(|element| {
+            element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+        })
+    }
+
+    pub fn blocks_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a StfElement> + 'a {
+        self.children()
+            .into_iter()
+            .flatten()
+            .filter(move |element| {
+                element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+            })
+    }
+
+    /// Return the atom immediately following a named scalar property.
+    pub fn scalar_after(&self, name: &str) -> Option<&str> {
+        let children = self.children()?;
+        children.windows(2).find_map(|pair| {
+            pair[0]
+                .atom()
+                .filter(|value| value.eq_ignore_ascii_case(name))
+                .and_then(|_| pair[1].atom())
+        })
+    }
+
+    pub fn atom_values(&self) -> impl Iterator<Item = &str> {
+        self.children()
+            .into_iter()
+            .flatten()
+            .filter_map(StfElement::atom)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Default)]
+pub struct StfDocument {
+    pub elements: Vec<StfElement>,
+}
+
+impl StfDocument {
+    pub fn block_named(&self, name: &str) -> Option<&StfElement> {
+        self.elements.iter().find(|element| {
+            element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+        })
+    }
+
+    pub fn blocks_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a StfElement> + 'a {
+        self.elements.iter().filter(move |element| {
+            element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+        })
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StfWarning {
     pub source_name: String,
     pub line_number: usize,
@@ -895,6 +988,70 @@ impl<R: IncludeResolver> StfReader<R> {
         }
     }
 
+    /// Parse the preprocessed token stream into a schema-neutral nested tree.
+    /// Scalar tokens remain in order; a token followed by '(' becomes a named block.
+    pub fn read_tree(&mut self) -> Result<StfDocument, StfError> {
+        let mut elements = Vec::new();
+        loop {
+            let token = self.next_token()?;
+            if token.is_eof {
+                break;
+            }
+            if token.is_block_end() {
+                return Err(StfError::at(&token, "Unexpected closing parenthesis at document root."));
+            }
+            if token.contents == "#¶" {
+                continue;
+            }
+            if token.is_block_start() {
+                elements.push(self.read_tree_block(None, token)?);
+                continue;
+            }
+            if self.peek_token()?.is_block_start() {
+                let opening = self.next_token()?;
+                elements.push(self.read_tree_block(Some(token), opening)?);
+            } else {
+                elements.push(StfElement::Atom(token));
+            }
+        }
+        Ok(StfDocument { elements })
+    }
+
+    fn read_tree_block(
+        &mut self,
+        name: Option<StfToken>,
+        opening: StfToken,
+    ) -> Result<StfElement, StfError> {
+        let mut children = Vec::new();
+        loop {
+            let token = self.next_token()?;
+            if token.is_eof {
+                return Err(StfError::at(&opening, "Unexpected EOF inside an STF tree block."));
+            }
+            if token.is_block_end() {
+                break;
+            }
+            if token.contents == "#¶" {
+                continue;
+            }
+            if token.is_block_start() {
+                children.push(self.read_tree_block(None, token)?);
+                continue;
+            }
+            if self.peek_token()?.is_block_start() {
+                let child_opening = self.next_token()?;
+                children.push(self.read_tree_block(Some(token), child_opening)?);
+            } else {
+                children.push(StfElement::Atom(token));
+            }
+        }
+        Ok(StfElement::Block {
+            name,
+            opening,
+            children,
+        })
+    }
+
     fn read_block_value<T: Copy>(
         &mut self,
         default: Option<T>,
@@ -1366,6 +1523,47 @@ mod tests {
         let mut reader = StfReader::new("block.stf", "( 12 ( ignored ) 13 ) After", 1, NoIncludes);
         assert_eq!(reader.read_int_block(Some(0)).unwrap(), 12);
         assert_eq!(reader.next_token().unwrap().contents, "After");
+    }
+
+
+    #[test]
+    fn builds_nested_stf_tree_and_preserves_scalar_order() {
+        let mut reader = StfReader::new(
+            "trackdb.tdb",
+            "TrackDB ( TrackNodes ( 2 TrackNode ( TrEndNode 1 UiD ( 10 20 30 ) ) ) )",
+            1,
+            NoIncludes,
+        );
+        let document = reader.read_tree().unwrap();
+        let track_db = document.block_named("trackdb").unwrap();
+        let track_nodes = track_db.block_named("TRACKNODES").unwrap();
+        assert_eq!(track_nodes.atom_values().collect::<Vec<_>>(), ["2"]);
+        let node = track_nodes.block_named("tracknode").unwrap();
+        assert_eq!(node.scalar_after("trendnode"), Some("1"));
+        assert_eq!(
+            node.block_named("uid").unwrap().atom_values().collect::<Vec<_>>(),
+            ["10", "20", "30"]
+        );
+    }
+
+    #[test]
+    fn preserves_unknown_blocks_and_multiple_siblings() {
+        let mut reader = StfReader::new(
+            "unknown.stf",
+            "Root ( UnknownA ( 1 ) UnknownB ( 2 ) )",
+            1,
+            NoIncludes,
+        );
+        let document = reader.read_tree().unwrap();
+        let root = document.block_named("root").unwrap();
+        assert_eq!(root.blocks_named("unknowna").count(), 1);
+        assert_eq!(root.blocks_named("unknownb").count(), 1);
+    }
+
+    #[test]
+    fn rejects_unbalanced_tree_blocks() {
+        let mut reader = StfReader::new("bad.stf", "Root ( Child ( 1 )", 1, NoIncludes);
+        assert!(reader.read_tree().unwrap_err().message.contains("Unexpected EOF"));
     }
 
     #[test]
