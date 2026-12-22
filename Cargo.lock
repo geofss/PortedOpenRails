@@ -68,6 +68,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "openrails-trackgeometry"
+version = "0.1.0"
+dependencies = [
+ "openrails-trackdb",
+ "openrails-tsection",
+]
+
+[[package]]
 name = "openrails-trackdb"
 version = "0.1.0"
 dependencies = [

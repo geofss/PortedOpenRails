@@ -1,0 +1,10 @@
+[package]
+name = "openrails-trackgeometry"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Track graph and section geometry resolver for Open Rails"
+
+[dependencies]
+openrails-trackdb = { path = "../openrails-trackdb" }
+openrails-tsection = { path = "../openrails-tsection" }
