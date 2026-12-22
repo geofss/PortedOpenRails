@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use openrails_sbr::SbrFile;
 use openrails_stf::{
     IncludeResolver, ResolvedStfSource, SimisDocument, StfError, StfReader, split_simis_document,
 };
@@ -19,6 +20,7 @@ pub enum RouteFsError {
     DuplicatePath { existing: String, incoming: String },
     NotFound { path: String },
     InvalidText { path: String, reason: String },
+    InvalidSbr { path: String, message: String },
     SizeOverflow,
 }
 
@@ -37,6 +39,9 @@ impl fmt::Display for RouteFsError {
             Self::NotFound { path } => write!(f, "Route file '{path}' was not found."),
             Self::InvalidText { path, reason } => {
                 write!(f, "Route text file '{path}' cannot be decoded: {reason}")
+            }
+            Self::InvalidSbr { path, message } => {
+                write!(f, "Route binary file '{path}' could not be opened: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -121,6 +126,19 @@ impl RouteFileIndex {
         let normalized = normalize_route_path(path)?;
         let text = self.read_text(&normalized)?;
         Ok(split_simis_document(&text))
+    }
+
+    /// Open a SIMISA text or binary file directly from the shared route index.
+    /// The SBR reader retains the indexed byte allocation instead of copying it.
+    pub fn read_sbr(&self, path: &str) -> Result<SbrFile, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let bytes = self.read_bytes(&normalized)?;
+        SbrFile::open_shared(bytes, normalized.clone()).map_err(|error| {
+            RouteFsError::InvalidSbr {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
     }
 
     pub fn file_count(&self) -> usize {
@@ -372,6 +390,25 @@ mod tests {
             tokens.push(token.contents);
         }
         assert_eq!(tokens, ["Root", "(", "Included", "(", "Value", ")", ")"]);
+    }
+
+
+    #[test]
+    fn opens_sbr_files_from_the_route_index_without_a_copy() {
+        let mut bytes = b"SIMISA@@@@@@@@@@".to_vec();
+        let mut subheader = [0_u8; 16];
+        subheader[..8].copy_from_slice(b"JINX0t1t");
+        bytes.extend_from_slice(&subheader);
+        bytes.extend_from_slice(b"Route ( Demo )");
+
+        let mut index = RouteFileIndex::new();
+        index.insert("ROUTE/MAIN.TRK", bytes).unwrap();
+        let file = index.read_sbr("route/main.trk").unwrap();
+        assert_eq!(file.header.content_kind, openrails_sbr::SbrContentKind::Text);
+        let openrails_sbr::SbrPayload::Text(text) = file.payload else {
+            panic!("expected text SBR payload");
+        };
+        assert_eq!(text.as_bytes(), b"Route ( Demo )");
     }
 
     #[test]
