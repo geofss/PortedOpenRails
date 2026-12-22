@@ -500,10 +500,7 @@ mod tests {
     fn utf16_field(value: &str) -> Vec<u8> {
         let mut units: Vec<u16> = value.encode_utf16().collect();
         units.resize(16, u16::from(b'@'));
-        units
-            .into_iter()
-            .flat_map(u16::to_le_bytes)
-            .collect()
+        units.into_iter().flat_map(u16::to_le_bytes).collect()
     }
 
     fn binary_block(id: u16, flags: u16, label: &str, payload: &[u8]) -> Vec<u8> {
@@ -638,11 +635,10 @@ mod tests {
         assert_eq!(block.read_i32().unwrap(), 123);
     }
 
-
     #[test]
     fn decompresses_utf16_compressed_sbr_files() {
-        use flate2::write::DeflateEncoder;
         use flate2::Compression;
+        use flate2::write::DeflateEncoder;
         use std::io::Write;
 
         let mut decompressed = utf16_field("JINX0b1b");
