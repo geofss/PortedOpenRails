@@ -156,7 +156,9 @@ impl TrackDatabase {
     ) -> Option<&TrackJunctionNode> {
         self.track_nodes.iter().flatten().find_map(|node| {
             let uid = node.uid.as_ref()?;
-            let junction = node.junction.as_ref()?;
+            let TrackNodeKind::Junction(junction) = &node.kind else {
+                return None;
+            };
             (uid.world_tile_x == tile_x && uid.world_tile_z == tile_z && uid.world_id == world_id)
                 .then_some(junction)
         })
