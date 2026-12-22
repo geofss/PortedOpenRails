@@ -4,8 +4,10 @@
 
 #![forbid(unsafe_code)]
 
+use flate2::read::DeflateDecoder;
 use std::error::Error;
 use std::fmt;
+use std::io::Read;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -48,14 +50,15 @@ pub struct SbrHeader {
     pub signature: String,
     pub subheader: String,
     pub unicode: bool,
+    pub compressed: bool,
     pub content_kind: SbrContentKind,
     pub token_offset: u32,
     pub payload_offset: usize,
 }
 
 impl SbrHeader {
-    /// Parse the fixed SIMISA and subheader fields. Compressed SBR streams are
-    /// rejected explicitly until their DEFLATE adapter is integrated.
+    /// Parse the fixed SIMISA and subheader fields. Use SbrFile::open for
+    /// compressed files so the DEFLATE stream can be expanded first.
     pub fn parse(bytes: &[u8], file_name: &str) -> Result<Self, SbrError> {
         if bytes.starts_with(&[0xFF, 0xFE]) {
             if bytes.len() < 66 {
@@ -139,11 +142,67 @@ impl SbrHeader {
             signature,
             subheader,
             unicode,
+            compressed: false,
             content_kind: kind,
             token_offset,
             payload_offset,
         })
     }
+}
+
+fn decompress_simisa_if_needed(
+    bytes: Arc<[u8]>,
+    file_name: &str,
+) -> Result<(Arc<[u8]>, Option<String>), SbrError> {
+    let unicode = bytes.starts_with(&[0xFF, 0xFE]);
+    let (signature, header_size, compressed_start) = if unicode {
+        if bytes.len() < 34 {
+            return Err(SbrError::new(file_name, bytes.len(), "truncated UTF-16 SIMISA header"));
+        }
+        (
+            decode_utf16(&bytes[2..34])
+                .map_err(|message| SbrError::new(file_name, 2, message))?,
+            34,
+            36,
+        )
+    } else {
+        if bytes.len() < 16 {
+            return Err(SbrError::new(file_name, bytes.len(), "truncated ASCII SIMISA header"));
+        }
+        (
+            String::from_utf8_lossy(&bytes[..8]).into_owned(),
+            16,
+            18,
+        )
+    };
+
+    if !signature.starts_with("SIMISA@F") {
+        return Ok((bytes, None));
+    }
+    if bytes.len() < compressed_start {
+        return Err(SbrError::new(
+            file_name,
+            bytes.len(),
+            "truncated compressed SIMISA header",
+        ));
+    }
+
+    let mut decoder = DeflateDecoder::new(&bytes[compressed_start..]);
+    let mut decoded = Vec::new();
+    decoder
+        .read_to_end(&mut decoded)
+        .map_err(|error| SbrError::new(file_name, compressed_start, format!("DEFLATE decode failed: {error}")))?;
+
+    let mut reconstructed = bytes[..header_size].to_vec();
+    if unicode {
+        let compression_marker = 2 + 7 * 2;
+        reconstructed[compression_marker] = b'@';
+        reconstructed[compression_marker + 1] = 0;
+    } else {
+        reconstructed[7] = b'@';
+    }
+    reconstructed.extend_from_slice(&decoded);
+    Ok((Arc::from(reconstructed), Some(signature)))
 }
 
 #[derive(Clone, Debug)]
@@ -179,7 +238,12 @@ impl SbrFile {
     /// bytes. The payload reader retains the same allocation and a bounded range.
     pub fn open_shared(bytes: Arc<[u8]>, file_name: impl Into<String>) -> Result<Self, SbrError> {
         let file_name = file_name.into();
-        let header = SbrHeader::parse(&bytes, &file_name)?;
+        let (bytes, compressed_signature) = decompress_simisa_if_needed(bytes, &file_name)?;
+        let mut header = SbrHeader::parse(&bytes, &file_name)?;
+        if let Some(signature) = compressed_signature {
+            header.signature = signature;
+            header.compressed = true;
+        }
         let content = match header.content_kind {
             SbrContentKind::Text => SbrPayload::Text(SbrTextPayload {
                 data: Arc::clone(&bytes),
@@ -529,15 +593,41 @@ mod tests {
     }
 
     #[test]
-    fn rejects_compressed_files_until_deflate_is_integrated() {
-        let mut bytes = b"SIMISA@F".to_vec();
-        bytes.resize(32, 0);
-        assert!(
-            SbrHeader::parse(&bytes, "compressed.w")
-                .unwrap_err()
-                .message
-                .contains("DEFLATE")
-        );
+    fn decompresses_compressed_binary_sbr_files() {
+        use flate2::write::DeflateEncoder;
+        use flate2::Compression;
+        use std::io::Write;
+
+        let block = binary_block(0x2345, 0x0102, "compressed", &123_i32.to_le_bytes());
+        let mut decompressed = [b"JINX0b1b".as_slice(), &[0_u8; 8]].concat();
+        decompressed.extend(block);
+
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&decompressed).unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        let mut bytes = b"SIMISA@F@@@@@@@@".to_vec();
+        bytes.extend_from_slice(&[0x78, 0x9C]);
+        bytes.extend(compressed);
+
+        let file = SbrFile::open(bytes, "compressed.tdb").unwrap();
+        assert!(file.header.compressed);
+        assert_eq!(file.header.signature, "SIMISA@F");
+        let SbrPayload::Binary(mut root) = file.payload else {
+            panic!("expected binary payload");
+        };
+        let mut block = root.read_sub_block().unwrap();
+        assert_eq!(block.id(), Some(0x2345));
+        assert_eq!(block.label(), Some("compressed"));
+        assert_eq!(block.read_i32().unwrap(), 123);
+    }
+
+    #[test]
+    fn rejects_truncated_compressed_streams() {
+        let mut bytes = b"SIMISA@F@@@@@@@@".to_vec();
+        bytes.extend_from_slice(&[0x78, 0x9C, 0x00, 0x01]);
+        let error = SbrFile::open(bytes, "broken.tdb").unwrap_err();
+        assert!(error.message.contains("DEFLATE decode failed"));
     }
 
     #[test]

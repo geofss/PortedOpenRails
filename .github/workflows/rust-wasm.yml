@@ -34,3 +34,6 @@ jobs:
 
       - name: Compile WebAssembly target
         run: cargo check --workspace --target wasm32-unknown-unknown
+
+      - name: Export generated Cargo lockfile
+        run: base64 -w0 Cargo.lock
