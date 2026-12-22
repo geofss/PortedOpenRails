@@ -628,9 +628,9 @@ pub struct SimisDocument {
 /// STFReader consumes the first line for file-backed input, but not for an
 /// already-open stream. This helper models the file-backed case explicitly.
 pub fn split_simis_document(source: &str) -> SimisDocument {
-    let mut lines = source.split_inclusive('\\n');
+    let mut lines = source.split_inclusive('\n');
     let first = lines.next().unwrap_or_default();
-    let signature = first.trim_end_matches(['\\r', '\\n']);
+    let signature = first.trim_end_matches(['\r', '\n']);
     let has_signature = signature.starts_with("SIMISA") || signature.starts_with("SIMIS");
     if has_signature {
         SimisDocument {
@@ -1181,10 +1181,10 @@ mod tests {
 
     #[test]
     fn splits_simis_signature_without_losing_body_lines() {
-        let document = split_simis_document("SIMISA@@@@@@@@@@JINX0t1t\\nRoute ( Demo )\\n");
+        let document = split_simis_document("SIMISA@@@@@@@@@@JINX0t1t\nRoute ( Demo )\n");
         assert_eq!(document.signature.as_deref(), Some("SIMISA@@@@@@@@@@JINX0t1t"));
         assert_eq!(document.first_body_line, 2);
-        assert_eq!(document.body, "Route ( Demo )\\n");
+        assert_eq!(document.body, "Route ( Demo )\n");
     }
 
     #[test]
