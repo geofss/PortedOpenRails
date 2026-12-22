@@ -723,6 +723,106 @@ impl<R: IncludeResolver> StfReader<R> {
         self.read_block_value(default, |reader, fallback| reader.read_int(fallback))
     }
 
+    pub fn read_uint_block(&mut self, default: Option<u32>) -> Result<u32, StfError> {
+        self.read_block_value(default, |reader, fallback| reader.read_uint(fallback))
+    }
+
+    pub fn read_hex_block(&mut self, default: Option<u32>) -> Result<u32, StfError> {
+        self.read_block_value(default, |reader, fallback| reader.read_hex(fallback))
+    }
+
+    fn read_vector_block<const N: usize>(
+        &mut self,
+        units: StfUnits,
+        default: [f32; N],
+    ) -> Result<[f32; N], StfError> {
+        let opening = self.next_token()?;
+        if opening.is_eof || opening.is_block_end() {
+            if opening.is_block_end() { self.pending = Some(opening); }
+            else { self.add_warning(&opening, "Unexpected EOF while expecting a vector block."); }
+            return Ok(default);
+        }
+        if !opening.is_block_start() {
+            self.add_warning(&opening, format!("Block not found; instead found '{}'.", opening.contents));
+            return Ok(default);
+        }
+        let mut values = default;
+        for value in &mut values { *value = self.read_float(units, Some(*value))?; }
+        let mut depth = 0usize;
+        loop {
+            let token = self.next_token()?;
+            if token.is_eof {
+                self.add_warning(&opening, "Unexpected EOF while closing a vector block.");
+                break;
+            }
+            if token.is_block_start() { depth += 1; }
+            else if token.is_block_end() {
+                if depth == 0 { break; }
+                depth -= 1;
+            }
+        }
+        Ok(values)
+    }
+
+    pub fn read_vector2_block(&mut self, units: StfUnits, default: [f32; 2]) -> Result<[f32; 2], StfError> {
+        self.read_vector_block(units, default)
+    }
+
+    pub fn read_vector3_block(&mut self, units: StfUnits, default: [f32; 3]) -> Result<[f32; 3], StfError> {
+        self.read_vector_block(units, default)
+    }
+
+    pub fn read_vector4_block(&mut self, units: StfUnits, default: [f32; 4]) -> Result<[f32; 4], StfError> {
+        self.read_vector_block(units, default)
+    }
+
+    pub fn end_of_block(&mut self) -> Result<bool, StfError> {
+        let token = self.peek_token()?;
+        Ok(token.is_eof || token.is_block_end())
+    }
+
+    pub fn step_back_one_item(&mut self, token: StfToken) -> Result<(), StfError> {
+        if self.pending.is_some() {
+            return Err(StfError::at(&token, "Cannot step back while another token is pending."));
+        }
+        self.pending = Some(token);
+        Ok(())
+    }
+
+    pub fn parse_file(
+        &mut self,
+        mut process: impl FnMut(&mut Self, StfToken) -> Result<(), StfError>,
+    ) -> Result<(), StfError> {
+        loop {
+            let token = self.next_token()?;
+            if token.is_eof { return Ok(()); }
+            if token.is_block_start() {
+                self.skip_rest_of_block(&token)?;
+                continue;
+            }
+            process(self, token)?;
+        }
+    }
+
+    pub fn parse_block(
+        &mut self,
+        mut process: impl FnMut(&mut Self, StfToken) -> Result<(), StfError>,
+    ) -> Result<(), StfError> {
+        loop {
+            let token = self.next_token()?;
+            if token.is_eof {
+                self.add_warning(&token, "Unexpected EOF while parsing an STF block.");
+                return Ok(());
+            }
+            if token.is_block_end() { return Ok(()); }
+            if token.is_block_start() {
+                self.skip_rest_of_block(&token)?;
+                continue;
+            }
+            process(self, token)?;
+        }
+    }
+
     fn read_block_value<T: Copy>(
         &mut self,
         default: Option<T>,
@@ -1005,6 +1105,44 @@ mod tests {
     fn reads_first_value_from_a_block_and_consumes_the_rest() {
         let mut reader = StfReader::new("block.stf", "( 12 ( ignored ) 13 ) After", 1, NoIncludes);
         assert_eq!(reader.read_int_block(Some(0)).unwrap(), 12);
+        assert_eq!(reader.next_token().unwrap().contents, "After");
+    }
+
+
+    #[test]
+    fn reads_vector_blocks_with_native_defaults_and_nested_extras() {
+        let mut reader = StfReader::new("vectors.stf", "( 1m 2m 3m ( ignored ) 99 ) ( 4 5 )", 1, NoIncludes);
+        assert_eq!(reader.read_vector3_block(StfUnits::DistanceM, [0.0; 3]).unwrap(), [1.0, 2.0, 3.0]);
+        assert_eq!(reader.read_vector2_block(StfUnits::None, [8.0, 9.0]).unwrap(), [4.0, 5.0]);
+    }
+
+    #[test]
+    fn vector_block_preserves_closing_parenthesis_when_defaulted() {
+        let mut reader = StfReader::new("vectors.stf", ") After", 1, NoIncludes);
+        assert_eq!(reader.read_vector3_block(StfUnits::None, [1.0, 2.0, 3.0]).unwrap(), [1.0, 2.0, 3.0]);
+        assert!(reader.end_of_block().unwrap());
+        assert_eq!(reader.next_token().unwrap().contents, ")");
+    }
+
+    #[test]
+    fn parse_file_and_parse_block_dispatch_tokens() {
+        let mut reader = StfReader::new("dispatch.stf", "root ( unknown ( nested ) ) item ( child ( skipped ) ) tail", 1, NoIncludes);
+        let mut seen = Vec::new();
+        reader.parse_file(|reader, token| {
+            seen.push(token.contents.clone());
+            if token.contents == "item" {
+                reader.must_match("(")?;
+                reader.parse_block(|_, child| { seen.push(child.contents); Ok(()) })?;
+            }
+            Ok(())
+        }).unwrap();
+        assert_eq!(seen, ["root", "item", "child", "tail"]);
+    }
+
+    #[test]
+    fn read_hex_block_consumes_extra_values() {
+        let mut reader = StfReader::new("color.stf", "( 0xFF00FF00 1 2 ) After", 1, NoIncludes);
+        assert_eq!(reader.read_hex_block(Some(0)).unwrap(), 0xFF00FF00);
         assert_eq!(reader.next_token().unwrap().contents, "After");
     }
 
