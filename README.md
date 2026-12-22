@@ -1,10 +1,10 @@
-# PortedOpenRails — Rust + WebAssembly rebuild
+# PortedOpenRails — Rust + WebAssembly
 
 **A direct browser port of Open Rails.**
 
-This port runs in **Rust + WebAssembly**.
+**Currently Rebuilding......**
 
-**Current state:** the Rust workspace and first STF token-stream subsystem are now on `main`. Its 10 native tests, Clippy checks, formatting check, and WebAssembly target compilation pass in CI. The STF subsystem remains IN PROGRESS; this is not yet a route loader or simulator.
+This port runs in **Rust + WebAssembly**.
 
 ## Original project and licensing
 
@@ -22,5 +22,3 @@ Demo Model 1 © Making Tracks Ltd. Used and distributed with permission from the
 
 - **ChatGPT** — assisted with project planning, source analysis, and implementation work.
 - **geofss** — project owner and tester.
-
-See [Important_Work.txt](Important_Work.txt) for the complete project specification and [RUST_WASM_PORT_PLAN.md](RUST_WASM_PORT_PLAN.md) for the current restart audit and source map.
