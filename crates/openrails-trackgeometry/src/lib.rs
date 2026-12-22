@@ -145,12 +145,8 @@ fn resolve_vector_section(
     sections: &TrackSectionsFile,
     warnings: &mut Vec<GeometryWarning>,
 ) -> ResolvedTrackSection {
-    let section_chain = expand_section_index(
-        vector_section.section_index,
-        sections,
-        node_index,
-        warnings,
-    );
+    let section_chain =
+        expand_section_index(vector_section.section_index, sections, node_index, warnings);
     let length_m = section_chain
         .iter()
         .filter_map(|index| sections.get_section(*index))
@@ -160,12 +156,7 @@ fn resolve_vector_section(
     let shape_paths = if vector_section.shape_index == 0 {
         Vec::new()
     } else {
-        resolve_shape_paths(
-            vector_section.shape_index,
-            sections,
-            node_index,
-            warnings,
-        )
+        resolve_shape_paths(vector_section.shape_index, sections, node_index, warnings)
     };
 
     ResolvedTrackSection {
@@ -521,6 +512,11 @@ mod tests {
         );
         let geometry = TrackGeometry::build(&database, &section_file());
         assert!(geometry.vector_sections[0].section_chain.is_empty());
-        assert!(geometry.warnings.iter().any(|warning| warning.message.contains("999")));
+        assert!(
+            geometry
+                .warnings
+                .iter()
+                .any(|warning| warning.message.contains("999"))
+        );
     }
 }
