@@ -147,8 +147,20 @@ impl SbrHeader {
 }
 
 #[derive(Clone, Debug)]
+pub struct SbrTextPayload {
+    data: Arc<[u8]>,
+    start: usize,
+}
+
+impl SbrTextPayload {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.data[self.start..]
+    }
+}
+
+#[derive(Clone, Debug)]
 pub enum SbrPayload {
-    Text(Arc<[u8]>),
+    Text(SbrTextPayload),
     Binary(BinaryBlockReader),
 }
 
@@ -160,14 +172,22 @@ pub struct SbrFile {
 
 impl SbrFile {
     pub fn open(bytes: impl Into<Vec<u8>>, file_name: impl Into<String>) -> Result<Self, SbrError> {
+        Self::open_shared(Arc::from(bytes.into()), file_name)
+    }
+
+    /// Open an existing shared route-file buffer without copying the package
+    /// bytes. The payload reader retains the same allocation and a bounded range.
+    pub fn open_shared(bytes: Arc<[u8]>, file_name: impl Into<String>) -> Result<Self, SbrError> {
         let file_name = file_name.into();
-        let bytes = bytes.into();
         let header = SbrHeader::parse(&bytes, &file_name)?;
-        let payload: Arc<[u8]> = Arc::from(bytes[header.payload_offset..].to_vec());
         let content = match header.content_kind {
-            SbrContentKind::Text => SbrPayload::Text(payload),
+            SbrContentKind::Text => SbrPayload::Text(SbrTextPayload {
+                data: Arc::clone(&bytes),
+                start: header.payload_offset,
+            }),
             SbrContentKind::Binary => SbrPayload::Binary(BinaryBlockReader::root(
-                payload,
+                bytes,
+                header.payload_offset,
                 file_name,
                 header.token_offset,
             )),
@@ -192,11 +212,11 @@ pub struct BinaryBlockReader {
 }
 
 impl BinaryBlockReader {
-    fn root(data: Arc<[u8]>, file_name: String, token_offset: u32) -> Self {
+    fn root(data: Arc<[u8]>, cursor: usize, file_name: String, token_offset: u32) -> Self {
         let end = data.len();
         Self {
             data,
-            cursor: 0,
+            cursor,
             end,
             file_name,
             token_offset,
@@ -278,7 +298,7 @@ impl BinaryBlockReader {
     }
 
     pub fn read_flags(&mut self) -> Result<u32, SbrError> {
-        Ok(self.read_u32()?)
+        self.read_u32()
     }
 
     pub fn read_u16(&mut self) -> Result<u16, SbrError> {
@@ -495,6 +515,20 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn opens_shared_route_file_storage_without_copying() {
+        let mut bytes = ascii_header("JINX0t1t");
+        bytes.extend_from_slice(b"Shared payload");
+        let shared: Arc<[u8]> = Arc::from(bytes);
+        let file = SbrFile::open_shared(Arc::clone(&shared), "shared.trk").unwrap();
+        let SbrPayload::Text(text) = file.payload else {
+            panic!("expected text payload");
+        };
+        assert!(Arc::ptr_eq(&shared, &text.data));
+        assert_eq!(text.as_bytes(), b"Shared payload");
+    }
+
     #[test]
     fn rejects_compressed_files_until_deflate_is_integrated() {
         let mut bytes = b"SIMISA@F".to_vec();
@@ -516,6 +550,6 @@ mod tests {
         let SbrPayload::Text(text) = file.payload else {
             panic!("expected text payload");
         };
-        assert_eq!(&*text, b"Route ( Demo )");
+        assert_eq!(text.as_bytes(), b"Route ( Demo )");
     }
 }
