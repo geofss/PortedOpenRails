@@ -63,7 +63,9 @@ impl StfElement {
 
     pub fn name(&self) -> Option<&str> {
         match self {
-            Self::Block { name: Some(token), .. } => Some(&token.contents),
+            Self::Block {
+                name: Some(token), ..
+            } => Some(&token.contents),
             Self::Atom(_) | Self::Block { name: None, .. } => None,
         }
     }
@@ -71,8 +73,14 @@ impl StfElement {
     pub fn source(&self) -> &StfToken {
         match self {
             Self::Atom(token) => token,
-            Self::Block { name: Some(token), .. } => token,
-            Self::Block { name: None, opening, .. } => opening,
+            Self::Block {
+                name: Some(token), ..
+            } => token,
+            Self::Block {
+                name: None,
+                opening,
+                ..
+            } => opening,
         }
     }
 
@@ -85,7 +93,9 @@ impl StfElement {
 
     pub fn block_named(&self, name: &str) -> Option<&StfElement> {
         self.children()?.iter().find(|element| {
-            element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+            element
+                .name()
+                .is_some_and(|value| value.eq_ignore_ascii_case(name))
         })
     }
 
@@ -94,7 +104,9 @@ impl StfElement {
             .into_iter()
             .flatten()
             .filter(move |element| {
-                element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+                element
+                    .name()
+                    .is_some_and(|value| value.eq_ignore_ascii_case(name))
             })
     }
 
@@ -125,13 +137,17 @@ pub struct StfDocument {
 impl StfDocument {
     pub fn block_named(&self, name: &str) -> Option<&StfElement> {
         self.elements.iter().find(|element| {
-            element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+            element
+                .name()
+                .is_some_and(|value| value.eq_ignore_ascii_case(name))
         })
     }
 
     pub fn blocks_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a StfElement> + 'a {
         self.elements.iter().filter(move |element| {
-            element.name().is_some_and(|value| value.eq_ignore_ascii_case(name))
+            element
+                .name()
+                .is_some_and(|value| value.eq_ignore_ascii_case(name))
         })
     }
 }
@@ -998,7 +1014,10 @@ impl<R: IncludeResolver> StfReader<R> {
                 break;
             }
             if token.is_block_end() {
-                return Err(StfError::at(&token, "Unexpected closing parenthesis at document root."));
+                return Err(StfError::at(
+                    &token,
+                    "Unexpected closing parenthesis at document root.",
+                ));
             }
             if token.contents == "#¶" {
                 continue;
@@ -1026,7 +1045,10 @@ impl<R: IncludeResolver> StfReader<R> {
         loop {
             let token = self.next_token()?;
             if token.is_eof {
-                return Err(StfError::at(&opening, "Unexpected EOF inside an STF tree block."));
+                return Err(StfError::at(
+                    &opening,
+                    "Unexpected EOF inside an STF tree block.",
+                ));
             }
             if token.is_block_end() {
                 break;
@@ -1525,7 +1547,6 @@ mod tests {
         assert_eq!(reader.next_token().unwrap().contents, "After");
     }
 
-
     #[test]
     fn builds_nested_stf_tree_and_preserves_scalar_order() {
         let mut reader = StfReader::new(
@@ -1541,7 +1562,10 @@ mod tests {
         let node = track_nodes.block_named("tracknode").unwrap();
         assert_eq!(node.scalar_after("trendnode"), Some("1"));
         assert_eq!(
-            node.block_named("uid").unwrap().atom_values().collect::<Vec<_>>(),
+            node.block_named("uid")
+                .unwrap()
+                .atom_values()
+                .collect::<Vec<_>>(),
             ["10", "20", "30"]
         );
     }
@@ -1563,7 +1587,13 @@ mod tests {
     #[test]
     fn rejects_unbalanced_tree_blocks() {
         let mut reader = StfReader::new("bad.stf", "Root ( Child ( 1 )", 1, NoIncludes);
-        assert!(reader.read_tree().unwrap_err().message.contains("Unexpected EOF"));
+        assert!(
+            reader
+                .read_tree()
+                .unwrap_err()
+                .message
+                .contains("Unexpected EOF")
+        );
     }
 
     #[test]
