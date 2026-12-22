@@ -163,7 +163,7 @@ A system becomes VERIFIED COMPLETE only after implementation, integration, unit 
 
 ## 12. Current Rust implementation milestones — IN PROGRESS
 
-Three Rust crates now form the first route-format foundation. None is marked VERIFIED COMPLETE; route storage, real route fixtures, full native parity and browser integration remain outstanding.
+Three Rust crates now form the first route-format foundation. None is marked VERIFIED COMPLETE; browser storage, real route fixtures, full native parity and browser integration remain outstanding.
 
 ### 12.1 STF token stream and reader — IN PROGRESS
 
@@ -211,30 +211,33 @@ Implemented from the native Open Rails `SBR.cs` structure:
 - Little-endian integer, unsigned, flags, float, string and Vector3 readers.
 - Record-boundary validation and trailing-byte accounting.
 - Shared Arc-backed route data to avoid copying large file buffers.
+- Pure Rust DEFLATE decompression for compressed `SIMISA@F` files, including ASCII and UTF-16 headers.
 
-Known blocker:
-- Compressed `SIMISA@F` DEFLATE streams are detected and rejected explicitly. The native DEFLATE path still needs a Rust/WASM-compatible implementation and real compressed fixtures.
+Remaining validation:
+- Differential comparison against native Open Rails SBR fixtures.
+- Real compressed and uncompressed Demo Model 1 files.
+- Malformed, oversized and adversarial binary-file fixtures.
 
 ### 12.4 Verified CI evidence
 
-Latest verified workflow run: [51108921543](https://github.com/geofss/PortedOpenRails/actions/runs/51108921543), commit `0f3b3a12252ef68a1ea5303f93972f5ffd107437`.
+Latest verified workflow run: [51110597517](https://github.com/geofss/PortedOpenRails/actions/runs/51110597517), commit `a00173a2afb7167b5fc61632a3cdffcb9bbcd516`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets`: passed, 44 tests total (29 STF, 7 route filesystem, 8 SBR).
+- `cargo test --workspace --all-targets`: passed, 46 tests total (29 STF, 7 route filesystem, 10 SBR).
 - `cargo clippy --workspace --all-targets -- -D warnings`: passed.
 - `cargo check --workspace --target wasm32-unknown-unknown`: passed for all workspace crates.
+- Cargo.lock now pins the pure Rust DEFLATE dependency chain.
 
-The workflow now compiles the entire Rust workspace to WebAssembly, not only the STF crate.
+The workflow compiles the entire Rust workspace to WebAssembly. It does not yet build or run the browser simulator.
 
 ### 12.5 Remaining acceptance gates
 
-- Complete native STFReader semantics and differential tests against native fixtures.
-- Implement and validate compressed SIMISA@F decoding.
+- Complete native STFReader and SBR semantics with differential tests against native fixtures.
 - Add ZIP import and a browser OPFS-backed route provider in Rust/WASM.
-- Validate all three parsers against genuine Demo Model 1 files.
+- Validate all parsers against genuine Demo Model 1 files.
 - Port track database and route configuration readers.
 - Build the terrain, track, WORLD scenery and rolling-stock dependency pipeline.
-- Integrate actual Rust/WASM renderer and simulator lifecycle.
+- Integrate the actual Rust/WASM renderer and simulator lifecycle.
 - Add browser smoke tests and real-route session acceptance.
 
 All three crates remain IN PROGRESS. A green parser CI run does not establish route-load, renderer, simulator or overall project completion.
