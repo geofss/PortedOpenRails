@@ -536,7 +536,7 @@ impl IncludeResolver for MemoryIncludeResolver {
         including_source: &str,
         include_path: &str,
     ) -> Result<ResolvedStfSource, StfError> {
-        let normalized = resolve_relative_path(including_source, include_path);
+        let normalized = resolve_relative_path(including_source, include_path)?;
         let contents = self
             .files
             .get(&normalized)
@@ -554,28 +554,47 @@ impl IncludeResolver for MemoryIncludeResolver {
     }
 }
 
-fn resolve_relative_path(including_source: &str, include_path: &str) -> String {
+fn resolve_relative_path(
+    including_source: &str,
+    include_path: &str,
+) -> Result<String, StfError> {
+    let error = |message: &str| StfError {
+        source_name: including_source.to_owned(),
+        line_number: 1,
+        message: message.to_owned(),
+    };
     let include_path = include_path.replace('\\', "/");
-    if include_path.starts_with('/') || include_path.contains(':') {
-        return normalize_path(&include_path);
-    }
     let source = including_source.replace('\\', "/");
-    let parent = source.rsplit_once('/').map_or("", |(parent, _)| parent);
-    normalize_path(&format!("{parent}/{include_path}"))
-}
+    if include_path.starts_with('/')
+        || include_path.contains(':')
+        || include_path.contains('\0')
+        || source.starts_with('/')
+        || source.contains(':')
+        || source.contains('\0')
+    {
+        return Err(error("Absolute or invalid STF include paths are not allowed."));
+    }
 
-fn normalize_path(path: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
+    let parent = source.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let mut parts: Vec<&str> = parent
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    for component in include_path.split('/') {
+        match component {
             "" | "." => {}
             ".." => {
-                parts.pop();
+                if parts.pop().is_none() {
+                    return Err(error("STF include path escapes the virtual route root."));
+                }
             }
             other => parts.push(other),
         }
     }
-    parts.join("/")
+    if parts.is_empty() {
+        return Err(error("STF include path resolves to the virtual route root."));
+    }
+    Ok(parts.join("/"))
 }
 
 /// Native Open Rails STF numeric unit families. Values are converted into the
