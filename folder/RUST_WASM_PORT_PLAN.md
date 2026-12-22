@@ -163,9 +163,9 @@ A system becomes VERIFIED COMPLETE only after implementation, integration, unit 
 
 ## 12. Current Rust implementation milestones — IN PROGRESS
 
-Three Rust crates now form the first route-format foundation. None is marked VERIFIED COMPLETE; browser storage, real route fixtures, full native parity and browser integration remain outstanding.
+Six Rust crates now form the first route-format, topology and section-resolution foundation. None is marked VERIFIED COMPLETE; real route fixtures, ZIP/OPFS storage, shape/terrain rendering and browser integration remain outstanding.
 
-### 12.1 STF token stream and reader — IN PROGRESS
+### 12.1 STF token stream, typed readers and tree — IN PROGRESS
 
 Crate: `crates/openrails-stf`
 
@@ -177,8 +177,8 @@ Implemented:
 - Native unit families and suffix conversion, including rates, areas, volumes, forces, power, pressure, temperature, energy and angles.
 - Scalar, vector2/vector3/vector4, hexadecimal and packed-color block readers.
 - Peek, one-token step-back, end-of-block, ParseFile and ParseBlock dispatch.
-- SIMIS text document header splitting.
-- Memory include resolver with absolute-path and virtual-root traversal rejection.
+- Schema-neutral nested STF tree that preserves unknown blocks and scalar order.
+- SIMIS text document header splitting and route-root-safe include handling.
 
 ### 12.2 Route virtual filesystem — IN PROGRESS
 
@@ -191,7 +191,8 @@ Implemented:
 - Safe path normalization; absolute, drive-prefixed, NUL-containing and root-escaping paths are rejected.
 - UTF-8, UTF-8 BOM, UTF-16LE BOM and UTF-16BE BOM text decoding.
 - STF document loading and nested include resolution through the route index.
-- SBR file opening directly from shared indexed byte buffers without copying the route-file allocation.
+- SBR file opening directly from shared indexed byte buffers.
+- Integrated TrackDB loading, global/route TSECTION loading and resolved track-geometry loading through the same route index.
 
 Not yet implemented:
 - ZIP archive streaming/import.
@@ -210,34 +211,79 @@ Implemented from the native Open Rails `SBR.cs` structure:
 - Bounded binary block records with token IDs, flags, labels and nested readers.
 - Little-endian integer, unsigned, flags, float, string and Vector3 readers.
 - Record-boundary validation and trailing-byte accounting.
-- Shared Arc-backed route data to avoid copying large file buffers.
-- Pure Rust DEFLATE decompression for compressed `SIMISA@F` files, including ASCII and UTF-16 headers.
+- Shared Arc-backed route data.
+- Pure Rust DEFLATE decompression for compressed `SIMISA@F` files with ASCII and UTF-16 headers.
 
 Remaining validation:
 - Differential comparison against native Open Rails SBR fixtures.
 - Real compressed and uncompressed Demo Model 1 files.
 - Malformed, oversized and adversarial binary-file fixtures.
 
-### 12.4 Verified CI evidence
+### 12.4 Track database — IN PROGRESS
 
-Latest verified workflow run: [51110597517](https://github.com/geofss/PortedOpenRails/actions/runs/51110597517), commit `a00173a2afb7167b5fc61632a3cdffcb9bbcd516`.
+Crate: `crates/openrails-trackdb`
+
+Implemented:
+- One-based TrackNode table with index/order validation.
+- End, vector and junction node records.
+- World-file UiD records and junction lookup by tile/world UID.
+- Track pins, directions and link validation diagnostics.
+- TrackVectorSection records and TrackItemRefs.
+- Common TrackItem ID, RData, PData and SData fields.
+- Typed item categories with derived item-specific blocks retained for subsequent native-field ports.
+
+Remaining:
+- Full typed parsing of every derived signal, platform, siding, speed-post, pickup and sound-region field.
+- Differential tests against native TDB fixtures and real Demo Model 1 TDB files.
+
+### 12.5 Global and route TSECTION data — IN PROGRESS
+
+Crate: `crates/openrails-tsection`
+
+Implemented:
+- Global TrackSections and TrackShapes.
+- Straight section sizes and curved section radius/angle data.
+- Route-specific straight and curved section conversion.
+- TrackShape path indices, offsets, clearance distance and shape flags.
+- Route dynamic TrackPath expansion data.
+- Route sections override global definitions with diagnostics for duplicates.
+
+Remaining:
+- Differential tests against native TSECTION fixtures.
+- Validation of all referenced section/shape IDs in real Demo Model 1 files.
+
+### 12.6 Track topology and section geometry resolution — IN PROGRESS
+
+Crate: `crates/openrails-trackgeometry`
+
+Implemented:
+- Resolve TrackVectorSection IDs to static TSECTION records or route dynamic paths.
+- Expand dynamic paths into their static section chains.
+- Compute straight lengths and curved arc lengths.
+- Resolve junction TrackShape paths and their section chains.
+- Build directed graph edges from TrackNode pins.
+- Emit diagnostics for missing sections, shapes and linked nodes.
+- RouteFileIndex can load TDB + global TSECTION + optional route TSECTION and return the resolved geometry data.
+
+This is route topology and section-metric resolution, not yet 3D mesh generation. Track shape `.s` parsing, terrain meshes, GPU buffers and the Rust/WASM renderer are still outstanding.
+
+### 12.7 Verified CI evidence
+
+Latest verified workflow run: [51115426113](https://github.com/geofss/PortedOpenRails/actions/runs/51115426113), commit `9018b67f6445f7e0b75b6a193723aa708037a17b`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets`: passed, 46 tests total (29 STF, 7 route filesystem, 10 SBR).
-- `cargo clippy --workspace --all-targets -- -D warnings`: passed.
-- `cargo check --workspace --target wasm32-unknown-unknown`: passed for all workspace crates.
-- Cargo.lock now pins the pure Rust DEFLATE dependency chain.
+- `cargo test --workspace --all-targets --locked`: passed, 68 tests total (32 STF, 10 route filesystem, 10 SBR, 6 TrackDB, 5 TSECTION, 5 track geometry).
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
+- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all six crates.
 
-The workflow compiles the entire Rust workspace to WebAssembly. It does not yet build or run the browser simulator.
+All six crates remain IN PROGRESS. These tests verify parser and route-topology foundations; they do not establish successful loading of Demo Model 1, rendering, simulation or overall project completion.
 
-### 12.5 Remaining acceptance gates
+### 12.8 Next acceptance gates
 
-- Complete native STFReader and SBR semantics with differential tests against native fixtures.
-- Add ZIP import and a browser OPFS-backed route provider in Rust/WASM.
-- Validate all parsers against genuine Demo Model 1 files.
-- Port track database and route configuration readers.
-- Build the terrain, track, WORLD scenery and rolling-stock dependency pipeline.
-- Integrate the actual Rust/WASM renderer and simulator lifecycle.
+- Validate STF, SBR, TDB and TSECTION against genuine Demo Model 1 files and native Open Rails fixtures.
+- Complete derived TrackItem fields and reference validation.
+- Implement ZIP import and a Rust/WASM OPFS-backed route provider.
+- Port MSTS `.s` shape and terrain file parsing.
+- Generate actual track and terrain meshes from real route data.
+- Integrate the Rust/WASM renderer and simulator lifecycle.
 - Add browser smoke tests and real-route session acceptance.
-
-All three crates remain IN PROGRESS. A green parser CI run does not establish route-load, renderer, simulator or overall project completion.
