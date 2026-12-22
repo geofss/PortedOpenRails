@@ -1386,7 +1386,6 @@ mod tests {
         assert_eq!(seen, ["root", "item", "child", "tail"]);
     }
 
-
     #[test]
     fn reads_color_blocks_with_native_red_blue_byte_swap() {
         let mut reader = StfReader::new("color.stf", "( 0xFFABCDEF )", 1, NoIncludes);
@@ -1396,7 +1395,10 @@ mod tests {
     #[test]
     fn color_block_uses_default_and_preserves_closing_parenthesis() {
         let mut reader = StfReader::new("color.stf", ") After", 1, NoIncludes);
-        assert_eq!(reader.read_color_block(Some(0xFF112233)).unwrap(), 0xFF112233);
+        assert_eq!(
+            reader.read_color_block(Some(0xFF112233)).unwrap(),
+            0xFF112233
+        );
         assert_eq!(reader.next_token().unwrap().contents, ")");
     }
 
