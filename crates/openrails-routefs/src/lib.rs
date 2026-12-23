@@ -650,10 +650,8 @@ mod tests {
         use std::io::Write;
 
         let compressed = if method == 8 {
-            let mut encoder = flate2::write::DeflateEncoder::new(
-                Vec::new(),
-                flate2::Compression::default(),
-            );
+            let mut encoder =
+                flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
             encoder.write_all(data).unwrap();
             encoder.finish().unwrap()
         } else {
