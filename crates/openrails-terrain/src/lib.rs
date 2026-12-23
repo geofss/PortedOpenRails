@@ -192,6 +192,29 @@ impl TerrainFile {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerrainTile {
+    pub metadata: TerrainFile,
+    pub elevation: Option<ElevationGrid>,
+    pub flags: Option<TerrainFlagsGrid>,
+}
+impl TerrainTile {
+    pub fn from_buffers(
+        metadata: TerrainFile,
+        y_buffer: Option<&[u8]>,
+        e_buffer: Option<&[u8]>,
+    ) -> Result<Self, TerrainError> {
+        let sample_count = metadata.samples.as_ref().map_or(0, |samples| samples.sample_count);
+        let elevation = y_buffer
+            .map(|bytes| ElevationGrid::parse(bytes, sample_count))
+            .transpose()?;
+        let flags = e_buffer
+            .map(|bytes| TerrainFlagsGrid::parse(bytes, sample_count))
+            .transpose()?;
+        Ok(Self { metadata, elevation, flags })
+    }
+}
+
 fn read_count(
     file: &str,
     block: &mut openrails_sbr::BinaryBlockReader,
