@@ -236,23 +236,31 @@ impl RouteFileIndex {
     pub fn read_terrain_tile(&self, path: &str) -> Result<TerrainTile, RouteFsError> {
         let normalized = normalize_route_path(path)?;
         let metadata = self.read_terrain_file(&normalized)?;
-        let samples = metadata.samples.as_ref();
-        let resolve_buffer = |name: Option<&str>| -> Result<Option<Arc<[u8]>>, RouteFsError> {
-            let Some(name) = name else {
-                return Ok(None);
-            };
-            let relative = normalize_route_path(name)?;
-            let parent = normalized.rsplit_once('/').map_or("", |(parent, _)| parent);
-            let sibling = if parent.is_empty() {
-                relative
-            } else {
-                normalize_route_path(&format!("{parent}/{relative}"))?
-            };
-            self.read_bytes(&sibling).map(Some)
+        let sample_count = metadata.samples.as_ref().map_or(0, |samples| samples.sample_count);
+        if sample_count == 0 {
+            return TerrainTile::from_buffers(metadata, None, None).map_err(|error| {
+                RouteFsError::InvalidTerrain {
+                    path: normalized,
+                    message: error.to_string(),
+                }
+            });
+        }
+
+        // Open Rails derives these sidecar names from the .t tile basename:
+        // <tile>_y.raw is required; <tile>_f.raw is optional.
+        let stem = normalized
+            .rsplit_once('.')
+            .filter(|(_, extension)| extension.eq_ignore_ascii_case("t"))
+            .map_or(normalized.as_str(), |(stem, _)| stem);
+        let y_path = format!("{stem}_y.raw");
+        let f_path = format!("{stem}_f.raw");
+        let y_bytes = self.read_bytes(&y_path)?;
+        let f_bytes = if self.contains(&f_path)? {
+            Some(self.read_bytes(&f_path)?)
+        } else {
+            None
         };
-        let y_bytes = resolve_buffer(samples.and_then(|s| s.y_buffer.as_deref()))?;
-        let e_bytes = resolve_buffer(samples.and_then(|s| s.e_buffer.as_deref()))?;
-        TerrainTile::from_buffers(metadata, y_bytes.as_deref(), e_bytes.as_deref()).map_err(
+        TerrainTile::from_buffers(metadata, Some(y_bytes.as_ref()), f_bytes.as_deref()).map_err(
             |error| RouteFsError::InvalidTerrain {
                 path: normalized,
                 message: error.to_string(),
