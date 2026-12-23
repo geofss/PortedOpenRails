@@ -264,27 +264,99 @@ fn error(file:&str,offset:usize,message:impl Into<String>)->TerrainError{Terrain
 fn from_sbr(file:&str,e:openrails_sbr::SbrError)->TerrainError{error(file,e.byte_offset,e.message)}
 
 #[cfg(test)]
-mod tests{
- use super::*;
- fn block(id:u16,payload:&[u8])->Vec<u8>{let mut b=Vec::new();b.extend(id.to_le_bytes());b.extend(0_u16.to_le_bytes());b.extend((payload.len() as u32+1).to_le_bytes());b.push(0);b.extend(payload);b}
- fn header()->Vec<u8>{let mut b=b"SIMISA@@@@@@@@@@".to_vec();let mut sh=[0_u8;16];sh[..8].copy_from_slice(b"JINX0b1b");b.extend(sh);b}
- #[test]fn parses_terrain_sample_metadata_and_buffer_names(){
-    fn string_payload(value:&str)->Vec<u8>{let units:Vec<u16>=value.encode_utf16().collect();let mut out=(units.len() as u16).to_le_bytes().to_vec();for unit in units{out.extend(unit.to_le_bytes());}out}
-    let mut samples=Vec::new();
-    samples.extend(block(NSAMPLES as u16,&16_i32.to_le_bytes()));
-    samples.extend(block(SAMPLE_ROTATION as u16,&0.25_f32.to_le_bytes()));
-    samples.extend(block(SAMPLE_FLOOR as u16,&100.0_f32.to_le_bytes()));
-    samples.extend(block(SAMPLE_SCALE as u16,&2.0_f32.to_le_bytes()));
-    samples.extend(block(SAMPLE_SIZE as u16,&2048.0_f32.to_le_bytes()));
-    samples.extend(block(SAMPLE_YBUFFER as u16,&string_payload("tile.y")));
-    samples.extend(block(SAMPLE_EBUFFER as u16,&string_payload("tile.e")));
-    let mut bytes=header();bytes.extend(block(TERRAIN as u16,&block(SAMPLES as u16,&samples)));
-    let terrain=TerrainFile::parse(bytes,"tile.t").unwrap();let sample=terrain.samples.unwrap();
-    assert_eq!(sample.sample_count,16);assert_eq!(sample.floor,100.0);assert_eq!(sample.y_buffer.as_deref(),Some("tile.y"));assert_eq!(sample.e_buffer.as_deref(),Some("tile.e"));
- }
- #[test]fn reads_little_endian_elevation_grid(){let grid=ElevationGrid::parse(&[1,0,2,0,3,0,4,0],2).unwrap();assert_eq!(grid.get(0,0),Some(1));assert_eq!(grid.get(1,0),Some(2));assert_eq!(grid.get(0,1),Some(3));assert_eq!(grid.get(1,1),Some(4));}
- #[test]fn reads_vertex_hidden_flags(){let flags=TerrainFlagsGrid::parse(&[0,4,1,4],2).unwrap();assert_eq!(flags.is_vertex_hidden(0,0),Some(false));assert_eq!(flags.is_vertex_hidden(1,0),Some(true));assert_eq!(flags.is_vertex_hidden(0,1),Some(false));assert_eq!(flags.is_vertex_hidden(1,1),Some(true));}
- #[test]fn rejects_truncated_terrain_buffers(){assert!(ElevationGrid::parse(&[1,0],2).is_err());assert!(TerrainFlagsGrid::parse(&[1,2],2).is_err());}
- #[test]fn decodes_tile_name_and_snaps_tile_coordinates(){assert_eq!(tile_name_from_xz(0,0,TileZoom::Small),"-7FFFFFFC");let(mut x,mut z)=(1234,-987);snap_tile(&mut x,&mut z,TileZoom::DmLarge);assert_eq!(x,1232);assert_eq!(z,-992);}
- #[test]fn parses_empty_terrain_root(){let mut bytes=header();bytes.extend(block(TERRAIN as u16,&[]));let terrain=TerrainFile::parse(bytes,"empty.t").unwrap();assert_eq!(terrain.error_threshold_scale,1.0);assert!(terrain.samples.is_none());}
+mod tests {
+    use super::*;
+
+    fn block(id: u16, payload: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend(id.to_le_bytes());
+        bytes.extend(0_u16.to_le_bytes());
+        bytes.extend((payload.len() as u32 + 1).to_le_bytes());
+        bytes.push(0);
+        bytes.extend(payload);
+        bytes
+    }
+
+    fn header() -> Vec<u8> {
+        let mut bytes = b"SIMISA@@@@@@@@@@".to_vec();
+        let mut subheader = [0_u8; 16];
+        subheader[..8].copy_from_slice(b"JINX0b1b");
+        bytes.extend(subheader);
+        bytes
+    }
+
+    fn string_payload(value: &str) -> Vec<u8> {
+        let units: Vec<u16> = value.encode_utf16().collect();
+        let mut bytes = (units.len() as u16).to_le_bytes().to_vec();
+        for unit in units {
+            bytes.extend(unit.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn parses_terrain_sample_metadata_and_buffer_names() {
+        let mut samples = Vec::new();
+        samples.extend(block(NSAMPLES as u16, &16_i32.to_le_bytes()));
+        samples.extend(block(SAMPLE_ROTATION as u16, &0.25_f32.to_le_bytes()));
+        samples.extend(block(SAMPLE_FLOOR as u16, &100.0_f32.to_le_bytes()));
+        samples.extend(block(SAMPLE_SCALE as u16, &2.0_f32.to_le_bytes()));
+        samples.extend(block(SAMPLE_SIZE as u16, &2048.0_f32.to_le_bytes()));
+        samples.extend(block(SAMPLE_YBUFFER as u16, &string_payload("tile.y")));
+        samples.extend(block(SAMPLE_EBUFFER as u16, &string_payload("tile.e")));
+
+        let mut bytes = header();
+        bytes.extend(block(
+            TERRAIN as u16,
+            &block(SAMPLES as u16, &samples),
+        ));
+        let terrain = TerrainFile::parse(bytes, "tile.t").unwrap();
+        let sample = terrain.samples.unwrap();
+        assert_eq!(sample.sample_count, 16);
+        assert_eq!(sample.floor, 100.0);
+        assert_eq!(sample.y_buffer.as_deref(), Some("tile.y"));
+        assert_eq!(sample.e_buffer.as_deref(), Some("tile.e"));
+    }
+
+    #[test]
+    fn reads_little_endian_elevation_grid() {
+        let grid = ElevationGrid::parse(&[1, 0, 2, 0, 3, 0, 4, 0], 2).unwrap();
+        assert_eq!(grid.get(0, 0), Some(1));
+        assert_eq!(grid.get(1, 0), Some(2));
+        assert_eq!(grid.get(0, 1), Some(3));
+        assert_eq!(grid.get(1, 1), Some(4));
+    }
+
+    #[test]
+    fn reads_vertex_hidden_flags() {
+        let flags = TerrainFlagsGrid::parse(&[0, 4, 1, 4], 2).unwrap();
+        assert_eq!(flags.is_vertex_hidden(0, 0), Some(false));
+        assert_eq!(flags.is_vertex_hidden(1, 0), Some(true));
+        assert_eq!(flags.is_vertex_hidden(0, 1), Some(false));
+        assert_eq!(flags.is_vertex_hidden(1, 1), Some(true));
+    }
+
+    #[test]
+    fn rejects_truncated_terrain_buffers() {
+        assert!(ElevationGrid::parse(&[1, 0], 2).is_err());
+        assert!(TerrainFlagsGrid::parse(&[1, 2], 2).is_err());
+    }
+
+    #[test]
+    fn decodes_tile_name_and_snaps_tile_coordinates() {
+        assert_eq!(tile_name_from_xz(0, 0, TileZoom::Small), "-7FFFFFFC");
+        let (mut x, mut z) = (1234, -987);
+        snap_tile(&mut x, &mut z, TileZoom::DmLarge);
+        assert_eq!(x, 1232);
+        assert_eq!(z, -992);
+    }
+
+    #[test]
+    fn parses_empty_terrain_root() {
+        let mut bytes = header();
+        bytes.extend(block(TERRAIN as u16, &[]));
+        let terrain = TerrainFile::parse(bytes, "empty.t").unwrap();
+        assert_eq!(terrain.error_threshold_scale, 1.0);
+        assert!(terrain.samples.is_none());
+    }
 }
