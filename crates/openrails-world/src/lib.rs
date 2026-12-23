@@ -13,6 +13,19 @@ const TR_WORLDFILE: u32 = 375;
 const TR_WATERMARK: u32 = 376;
 const STATIC: u32 = 303;
 const COLLIDE_OBJECT: u32 = 311;
+const TRACK_OBJECT: u32 = 305;
+const FOREST: u32 = 308;
+const SIGNAL: u32 = 317;
+const SPEEDPOST: u32 = 364;
+const LEVEL_CROSSING: u32 = 362;
+const PLATFORM: u32 = 360;
+const SIDING: u32 = 1541;
+const CAR_SPAWNER: u32 = 1540;
+const DYNAMIC_TRACK: u32 = 1542;
+const TRANSFER: u32 = 1543;
+const GANTRY: u32 = 1544;
+const PICKUP: u32 = 1545;
+const HAZARD: u32 = 365;
 const UID: u32 = 408;
 const FILE_NAME: u32 = 395;
 const POSITION: u32 = 397;
@@ -43,6 +56,19 @@ impl Error for WorldError {}
 pub enum WorldObjectKind {
     Static,
     Collision,
+    Track,
+    Forest,
+    Signal,
+    SpeedPost,
+    LevelCrossing,
+    Platform,
+    Siding,
+    CarSpawner,
+    DynamicTrack,
+    Transfer,
+    Gantry,
+    Pickup,
+    Hazard,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorldObject {
@@ -107,7 +133,12 @@ impl WorldTile {
             unsupported_object_tokens: Vec::new(),
             warnings: Vec::new(),
         };
+        let mut block_count = 0_usize;
         while !world.end_of_block() {
+            block_count += 1;
+            if block_count > MAX_OBJECTS {
+                return Err(error(&file_name, world.position(), "world tile exceeds block safety limit"));
+            }
             let mut block = world
                 .read_sub_block()
                 .map_err(|e| from_sbr(&file_name, e))?;
@@ -129,6 +160,19 @@ impl WorldTile {
                     tile.watermark,
                     &mut tile.warnings,
                 )?),
+                Some(TRACK_OBJECT) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Track, tile.watermark, &mut tile.warnings)?),
+                Some(FOREST) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Forest, tile.watermark, &mut tile.warnings)?),
+                Some(SIGNAL) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Signal, tile.watermark, &mut tile.warnings)?),
+                Some(SPEEDPOST) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::SpeedPost, tile.watermark, &mut tile.warnings)?),
+                Some(LEVEL_CROSSING) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::LevelCrossing, tile.watermark, &mut tile.warnings)?),
+                Some(PLATFORM) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Platform, tile.watermark, &mut tile.warnings)?),
+                Some(SIDING) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Siding, tile.watermark, &mut tile.warnings)?),
+                Some(CAR_SPAWNER) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::CarSpawner, tile.watermark, &mut tile.warnings)?),
+                Some(DYNAMIC_TRACK) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::DynamicTrack, tile.watermark, &mut tile.warnings)?),
+                Some(TRANSFER) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Transfer, tile.watermark, &mut tile.warnings)?),
+                Some(GANTRY) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Gantry, tile.watermark, &mut tile.warnings)?),
+                Some(PICKUP) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Pickup, tile.watermark, &mut tile.warnings)?),
+                Some(HAZARD) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Hazard, tile.watermark, &mut tile.warnings)?),
                 Some(other) => {
                     tile.unsupported_object_tokens.push(other);
                     block.skip();
@@ -140,13 +184,6 @@ impl WorldTile {
                         "world object has no token ID",
                     ));
                 }
-            }
-            if tile.objects.len() > MAX_OBJECTS {
-                return Err(error(
-                    &file_name,
-                    world.position(),
-                    "world tile exceeds object safety limit",
-                ));
             }
         }
         world.verify_end_of_block();
@@ -322,6 +359,27 @@ mod tests {
         assert_eq!(object.position, Some([12.0, 3.0, -8.0]));
         assert_eq!(object.q_direction, Some([0.0, 0.0, 0.0, 1.0]));
         assert_eq!(object.detail_level, 7);
+    }
+
+    #[test]
+    fn parses_track_objects_and_preserves_unported_payload_diagnostics() {
+        let mut object = block((UID - 300) as u16, &77_u32.to_le_bytes());
+        let mut position = Vec::new();
+        for value in [1.0_f32, 2.0, 3.0] {
+            position.extend(value.to_le_bytes());
+        }
+        object.extend(block((POSITION - 300) as u16, &position));
+        object.extend(block((FILE_NAME - 300) as u16, &string_payload("trackside.s")));
+        object.extend(block((500_u32 - 300) as u16, &0_u32.to_le_bytes()));
+        let track_object = block((TRACK_OBJECT - 300) as u16, &object);
+        let mut bytes = header();
+        bytes.extend(block((TR_WORLDFILE - 300) as u16, &track_object));
+
+        let tile = WorldTile::parse(bytes, "track.w", 1, 2).unwrap();
+        assert_eq!(tile.objects[0].kind, WorldObjectKind::Track);
+        assert_eq!(tile.objects[0].uid, Some(77));
+        assert_eq!(tile.objects[0].position, Some([1.0, 2.0, 3.0]));
+        assert_eq!(tile.warnings[0].token_id, Some(500));
     }
 
     #[test]
