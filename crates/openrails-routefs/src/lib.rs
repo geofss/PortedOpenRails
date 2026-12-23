@@ -236,7 +236,10 @@ impl RouteFileIndex {
     pub fn read_terrain_tile(&self, path: &str) -> Result<TerrainTile, RouteFsError> {
         let normalized = normalize_route_path(path)?;
         let metadata = self.read_terrain_file(&normalized)?;
-        let sample_count = metadata.samples.as_ref().map_or(0, |samples| samples.sample_count);
+        let sample_count = metadata
+            .samples
+            .as_ref()
+            .map_or(0, |samples| samples.sample_count);
         if sample_count == 0 {
             return TerrainTile::from_buffers(metadata, None, None).map_err(|error| {
                 RouteFsError::InvalidTerrain {
