@@ -30,7 +30,11 @@ pub struct WorldError {
 }
 impl fmt::Display for WorldError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:byte {}: {}", self.file_name, self.byte_offset, self.message)
+        write!(
+            f,
+            "{}:byte {}: {}",
+            self.file_name, self.byte_offset, self.message
+        )
     }
 }
 impl Error for WorldError {}
@@ -84,10 +88,14 @@ impl WorldTile {
         tile_z: i32,
     ) -> Result<Self, WorldError> {
         let file_name = file_name.into();
-        let file = SbrFile::open_shared(bytes, file_name.clone())
-            .map_err(|e| from_sbr(&file_name, e))?;
+        let file =
+            SbrFile::open_shared(bytes, file_name.clone()).map_err(|e| from_sbr(&file_name, e))?;
         let SbrPayload::Binary(mut root) = file.payload else {
-            return Err(error(&file_name, 0, "world tile must use SIMISA binary content"));
+            return Err(error(
+                &file_name,
+                0,
+                "world tile must use SIMISA binary content",
+            ));
         };
         let mut world = root.read_sub_block().map_err(|e| from_sbr(&file_name, e))?;
         expect(&file_name, &world, TR_WORLDFILE, "Tr_Worldfile")?;
@@ -100,7 +108,9 @@ impl WorldTile {
             warnings: Vec::new(),
         };
         while !world.end_of_block() {
-            let mut block = world.read_sub_block().map_err(|e| from_sbr(&file_name, e))?;
+            let mut block = world
+                .read_sub_block()
+                .map_err(|e| from_sbr(&file_name, e))?;
             match block.id() {
                 Some(TR_WATERMARK) => {
                     tile.watermark = block.read_i32().map_err(|e| from_sbr(&file_name, e))?;
@@ -123,10 +133,20 @@ impl WorldTile {
                     tile.unsupported_object_tokens.push(other);
                     block.skip();
                 }
-                None => return Err(error(&file_name, block.position(), "world object has no token ID")),
+                None => {
+                    return Err(error(
+                        &file_name,
+                        block.position(),
+                        "world object has no token ID",
+                    ));
+                }
             }
             if tile.objects.len() > MAX_OBJECTS {
-                return Err(error(&file_name, world.position(), "world tile exceeds object safety limit"));
+                return Err(error(
+                    &file_name,
+                    world.position(),
+                    "world tile exceeds object safety limit",
+                ));
             }
         }
         world.verify_end_of_block();
@@ -157,7 +177,9 @@ fn read_object(
         let mut child = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
         match child.id() {
             Some(UID) => object.uid = Some(child.read_u32().map_err(|e| from_sbr(file, e))?),
-            Some(FILE_NAME) => object.file_name = Some(child.read_string().map_err(|e| from_sbr(file, e))?),
+            Some(FILE_NAME) => {
+                object.file_name = Some(child.read_string().map_err(|e| from_sbr(file, e))?)
+            }
             Some(POSITION) => {
                 object.position = Some([
                     child.read_f32().map_err(|e| from_sbr(file, e))?,
@@ -183,7 +205,9 @@ fn read_object(
                 object.matrix_3x3 = Some(matrix);
             }
             Some(VDB_ID) => object.vdb_id = Some(child.read_u32().map_err(|e| from_sbr(file, e))?),
-            Some(STATIC_FLAGS) => object.static_flags = Some(child.read_flags().map_err(|e| from_sbr(file, e))?),
+            Some(STATIC_FLAGS) => {
+                object.static_flags = Some(child.read_flags().map_err(|e| from_sbr(file, e))?)
+            }
             Some(other) => {
                 warnings.push(WorldWarning {
                     token_id: Some(other),
@@ -191,7 +215,13 @@ fn read_object(
                 });
                 child.skip();
             }
-            None => return Err(error(file, child.position(), "world-object field has no token ID")),
+            None => {
+                return Err(error(
+                    file,
+                    child.position(),
+                    "world-object field has no token ID",
+                ));
+            }
         }
     }
     if object.file_name.is_none() {
@@ -210,12 +240,20 @@ fn expect(
     name: &str,
 ) -> Result<(), WorldError> {
     if block.id() != Some(id) {
-        return Err(error(file, block.position(), format!("expected {name} token {id}, got {:?}", block.id())));
+        return Err(error(
+            file,
+            block.position(),
+            format!("expected {name} token {id}, got {:?}", block.id()),
+        ));
     }
     Ok(())
 }
 fn error(file: &str, offset: usize, message: impl Into<String>) -> WorldError {
-    WorldError { file_name: file.to_owned(), byte_offset: offset, message: message.into() }
+    WorldError {
+        file_name: file.to_owned(),
+        byte_offset: offset,
+        message: message.into(),
+    }
 }
 fn from_sbr(file: &str, e: openrails_sbr::SbrError) -> WorldError {
     error(file, e.byte_offset, e.message)
@@ -237,7 +275,9 @@ mod tests {
     fn string_payload(value: &str) -> Vec<u8> {
         let units: Vec<u16> = value.encode_utf16().collect();
         let mut bytes = (units.len() as u16).to_le_bytes().to_vec();
-        for unit in units { bytes.extend(unit.to_le_bytes()); }
+        for unit in units {
+            bytes.extend(unit.to_le_bytes());
+        }
         bytes
     }
     fn header() -> Vec<u8> {
@@ -251,12 +291,19 @@ mod tests {
     #[test]
     fn parses_static_world_objects_with_world_token_offset() {
         let mut object = block((UID - 300) as u16, &1234_u32.to_le_bytes());
-        object.extend(block((FILE_NAME - 300) as u16, &string_payload("station.s")));
+        object.extend(block(
+            (FILE_NAME - 300) as u16,
+            &string_payload("station.s"),
+        ));
         let mut position = Vec::new();
-        for value in [12.0_f32, 3.0, -8.0] { position.extend(value.to_le_bytes()); }
+        for value in [12.0_f32, 3.0, -8.0] {
+            position.extend(value.to_le_bytes());
+        }
         object.extend(block((POSITION - 300) as u16, &position));
         let mut direction = Vec::new();
-        for value in [0.0_f32, 0.0, 0.0, 1.0] { direction.extend(value.to_le_bytes()); }
+        for value in [0.0_f32, 0.0, 0.0, 1.0] {
+            direction.extend(value.to_le_bytes());
+        }
         object.extend(block((Q_DIRECTION - 300) as u16, &direction));
         object.extend(block((STATIC_FLAGS - 300) as u16, &5_u32.to_le_bytes()));
         let static_object = block((STATIC - 300) as u16, &object);
