@@ -307,7 +307,7 @@ mod tests {
         object.extend(block((Q_DIRECTION - 300) as u16, &direction));
         object.extend(block((STATIC_FLAGS - 300) as u16, &5_u32.to_le_bytes()));
         let static_object = block((STATIC - 300) as u16, &object);
-        let mut world = 7_i32.to_le_bytes().to_vec();
+        let mut world = block((TR_WATERMARK - 300) as u16, &7_i32.to_le_bytes());
         world.extend(static_object);
         let mut bytes = header();
         bytes.extend(block((TR_WORLDFILE - 300) as u16, &world));
