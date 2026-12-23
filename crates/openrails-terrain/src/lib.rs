@@ -470,8 +470,10 @@ impl ElevationGrid {
             ));
         }
         let values = bytes[..required]
-            .chunks_exact(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         Ok(Self {
             sample_count,
