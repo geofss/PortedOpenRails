@@ -394,7 +394,9 @@ fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
         let local_flags = read_u16_at(archive, local + 6).unwrap();
         let local_method = read_u16_at(archive, local + 8).unwrap();
         if local_flags != flags || local_method != method {
-            return Err(fail(format!("entry '{normalized}' local and central headers disagree")));
+            return Err(fail(format!(
+                "entry '{normalized}' local and central headers disagree"
+            )));
         }
         let local_name_len = usize::from(read_u16_at(archive, local + 26).unwrap());
         let local_extra_len = usize::from(read_u16_at(archive, local + 28).unwrap());
