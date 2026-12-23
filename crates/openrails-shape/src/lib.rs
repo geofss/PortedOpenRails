@@ -251,10 +251,22 @@ impl ShapeFile {
             match block.id().unwrap_or(u32::MAX) {
                 SHAPE_HEADER => shape.header = Some(read_shape_header(&file_name, &mut block)?),
                 VOLUMES => shape.volumes = read_volumes(&file_name, &mut block)?,
-                SHADER_NAMES => shape.shader_names = read_names(&file_name, &mut block, SHADER_NAMES, NAMED_SHADER)?,
-                TEXTURE_FILTER_NAMES => shape.texture_filter_names = read_names(&file_name, &mut block, TEXTURE_FILTER_NAMES, NAMED_FILTER_MODE)?,
+                SHADER_NAMES => {
+                    shape.shader_names =
+                        read_names(&file_name, &mut block, SHADER_NAMES, NAMED_SHADER)?
+                }
+                TEXTURE_FILTER_NAMES => {
+                    shape.texture_filter_names = read_names(
+                        &file_name,
+                        &mut block,
+                        TEXTURE_FILTER_NAMES,
+                        NAMED_FILTER_MODE,
+                    )?
+                }
                 COLOURS => shape.colors = read_colors(&file_name, &mut block)?,
-                LIGHT_MATERIALS => shape.light_materials = read_light_materials(&file_name, &mut block)?,
+                LIGHT_MATERIALS => {
+                    shape.light_materials = read_light_materials(&file_name, &mut block)?
+                }
                 POINTS => shape.points = read_vec3_list(&file_name, &mut block, POINTS, POINT)?,
                 UV_POINTS => {
                     shape.uv_points = read_vec2_list(&file_name, &mut block, UV_POINTS, UV_POINT)?
@@ -326,9 +338,7 @@ impl ShapeFile {
                     ),
                 });
             }
-            if state.shader_index < 0
-                || state.shader_index as usize >= self.shader_names.len()
-            {
+            if state.shader_index < 0 || state.shader_index as usize >= self.shader_names.len() {
                 warnings.push(ShapeWarning {
                     message: format!(
                         "Primitive state {index} references shader {} out of range",
@@ -350,7 +360,9 @@ impl ShapeFile {
             for (level_i, level) in lod.distance_levels.iter().enumerate() {
                 for (sub_i, sub) in level.sub_objects.iter().enumerate() {
                     for (set_i, vertex_set) in sub.vertex_sets.iter().enumerate() {
-                        let end = vertex_set.start_vertex.saturating_add(vertex_set.vertex_count);
+                        let end = vertex_set
+                            .start_vertex
+                            .saturating_add(vertex_set.vertex_count);
                         if vertex_set.vertex_state_index < 0
                             || vertex_set.vertex_state_index as usize >= self.vertex_states.len()
                         {
@@ -405,7 +417,8 @@ impl ShapeFile {
                     }
                     for (p_i, primitive) in sub.primitives.iter().enumerate() {
                         if primitive.primitive_state_index < 0
-                            || primitive.primitive_state_index as usize >= self.primitive_states.len()
+                            || primitive.primitive_state_index as usize
+                                >= self.primitive_states.len()
                         {
                             warnings.push(ShapeWarning {
                                 message: format!(
@@ -516,7 +529,10 @@ fn read_volumes(
         finish(&mut center);
         let radius = volume.read_f32().map_err(|e| from_sbr(file, e))?;
         finish(&mut volume);
-        volumes.push(ShapeVolume { center: position, radius });
+        volumes.push(ShapeVolume {
+            center: position,
+            radius,
+        });
     }
     finish(block);
     Ok(volumes)
@@ -1000,7 +1016,9 @@ mod tests {
         let shader_name = block(NAMED_SHADER as u16, "", &{
             let units: Vec<u16> = "TexDiff".encode_utf16().collect();
             let mut payload = (units.len() as u16).to_le_bytes().to_vec();
-            for unit in units { payload.extend(unit.to_le_bytes()); }
+            for unit in units {
+                payload.extend(unit.to_le_bytes());
+            }
             payload
         });
         let shader_names = block(
@@ -1011,7 +1029,9 @@ mod tests {
         let filter_name = block(NAMED_FILTER_MODE as u16, "", &{
             let units: Vec<u16> = "MipLinear".encode_utf16().collect();
             let mut payload = (units.len() as u16).to_le_bytes().to_vec();
-            for unit in units { payload.extend(unit.to_le_bytes()); }
+            for unit in units {
+                payload.extend(unit.to_le_bytes());
+            }
             payload
         });
         let filters = block(
@@ -1019,7 +1039,14 @@ mod tests {
             "",
             &count_payload(1, vec![filter_name]),
         );
-        let center = block(VECTOR as u16, "", &[1.0_f32, 2.0, 3.0].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>());
+        let center = block(
+            VECTOR as u16,
+            "",
+            &[1.0_f32, 2.0, 3.0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect::<Vec<_>>(),
+        );
         let mut sphere_payload = center;
         sphere_payload.extend(4.0_f32.to_le_bytes());
         let sphere = block(VOL_SPHERE as u16, "", &sphere_payload);
