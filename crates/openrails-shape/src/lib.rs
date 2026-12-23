@@ -220,11 +220,14 @@ impl ShapeFile {
         }
         shape_block.verify_end_of_block();
         root.verify_end_of_block();
-        shape.validate_indices(&file_name)?;
+        shape.warnings = shape.validate_indices();
         Ok(shape)
     }
 
-    pub fn validate_indices(&self, file_name: &str) -> Result<(), ShapeError> {
+    /// Validate references without rejecting the file. Open Rails keeps loading
+    /// the shape and reports invalid references as diagnostics.
+    pub fn validate_indices(&self) -> Vec<ShapeWarning> {
+        let mut warnings = Vec::new();
         for (index, state) in self.vertex_states.iter().enumerate() {
             if state.matrix_index < -1
                 || (state.matrix_index >= 0 && state.matrix_index as usize >= self.matrices.len())
@@ -246,6 +249,16 @@ impl ShapeFile {
                     ),
                 });
             }
+            if state.light_material_index >= 0
+                && state.light_material_index as usize >= self.light_materials.len()
+            {
+                warnings.push(ShapeWarning {
+                    message: format!(
+                        "Vertex state {index} references light material {} out of range",
+                        state.light_material_index
+                    ),
+                });
+            }
         }
         for (index, state) in self.primitive_states.iter().enumerate() {
             if state.vertex_state_index < 0
@@ -258,10 +271,22 @@ impl ShapeFile {
                     ),
                 });
             }
+            if state.shader_index < 0
+                || state.shader_index as usize >= self.shader_names.len()
+            {
+                warnings.push(ShapeWarning {
+                    message: format!(
+                        "Primitive state {index} references shader {} out of range",
+                        state.shader_index
+                    ),
+                });
+            }
             for texture_index in &state.texture_indices {
                 if *texture_index < 0 || *texture_index as usize >= self.textures.len() {
                     warnings.push(ShapeWarning {
-                        message: format!("Primitive state {index} references texture {texture_index} out of range"),
+                        message: format!(
+                            "Primitive state {index} references texture {texture_index} out of range"
+                        ),
                     });
                 }
             }
@@ -270,14 +295,15 @@ impl ShapeFile {
             for (level_i, level) in lod.distance_levels.iter().enumerate() {
                 for (sub_i, sub) in level.sub_objects.iter().enumerate() {
                     for (set_i, vertex_set) in sub.vertex_sets.iter().enumerate() {
-                        let end = vertex_set
-                            .start_vertex
-                            .saturating_add(vertex_set.vertex_count);
+                        let end = vertex_set.start_vertex.saturating_add(vertex_set.vertex_count);
                         if vertex_set.vertex_state_index < 0
                             || vertex_set.vertex_state_index as usize >= self.vertex_states.len()
                         {
                             warnings.push(ShapeWarning {
-                                message: format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex set {set_i}: vertex state {} out of range", vertex_set.vertex_state_index),
+                                message: format!(
+                                    "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex set {set_i}: vertex state {} out of range",
+                                    vertex_set.vertex_state_index
+                                ),
                             });
                         }
                         if vertex_set.start_vertex < 0
@@ -285,7 +311,9 @@ impl ShapeFile {
                             || end as usize > sub.vertices.len()
                         {
                             warnings.push(ShapeWarning {
-                                message: format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex set {set_i}: vertex range is invalid"),
+                                message: format!(
+                                    "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex set {set_i}: vertex range is invalid"
+                                ),
                             });
                         }
                     }
@@ -293,58 +321,52 @@ impl ShapeFile {
                         if vertex.point_index < 0
                             || vertex.point_index as usize >= self.points.len()
                         {
-                            return Err(error(
-                                file_name,
-                                0,
-                                format!(
+                            warnings.push(ShapeWarning {
+                                message: format!(
                                     "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: point index {} out of range",
                                     vertex.point_index
                                 ),
-                            ));
+                            });
                         }
                         if vertex.normal_index < 0
                             || vertex.normal_index as usize >= self.normals.len()
                         {
-                            return Err(error(
-                                file_name,
-                                0,
-                                format!(
+                            warnings.push(ShapeWarning {
+                                message: format!(
                                     "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: normal index {} out of range",
                                     vertex.normal_index
                                 ),
-                            ));
+                            });
                         }
                         if let Some(&uv) = vertex.uv_indices.first()
                             && (uv < 0 || uv as usize >= self.uv_points.len())
                         {
-                            return Err(error(
-                                file_name,
-                                0,
-                                format!(
+                            warnings.push(ShapeWarning {
+                                message: format!(
                                     "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: UV index {uv} out of range"
                                 ),
-                            ));
+                            });
                         }
                     }
                     for (p_i, primitive) in sub.primitives.iter().enumerate() {
                         if primitive.primitive_state_index < 0
-                            || primitive.primitive_state_index as usize
-                                >= self.primitive_states.len()
+                            || primitive.primitive_state_index as usize >= self.primitive_states.len()
                         {
                             warnings.push(ShapeWarning {
-                                message: format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, primitive {p_i}: primitive state {} out of range", primitive.primitive_state_index),
+                                message: format!(
+                                    "LOD {lod_i}, level {level_i}, sub-object {sub_i}, primitive {p_i}: primitive state {} out of range",
+                                    primitive.primitive_state_index
+                                ),
                             });
                         }
                         for tri in &primitive.triangles {
                             for idx in [tri.a, tri.b, tri.c] {
                                 if idx < 0 || idx as usize >= sub.vertices.len() {
-                                    return Err(error(
-                                        file_name,
-                                        0,
-                                        format!(
+                                    warnings.push(ShapeWarning {
+                                        message: format!(
                                             "LOD {lod_i}, level {level_i}, sub-object {sub_i}, primitive {p_i}: vertex index {idx} out of range"
                                         ),
-                                    ));
+                                    });
                                 }
                             }
                         }
@@ -352,7 +374,7 @@ impl ShapeFile {
                 }
             }
         }
-        Ok(())
+        warnings
     }
 }
 
@@ -1052,10 +1074,9 @@ mod tests {
         };
         assert!(
             shape
-                .validate_indices("invalid.s")
-                .unwrap_err()
-                .message
-                .contains("point index")
+                .validate_indices()
+                .iter()
+                .any(|warning| warning.message.contains("point index"))
         );
     }
 }
