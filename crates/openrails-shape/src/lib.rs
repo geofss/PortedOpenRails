@@ -10,6 +10,17 @@ use std::fmt;
 
 const MAX_RECORDS: usize = 1_000_000;
 const SHAPE: u32 = 71;
+const SHAPE_HEADER: u32 = 70;
+const VOLUMES: u32 = 68;
+const VOL_SPHERE: u32 = 69;
+const SHADER_NAMES: u32 = 72;
+const NAMED_SHADER: u32 = 129;
+const TEXTURE_FILTER_NAMES: u32 = 74;
+const NAMED_FILTER_MODE: u32 = 125;
+const COLOURS: u32 = 11;
+const COLOUR: u32 = 10;
+const LIGHT_MATERIALS: u32 = 18;
+const LIGHT_MATERIAL: u32 = 17;
 const POINTS: u32 = 7;
 const POINT: u32 = 2;
 const UV_POINTS: u32 = 9;
@@ -68,6 +79,12 @@ impl Error for ShapeError {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeFile {
+    pub header: Option<ShapeHeader>,
+    pub volumes: Vec<ShapeVolume>,
+    pub shader_names: Vec<String>,
+    pub texture_filter_names: Vec<String>,
+    pub colors: Vec<ShapeColor>,
+    pub light_materials: Vec<ShapeLightMaterial>,
     pub points: Vec<[f32; 3]>,
     pub uv_points: Vec<[f32; 2]>,
     pub normals: Vec<[f32; 3]>,
@@ -82,6 +99,32 @@ pub struct ShapeFile {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShapeWarning {
     pub message: String,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ShapeHeader {
+    pub flags1: u32,
+    pub flags2: Option<u32>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeVolume {
+    pub center: [f32; 3],
+    pub radius: f32,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeColor {
+    pub alpha: f32,
+    pub red: f32,
+    pub green: f32,
+    pub blue: f32,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeLightMaterial {
+    pub flags: u32,
+    pub diffuse_color_index: i32,
+    pub ambient_color_index: i32,
+    pub specular_color_index: i32,
+    pub emissive_color_index: i32,
+    pub specular_power: f32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeMatrix {
@@ -184,6 +227,12 @@ impl ShapeFile {
         let mut shape_block = root.read_sub_block().map_err(|e| from_sbr(&file_name, e))?;
         expect(&file_name, &shape_block, SHAPE, "shape")?;
         let mut shape = Self {
+            header: None,
+            volumes: Vec::new(),
+            shader_names: Vec::new(),
+            texture_filter_names: Vec::new(),
+            colors: Vec::new(),
+            light_materials: Vec::new(),
             points: Vec::new(),
             uv_points: Vec::new(),
             normals: Vec::new(),
@@ -200,6 +249,12 @@ impl ShapeFile {
                 .read_sub_block()
                 .map_err(|e| from_sbr(&file_name, e))?;
             match block.id().unwrap_or(u32::MAX) {
+                SHAPE_HEADER => shape.header = Some(read_shape_header(&file_name, &mut block)?),
+                VOLUMES => shape.volumes = read_volumes(&file_name, &mut block)?,
+                SHADER_NAMES => shape.shader_names = read_names(&file_name, &mut block, SHADER_NAMES, NAMED_SHADER)?,
+                TEXTURE_FILTER_NAMES => shape.texture_filter_names = read_names(&file_name, &mut block, TEXTURE_FILTER_NAMES, NAMED_FILTER_MODE)?,
+                COLOURS => shape.colors = read_colors(&file_name, &mut block)?,
+                LIGHT_MATERIALS => shape.light_materials = read_light_materials(&file_name, &mut block)?,
                 POINTS => shape.points = read_vec3_list(&file_name, &mut block, POINTS, POINT)?,
                 UV_POINTS => {
                     shape.uv_points = read_vec2_list(&file_name, &mut block, UV_POINTS, UV_POINT)?
@@ -411,6 +466,108 @@ fn expect(
 fn finish(block: &mut openrails_sbr::BinaryBlockReader) {
     block.verify_end_of_block();
 }
+fn read_shape_header(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<ShapeHeader, ShapeError> {
+    expect(file, block, SHAPE_HEADER, "shape header")?;
+    let flags1 = block.read_flags().map_err(|e| from_sbr(file, e))?;
+    let flags2 = if block.end_of_block() {
+        None
+    } else {
+        Some(block.read_flags().map_err(|e| from_sbr(file, e))?)
+    };
+    finish(block);
+    Ok(ShapeHeader { flags1, flags2 })
+}
+
+fn read_names(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+    parent_id: u32,
+    child_id: u32,
+) -> Result<Vec<String>, ShapeError> {
+    expect(file, block, parent_id, "shape names")?;
+    let count = read_count(file, block)?;
+    let mut names = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut name = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &name, child_id, "named shape entry")?;
+        names.push(name.read_string().map_err(|e| from_sbr(file, e))?);
+        finish(&mut name);
+    }
+    finish(block);
+    Ok(names)
+}
+
+fn read_volumes(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<ShapeVolume>, ShapeError> {
+    expect(file, block, VOLUMES, "shape volumes")?;
+    let count = read_count(file, block)?;
+    let mut volumes = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut volume = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &volume, VOL_SPHERE, "bounding sphere")?;
+        let mut center = volume.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &center, VECTOR, "bounding sphere center")?;
+        let position = center.read_vector3().map_err(|e| from_sbr(file, e))?;
+        finish(&mut center);
+        let radius = volume.read_f32().map_err(|e| from_sbr(file, e))?;
+        finish(&mut volume);
+        volumes.push(ShapeVolume { center: position, radius });
+    }
+    finish(block);
+    Ok(volumes)
+}
+
+fn read_colors(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<ShapeColor>, ShapeError> {
+    expect(file, block, COLOURS, "shape colors")?;
+    let count = read_count(file, block)?;
+    let mut colors = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut color = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &color, COLOUR, "shape color")?;
+        colors.push(ShapeColor {
+            alpha: color.read_f32().map_err(|e| from_sbr(file, e))?,
+            red: color.read_f32().map_err(|e| from_sbr(file, e))?,
+            green: color.read_f32().map_err(|e| from_sbr(file, e))?,
+            blue: color.read_f32().map_err(|e| from_sbr(file, e))?,
+        });
+        finish(&mut color);
+    }
+    finish(block);
+    Ok(colors)
+}
+
+fn read_light_materials(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<ShapeLightMaterial>, ShapeError> {
+    expect(file, block, LIGHT_MATERIALS, "light materials")?;
+    let count = read_count(file, block)?;
+    let mut materials = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut material = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &material, LIGHT_MATERIAL, "light material")?;
+        materials.push(ShapeLightMaterial {
+            flags: material.read_flags().map_err(|e| from_sbr(file, e))?,
+            diffuse_color_index: material.read_i32().map_err(|e| from_sbr(file, e))?,
+            ambient_color_index: material.read_i32().map_err(|e| from_sbr(file, e))?,
+            specular_color_index: material.read_i32().map_err(|e| from_sbr(file, e))?,
+            emissive_color_index: material.read_i32().map_err(|e| from_sbr(file, e))?,
+            specular_power: material.read_f32().map_err(|e| from_sbr(file, e))?,
+        });
+        finish(&mut material);
+    }
+    finish(block);
+    Ok(materials)
+}
+
 fn read_vec3_list(
     file: &str,
     block: &mut openrails_sbr::BinaryBlockReader,
@@ -836,6 +993,54 @@ mod tests {
         h
     }
     #[test]
+    fn parses_shape_header_shader_names_and_bounding_volume() {
+        let mut header_payload = 0x12_u32.to_le_bytes().to_vec();
+        header_payload.extend(0x34_u32.to_le_bytes());
+        let shape_header = block(SHAPE_HEADER as u16, "", &header_payload);
+        let shader_name = block(NAMED_SHADER as u16, "", &{
+            let units: Vec<u16> = "TexDiff".encode_utf16().collect();
+            let mut payload = (units.len() as u16).to_le_bytes().to_vec();
+            for unit in units { payload.extend(unit.to_le_bytes()); }
+            payload
+        });
+        let shader_names = block(
+            SHADER_NAMES as u16,
+            "",
+            &count_payload(1, vec![shader_name]),
+        );
+        let filter_name = block(NAMED_FILTER_MODE as u16, "", &{
+            let units: Vec<u16> = "MipLinear".encode_utf16().collect();
+            let mut payload = (units.len() as u16).to_le_bytes().to_vec();
+            for unit in units { payload.extend(unit.to_le_bytes()); }
+            payload
+        });
+        let filters = block(
+            TEXTURE_FILTER_NAMES as u16,
+            "",
+            &count_payload(1, vec![filter_name]),
+        );
+        let center = block(VECTOR as u16, "", &[1.0_f32, 2.0, 3.0].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>());
+        let mut sphere_payload = center;
+        sphere_payload.extend(4.0_f32.to_le_bytes());
+        let sphere = block(VOL_SPHERE as u16, "", &sphere_payload);
+        let volumes = block(VOLUMES as u16, "", &count_payload(1, vec![sphere]));
+
+        let mut payload = shape_header;
+        payload.extend(volumes);
+        payload.extend(shader_names);
+        payload.extend(filters);
+        let mut bytes = header();
+        bytes.extend(block(SHAPE as u16, "", &payload));
+        let shape = ShapeFile::parse(bytes, "metadata.s").unwrap();
+        assert_eq!(shape.header.as_ref().unwrap().flags1, 0x12);
+        assert_eq!(shape.header.as_ref().unwrap().flags2, Some(0x34));
+        assert_eq!(shape.shader_names, ["TexDiff"]);
+        assert_eq!(shape.texture_filter_names, ["MipLinear"]);
+        assert_eq!(shape.volumes[0].center, [1.0, 2.0, 3.0]);
+        assert_eq!(shape.volumes[0].radius, 4.0);
+    }
+
+    #[test]
     fn parses_vertex_and_primitive_render_states() {
         let mut vertex_state_payload = Vec::new();
         vertex_state_payload.extend(0_u32.to_le_bytes());
@@ -1044,6 +1249,12 @@ mod tests {
     #[test]
     fn rejects_invalid_mesh_indices() {
         let shape = ShapeFile {
+            header: None,
+            volumes: vec![],
+            shader_names: vec![],
+            texture_filter_names: vec![],
+            colors: vec![],
+            light_materials: vec![],
             points: vec![],
             uv_points: vec![],
             normals: vec![],
