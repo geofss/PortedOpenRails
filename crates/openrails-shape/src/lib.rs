@@ -102,7 +102,7 @@ pub struct ShapeVertexState {
     pub light_material_index: i32,
     pub light_config_index: i32,
     pub light_flags: u32,
-    pub matrix2: Option<i32>,
+    pub matrix2: i32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapePrimitiveState {
@@ -498,9 +498,9 @@ fn read_vertex_states(
         let light_config_index = state.read_i32().map_err(|e| from_sbr(file, e))?;
         let light_flags = state.read_flags().map_err(|e| from_sbr(file, e))?;
         let matrix2 = if state.end_of_block() {
-            None
+            -1
         } else {
-            Some(state.read_i32().map_err(|e| from_sbr(file, e))?)
+            state.read_i32().map_err(|e| from_sbr(file, e))?
         };
         finish(&mut state);
         states.push(ShapeVertexState {
