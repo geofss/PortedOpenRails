@@ -90,29 +90,17 @@ impl TrainConsist {
             name = explicit_name;
         }
 
-        let mut vehicles = Vec::new();
-        for (token, kind) in [
-            ("Wagon", ConsistVehicleKind::Wagon),
-            ("Engine", ConsistVehicleKind::Engine),
-            ("ORTSEOT", ConsistVehicleKind::EndOfTrain),
-        ] {
-            for block in config.blocks_named(token) {
-                vehicles.push(parse_vehicle(block, kind));
-            }
-        }
-
-        // Native TrainCfg preserves the sequence in which Wagon/Engine tokens
-        // occur. Rebuild that order from the document's ordered child iterator.
-        vehicles = config
+        let vehicles = config
             .children()
+            .into_iter()
+            .flatten()
             .filter_map(|child| {
-                let (token, kind) = match child.name().map(str::to_ascii_lowercase).as_deref() {
-                    Some("wagon") => ("Wagon", ConsistVehicleKind::Wagon),
-                    Some("engine") => ("Engine", ConsistVehicleKind::Engine),
-                    Some("ortseot") => ("ORTSEOT", ConsistVehicleKind::EndOfTrain),
+                let kind = match child.name().map(str::to_ascii_lowercase).as_deref() {
+                    Some("wagon") => ConsistVehicleKind::Wagon,
+                    Some("engine") => ConsistVehicleKind::Engine,
+                    Some("ortseot") => ConsistVehicleKind::EndOfTrain,
                     _ => return None,
                 };
-                let _ = token;
                 Some(parse_vehicle(child, kind))
             })
             .collect();
