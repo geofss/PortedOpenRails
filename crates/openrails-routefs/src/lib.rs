@@ -590,6 +590,100 @@ impl IncludeResolver for RouteStfResolver {
 mod tests {
     use super::*;
 
+    fn zip_fixture(name: &str, data: &[u8], method: u16) -> Vec<u8> {
+        use std::io::Write;
+
+        let compressed = if method == 8 {
+            let mut encoder = flate2::write::DeflateEncoder::new(
+                Vec::new(),
+                flate2::Compression::default(),
+            );
+            encoder.write_all(data).unwrap();
+            encoder.finish().unwrap()
+        } else {
+            data.to_vec()
+        };
+        let name_bytes = name.as_bytes();
+        let crc = crc32(data);
+        let mut local = Vec::new();
+        local.extend(0x0403_4b50_u32.to_le_bytes());
+        local.extend(20_u16.to_le_bytes());
+        local.extend(0x0800_u16.to_le_bytes());
+        local.extend(method.to_le_bytes());
+        local.extend(0_u16.to_le_bytes());
+        local.extend(0_u16.to_le_bytes());
+        local.extend(crc.to_le_bytes());
+        local.extend((compressed.len() as u32).to_le_bytes());
+        local.extend((data.len() as u32).to_le_bytes());
+        local.extend((name_bytes.len() as u16).to_le_bytes());
+        local.extend(0_u16.to_le_bytes());
+        local.extend(name_bytes);
+        local.extend(&compressed);
+
+        let mut central = Vec::new();
+        central.extend(0x0201_4b50_u32.to_le_bytes());
+        central.extend(0x0314_u16.to_le_bytes());
+        central.extend(20_u16.to_le_bytes());
+        central.extend(0x0800_u16.to_le_bytes());
+        central.extend(method.to_le_bytes());
+        central.extend(0_u16.to_le_bytes());
+        central.extend(0_u16.to_le_bytes());
+        central.extend(crc.to_le_bytes());
+        central.extend((compressed.len() as u32).to_le_bytes());
+        central.extend((data.len() as u32).to_le_bytes());
+        central.extend((name_bytes.len() as u16).to_le_bytes());
+        central.extend(0_u16.to_le_bytes());
+        central.extend(0_u16.to_le_bytes());
+        central.extend(0_u16.to_le_bytes());
+        central.extend(0_u16.to_le_bytes());
+        central.extend((0o100644_u32 << 16).to_le_bytes());
+        central.extend(0_u32.to_le_bytes());
+        central.extend(name_bytes);
+
+        let central_offset = local.len() as u32;
+        let central_size = central.len() as u32;
+        let mut archive = local;
+        archive.extend(&central);
+        archive.extend(0x0605_4b50_u32.to_le_bytes());
+        archive.extend(0_u16.to_le_bytes());
+        archive.extend(0_u16.to_le_bytes());
+        archive.extend(1_u16.to_le_bytes());
+        archive.extend(1_u16.to_le_bytes());
+        archive.extend(central_size.to_le_bytes());
+        archive.extend(central_offset.to_le_bytes());
+        archive.extend(0_u16.to_le_bytes());
+        archive
+    }
+
+    #[test]
+    fn imports_stored_and_deflated_zip_entries_with_crc_checks() {
+        let stored = zip_fixture("Route/route.trk", b"Route ( Demo )", 0);
+        let stored_index = RouteFileIndex::from_zip_bytes(&stored).unwrap();
+        assert_eq!(
+            stored_index.read_bytes("route/ROUTE.TRK").unwrap().as_ref(),
+            b"Route ( Demo )"
+        );
+
+        let deflated = zip_fixture("Route/world/00000001.w", b"world tile payload", 8);
+        let deflated_index = RouteFileIndex::from_zip_bytes(&deflated).unwrap();
+        assert_eq!(
+            deflated_index
+                .read_bytes("route/world/00000001.w")
+                .unwrap()
+                .as_ref(),
+            b"world tile payload"
+        );
+    }
+
+    #[test]
+    fn rejects_zip_entries_that_escape_the_route_root() {
+        let archive = zip_fixture("../outside.trk", b"unsafe", 0);
+        assert!(matches!(
+            RouteFileIndex::from_zip_bytes(&archive),
+            Err(RouteFsError::InvalidArchive { .. })
+        ));
+    }
+
     #[test]
     fn looks_up_paths_case_insensitively_and_normalizes_separators() {
         let mut index = RouteFileIndex::new();
