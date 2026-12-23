@@ -230,7 +230,10 @@ impl ShapeFile {
                 || (state.matrix_index >= 0 && state.matrix_index as usize >= self.matrices.len())
             {
                 warnings.push(ShapeWarning {
-                    message: format!("Vertex state {index} references matrix {} out of range", state.matrix_index),
+                    message: format!(
+                        "Vertex state {index} references matrix {} out of range",
+                        state.matrix_index
+                    ),
                 });
             }
             if state.matrix2 < -1
