@@ -1,0 +1,9 @@
+[package]
+name = "openrails-service"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "MSTS/Open Rails service and traffic definition parsers"
+
+[dependencies]
+openrails-stf = { path = "../openrails-stf" }
