@@ -941,13 +941,16 @@ mod tests {
     fn parses_consist_definitions_through_route_stf_resolver() {
         let contents = b"SIMISA@@@@@@@@@@JINX0t1t\nTrain ( TrainCfg ( \"Freight service\" Engine ( UiD ( 1 ) EngineData ( \"GP38\" \"GP38\" ) ) Wagon ( UiD ( 2 ) WagonData ( \"Boxcar\" \"BOXCAR\" ) ) ) )".to_vec();
         let mut index = RouteFileIndex::new();
-        index.insert("TRAINS/CONSISTS/FREIGHT.CON", contents).unwrap();
-        let consist = index
-            .read_consist("trains/consists/freight.con")
+        index
+            .insert("TRAINS/CONSISTS/FREIGHT.CON", contents)
             .unwrap();
+        let consist = index.read_consist("trains/consists/freight.con").unwrap();
         assert_eq!(consist.name, "Freight service");
         assert_eq!(consist.vehicles.len(), 2);
-        assert_eq!(consist.vehicles[0].kind, openrails_consist::ConsistVehicleKind::Engine);
+        assert_eq!(
+            consist.vehicles[0].kind,
+            openrails_consist::ConsistVehicleKind::Engine
+        );
         assert_eq!(consist.vehicles[1].folder.as_deref(), Some("BOXCAR"));
     }
 
