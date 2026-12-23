@@ -118,11 +118,11 @@ impl ActivityDefinition {
 fn parse_header(block: &StfElement) -> ActivityHeader {
     let start_time = block
         .block_named("StartTime")
-        .and_then(|value| int_vector::<3>(value))
+        .and_then(int_vector::<3>)
         .unwrap_or([10, 0, 0]);
     let duration_hm = block
         .block_named("Duration")
-        .and_then(|value| int_vector::<2>(value))
+        .and_then(int_vector::<2>)
         .unwrap_or([1, 0]);
     ActivityHeader {
         route_id: text_value(block, "RouteID"),
