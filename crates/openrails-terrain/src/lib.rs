@@ -147,7 +147,8 @@ impl TerrainFile {
         file_name: impl Into<String>,
     ) -> Result<Self, TerrainError> {
         let file_name = file_name.into();
-        let file = SbrFile::open_shared(bytes, file_name.clone()).map_err(|e| from_sbr(&file_name, e))?;
+        let file =
+            SbrFile::open_shared(bytes, file_name.clone()).map_err(|e| from_sbr(&file_name, e))?;
         let SbrPayload::Binary(mut root) = file.payload else {
             return Err(error(
                 &file_name,

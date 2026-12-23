@@ -834,7 +834,9 @@ mod tests {
         fn stf_string(value: &str) -> Vec<u8> {
             let units: Vec<u16> = value.encode_utf16().collect();
             let mut bytes = (units.len() as u16).to_le_bytes().to_vec();
-            for unit in units { bytes.extend(unit.to_le_bytes()); }
+            for unit in units {
+                bytes.extend(unit.to_le_bytes());
+            }
             bytes
         }
 
@@ -850,12 +852,19 @@ mod tests {
 
         let mut index = RouteFileIndex::new();
         index.insert("ROUTE/TILES/TILE.T", tile_bytes).unwrap();
-        index.insert("ROUTE/TILES/TILE.Y", vec![1, 0, 2, 0, 3, 0, 4, 0]).unwrap();
-        index.insert("ROUTE/TILES/TILE.E", vec![0, 4, 1, 4]).unwrap();
+        index
+            .insert("ROUTE/TILES/TILE.Y", vec![1, 0, 2, 0, 3, 0, 4, 0])
+            .unwrap();
+        index
+            .insert("ROUTE/TILES/TILE.E", vec![0, 4, 1, 4])
+            .unwrap();
 
         let tile = index.read_terrain_tile("route/tiles/tile.t").unwrap();
         assert_eq!(tile.elevation.as_ref().unwrap().get(0, 1), Some(3));
-        assert_eq!(tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0), Some(true));
+        assert_eq!(
+            tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0),
+            Some(true)
+        );
     }
 
     #[test]
