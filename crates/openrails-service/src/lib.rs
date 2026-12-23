@@ -78,11 +78,7 @@ impl ServiceDefinition {
             name: text_value(root, "Name"),
             train_config: text_value(root, "Train_Config"),
             path_id: text_value(root, "PathID"),
-            max_wheel_acceleration: scalar_value(
-                root,
-                "MaxWheelAcceleration",
-                StfUnits::None,
-            ),
+            max_wheel_acceleration: scalar_value(root, "MaxWheelAcceleration", StfUnits::None),
             efficiency: scalar_value(root, "Efficiency", StfUnits::None),
             timetable,
         })
@@ -151,8 +147,8 @@ fn parse_traffic_service(block: &StfElement) -> Result<TrafficService, String> {
                     skip_count = block_integer(child).unwrap_or(skip_count);
                 }
                 Some("distancedownpath") => {
-                    distance_down_path = block_scalar(child, StfUnits::DistanceM)
-                        .unwrap_or(distance_down_path);
+                    distance_down_path =
+                        block_scalar(child, StfUnits::DistanceM).unwrap_or(distance_down_path);
                 }
                 Some("platformstartid") => {
                     if let Some(platform_start_id) = block_integer(child) {
