@@ -701,12 +701,8 @@ mod tests {
             shaders: Vec::new(),
             patch_sets: Vec::new(),
         };
-        let tile = TerrainTile::from_buffers(
-            metadata,
-            Some(&[2, 0, 4, 0, 6, 0, 8, 0]),
-            None,
-        )
-        .unwrap();
+        let tile =
+            TerrainTile::from_buffers(metadata, Some(&[2, 0, 4, 0, 6, 0, 8, 0]), None).unwrap();
         assert_eq!(tile.elevation_meters(1, 1), Some(104.0));
         assert!(!tile.is_vertex_hidden(1, 1));
     }
