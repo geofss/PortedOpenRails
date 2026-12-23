@@ -59,6 +59,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openrails-rollingstock"
+version = "0.1.0"
+dependencies = [
+ "openrails-stf",
+]
+
+[[package]]
 name = "openrails-sbr"
 version = "0.1.0"
 dependencies = [
