@@ -56,6 +56,7 @@ dependencies = [
  "openrails-tsection",
  "openrails-trackgeometry",
  "openrails-world",
+ "openrails-rollingstock",
 ]
 
 [[package]]
