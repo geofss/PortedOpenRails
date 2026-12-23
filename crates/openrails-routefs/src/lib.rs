@@ -8,11 +8,11 @@
 use flate2::read::DeflateDecoder;
 use openrails_sbr::SbrFile;
 use openrails_shape::ShapeFile;
-use openrails_terrain::{TerrainFile, TerrainTile};
 use openrails_stf::{
     IncludeResolver, ResolvedStfSource, SimisDocument, StfDocument, StfError, StfReader,
     split_simis_document,
 };
+use openrails_terrain::{TerrainFile, TerrainTile};
 use openrails_trackdb::TrackDatabase;
 use openrails_trackgeometry::TrackGeometry;
 use openrails_tsection::TrackSectionsFile;
@@ -238,7 +238,9 @@ impl RouteFileIndex {
         let metadata = self.read_terrain_file(&normalized)?;
         let samples = metadata.samples.as_ref();
         let resolve_buffer = |name: Option<&str>| -> Result<Option<Arc<[u8]>>, RouteFsError> {
-            let Some(name) = name else { return Ok(None); };
+            let Some(name) = name else {
+                return Ok(None);
+            };
             let relative = normalize_route_path(name)?;
             let parent = normalized.rsplit_once('/').map_or("", |(parent, _)| parent);
             let sibling = if parent.is_empty() {
