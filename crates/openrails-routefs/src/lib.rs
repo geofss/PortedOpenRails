@@ -8,6 +8,7 @@
 use flate2::read::DeflateDecoder;
 use openrails_sbr::SbrFile;
 use openrails_shape::ShapeFile;
+use openrails_terrain::{TerrainFile, TerrainTile};
 use openrails_stf::{
     IncludeResolver, ResolvedStfSource, SimisDocument, StfDocument, StfError, StfReader,
     split_simis_document,
@@ -33,6 +34,7 @@ pub enum RouteFsError {
     InvalidTrackSections { path: String, message: String },
     InvalidShape { path: String, message: String },
     InvalidArchive { message: String },
+    InvalidTerrain { path: String, message: String },
     SizeOverflow,
 }
 
@@ -72,6 +74,9 @@ impl fmt::Display for RouteFsError {
             }
             Self::InvalidArchive { message } => {
                 write!(f, "Route ZIP archive could not be imported: {message}")
+            }
+            Self::InvalidTerrain { path, message } => {
+                write!(f, "Terrain tile '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -212,6 +217,45 @@ impl RouteFileIndex {
             })?;
         }
         Ok(sections)
+    }
+
+    /// Parse a binary MSTS terrain tile without copying its indexed file bytes.
+    pub fn read_terrain_file(&self, path: &str) -> Result<TerrainFile, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let bytes = self.read_bytes(&normalized)?;
+        TerrainFile::parse(bytes.as_ref().to_vec(), normalized.clone()).map_err(|error| {
+            RouteFsError::InvalidTerrain {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
+    }
+
+    /// Load a terrain tile and its optional height/vertex-flag buffers from the
+    /// same route directory as the .t file.
+    pub fn read_terrain_tile(&self, path: &str) -> Result<TerrainTile, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let metadata = self.read_terrain_file(&normalized)?;
+        let samples = metadata.samples.as_ref();
+        let resolve_buffer = |name: Option<&str>| -> Result<Option<Arc<[u8]>>, RouteFsError> {
+            let Some(name) = name else { return Ok(None); };
+            let relative = normalize_route_path(name)?;
+            let parent = normalized.rsplit_once('/').map_or("", |(parent, _)| parent);
+            let sibling = if parent.is_empty() {
+                relative
+            } else {
+                normalize_route_path(&format!("{parent}/{relative}"))?
+            };
+            self.read_bytes(&sibling).map(Some)
+        };
+        let y_bytes = resolve_buffer(samples.and_then(|s| s.y_buffer.as_deref()))?;
+        let e_bytes = resolve_buffer(samples.and_then(|s| s.e_buffer.as_deref()))?;
+        TerrainTile::from_buffers(metadata, y_bytes.as_deref(), e_bytes.as_deref()).map_err(
+            |error| RouteFsError::InvalidTerrain {
+                path: normalized,
+                message: error.to_string(),
+            },
+        )
     }
 
     /// Parse an MSTS binary shape directly from the shared indexed route bytes.

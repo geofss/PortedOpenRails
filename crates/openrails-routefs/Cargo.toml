@@ -13,3 +13,4 @@ openrails-shape = { path = "../openrails-shape" }
 openrails-trackdb = { path = "../openrails-trackdb" }
 openrails-tsection = { path = "../openrails-tsection" }
 openrails-trackgeometry = { path = "../openrails-trackgeometry" }
+openrails-terrain = { path = "../openrails-terrain" }

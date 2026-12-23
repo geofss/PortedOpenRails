@@ -51,6 +51,7 @@ dependencies = [
  "openrails-sbr",
  "openrails-shape",
  "openrails-stf",
+ "openrails-terrain",
  "openrails-trackdb",
  "openrails-tsection",
  "openrails-trackgeometry",
