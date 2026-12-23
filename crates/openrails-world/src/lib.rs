@@ -137,7 +137,11 @@ impl WorldTile {
         while !world.end_of_block() {
             block_count += 1;
             if block_count > MAX_OBJECTS {
-                return Err(error(&file_name, world.position(), "world tile exceeds block safety limit"));
+                return Err(error(
+                    &file_name,
+                    world.position(),
+                    "world tile exceeds block safety limit",
+                ));
             }
             let mut block = world
                 .read_sub_block()
@@ -160,19 +164,97 @@ impl WorldTile {
                     tile.watermark,
                     &mut tile.warnings,
                 )?),
-                Some(TRACK_OBJECT) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Track, tile.watermark, &mut tile.warnings)?),
-                Some(FOREST) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Forest, tile.watermark, &mut tile.warnings)?),
-                Some(SIGNAL) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Signal, tile.watermark, &mut tile.warnings)?),
-                Some(SPEEDPOST) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::SpeedPost, tile.watermark, &mut tile.warnings)?),
-                Some(LEVEL_CROSSING) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::LevelCrossing, tile.watermark, &mut tile.warnings)?),
-                Some(PLATFORM) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Platform, tile.watermark, &mut tile.warnings)?),
-                Some(SIDING) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Siding, tile.watermark, &mut tile.warnings)?),
-                Some(CAR_SPAWNER) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::CarSpawner, tile.watermark, &mut tile.warnings)?),
-                Some(DYNAMIC_TRACK) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::DynamicTrack, tile.watermark, &mut tile.warnings)?),
-                Some(TRANSFER) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Transfer, tile.watermark, &mut tile.warnings)?),
-                Some(GANTRY) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Gantry, tile.watermark, &mut tile.warnings)?),
-                Some(PICKUP) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Pickup, tile.watermark, &mut tile.warnings)?),
-                Some(HAZARD) => tile.objects.push(read_object(&file_name, &mut block, WorldObjectKind::Hazard, tile.watermark, &mut tile.warnings)?),
+                Some(TRACK_OBJECT) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Track,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(FOREST) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Forest,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(SIGNAL) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Signal,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(SPEEDPOST) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::SpeedPost,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(LEVEL_CROSSING) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::LevelCrossing,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(PLATFORM) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Platform,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(SIDING) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Siding,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(CAR_SPAWNER) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::CarSpawner,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(DYNAMIC_TRACK) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::DynamicTrack,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(TRANSFER) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Transfer,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(GANTRY) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Gantry,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(PICKUP) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Pickup,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
+                Some(HAZARD) => tile.objects.push(read_object(
+                    &file_name,
+                    &mut block,
+                    WorldObjectKind::Hazard,
+                    tile.watermark,
+                    &mut tile.warnings,
+                )?),
                 Some(other) => {
                     tile.unsupported_object_tokens.push(other);
                     block.skip();
@@ -369,7 +451,10 @@ mod tests {
             position.extend(value.to_le_bytes());
         }
         object.extend(block((POSITION - 300) as u16, &position));
-        object.extend(block((FILE_NAME - 300) as u16, &string_payload("trackside.s")));
+        object.extend(block(
+            (FILE_NAME - 300) as u16,
+            &string_payload("trackside.s"),
+        ));
         object.extend(block((500_u32 - 300) as u16, &0_u32.to_le_bytes()));
         let track_object = block((TRACK_OBJECT - 300) as u16, &object);
         let mut bytes = header();
