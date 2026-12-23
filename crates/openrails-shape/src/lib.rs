@@ -816,6 +816,7 @@ mod tests {
                     }],
                 }],
             }],
+            warnings: Vec::new(),
         };
         assert!(
             shape
