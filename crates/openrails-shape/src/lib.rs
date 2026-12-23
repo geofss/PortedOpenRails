@@ -674,6 +674,100 @@ mod tests {
         assert!(e.message.contains("invalid record count"));
     }
     #[test]
+    fn extracts_real_triangle_topology_from_nested_shape_blocks() {
+        fn i32_bytes(v: i32) -> Vec<u8> { v.to_le_bytes().to_vec() }
+        fn f32_bytes(v: f32) -> Vec<u8> { v.to_le_bytes().to_vec() }
+        fn vertex(point: i32) -> Vec<u8> {
+            let mut payload = Vec::new();
+            payload.extend(0_u32.to_le_bytes());
+            payload.extend(i32_bytes(point));
+            payload.extend(i32_bytes(0));
+            payload.extend(0xffff_ffff_u32.to_le_bytes());
+            payload.extend(0xff00_0000_u32.to_le_bytes());
+            payload.extend(block(VERTEX_UVS as u16, "", &count_payload(1, vec![i32_bytes(0)])));
+            block(VERTEX as u16, "", &payload)
+        }
+
+        let mut points = Vec::new();
+        for point in [[0.0_f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
+            let mut p = Vec::new();
+            for value in point { p.extend(f32_bytes(value)); }
+            points.extend(block(POINT as u16, "", &p));
+        }
+        let points = block(POINTS as u16, "", &count_payload(3, vec![
+            block(POINT as u16, "", &[0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes()].concat()),
+            block(POINT as u16, "", &[1.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes()].concat()),
+            block(POINT as u16, "", &[0.0_f32.to_le_bytes(), 1.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes()].concat()),
+        ]));
+        let uv = block(UV_POINTS as u16, "", &count_payload(1, vec![
+            block(UV_POINT as u16, "", &[0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes()].concat())
+        ]));
+        let normal = block(NORMALS as u16, "", &count_payload(1, vec![
+            block(VECTOR as u16, "", &[0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes(), 1.0_f32.to_le_bytes()].concat())
+        ]));
+        let geometry_info = block(41, "", &{
+            let mut p = Vec::new();
+            for _ in 0..10 { p.extend(0_i32.to_le_bytes()); }
+            p.extend(block(42, "", &count_payload(0, vec![])));
+            p.extend(block(44, "", &count_payload(0, vec![])));
+            p
+        });
+        let mut sub_header = Vec::new();
+        sub_header.extend(0_u32.to_le_bytes());
+        sub_header.extend(0_i32.to_le_bytes());
+        sub_header.extend(0_i32.to_le_bytes());
+        sub_header.extend(0_u32.to_le_bytes());
+        sub_header.extend(0_u32.to_le_bytes());
+        sub_header.extend(geometry_info);
+        let sub_header = block(40, "", &sub_header);
+        let vertices = block(VERTICES as u16, "", &count_payload(3, vec![vertex(0), vertex(1), vertex(2)]));
+        let vertex_sets = block(VERTEX_SETS as u16, "", &count_payload(0, vec![]));
+        let mut indices = count_payload(3, vec![]);
+        for index in [0_i32, 1, 2] { indices.extend(index.to_le_bytes()); }
+        let vertex_indices = block(VERTEX_IDXS as u16, "", &indices);
+        let normal_indices = block(NORMAL_IDXS as u16, "", &count_payload(0, vec![]));
+        let primitive_flags = block(FLAGS as u16, "", &count_payload(0, vec![]));
+        let mut triangle_payload = vertex_indices;
+        triangle_payload.extend(normal_indices);
+        triangle_payload.extend(primitive_flags);
+        let triangle_list = block(INDEXED_TRILIST as u16, "", &triangle_payload);
+        let state = block(PRIM_STATE_IDX as u16, "", &i32_bytes(0));
+        let primitives = block(PRIMITIVES as u16, "", &count_payload(2, vec![state, triangle_list]));
+        let mut sub_payload = sub_header;
+        sub_payload.extend(vertices);
+        sub_payload.extend(vertex_sets);
+        sub_payload.extend(primitives);
+        let sub_object = block(SUB_OBJECT as u16, "", &sub_payload);
+        let sub_objects = block(SUB_OBJECTS as u16, "", &count_payload(1, vec![sub_object]));
+        let selection = block(DLEVEL_SELECTION as u16, "", &f32_bytes(1000.0));
+        let hierarchy = block(HIERARCHY as u16, "", &count_payload(0, vec![]));
+        let mut level_header_payload = selection;
+        level_header_payload.extend(hierarchy);
+        let level_header = block(DISTANCE_LEVEL_HEADER as u16, "", &level_header_payload);
+        let mut level_payload = level_header;
+        level_payload.extend(sub_objects);
+        let distance_level = block(DISTANCE_LEVEL as u16, "", &level_payload);
+        let levels = block(DISTANCE_LEVELS as u16, "", &count_payload(1, vec![distance_level]));
+        let levels_header = block(DISTANCE_LEVELS_HEADER as u16, "", &i32_bytes(0));
+        let mut lod_payload = levels_header;
+        lod_payload.extend(levels);
+        let lod = block(LOD_CONTROL as u16, "", &lod_payload);
+        let lods = block(LOD_CONTROLS as u16, "", &count_payload(1, vec![lod]));
+        let mut shape_payload = points;
+        shape_payload.extend(uv);
+        shape_payload.extend(normal);
+        shape_payload.extend(lods);
+        let mut bytes = header();
+        bytes.extend(block(SHAPE as u16, "", &shape_payload));
+
+        let parsed = ShapeFile::parse(bytes, "triangle.s").unwrap();
+        let level = &parsed.lod_controls[0].distance_levels[0];
+        assert_eq!(level.sub_objects[0].vertices.len(), 3);
+        assert_eq!(level.sub_objects[0].primitives[0].triangles, [Triangle { a: 0, b: 1, c: 2 }]);
+        assert_eq!(level.selection_distance, 1000.0);
+    }
+
+    #[test]
     fn rejects_invalid_mesh_indices() {
         let shape = ShapeFile {
             points: vec![],
