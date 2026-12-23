@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use flate2::read::DeflateDecoder;
+use openrails_consist::TrainConsist;
 use openrails_rollingstock::RollingStockDefinition;
 use openrails_sbr::SbrFile;
 use openrails_shape::ShapeFile;
@@ -39,6 +40,7 @@ pub enum RouteFsError {
     InvalidTerrain { path: String, message: String },
     InvalidWorld { path: String, message: String },
     InvalidRollingStock { path: String, message: String },
+    InvalidConsist { path: String, message: String },
     SizeOverflow,
 }
 
@@ -90,6 +92,9 @@ impl fmt::Display for RouteFsError {
                     f,
                     "Rolling-stock file '{path}' could not be parsed: {message}"
                 )
+            }
+            Self::InvalidConsist { path, message } => {
+                write!(f, "Consist file '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -282,6 +287,18 @@ impl RouteFileIndex {
                 message: error.to_string(),
             },
         )
+    }
+
+    /// Parse an MSTS/Open Rails .con train consist through the indexed STF resolver.
+    pub fn read_consist(&self, path: &str) -> Result<TrainConsist, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let document = self.read_stf_tree(&normalized)?;
+        TrainConsist::parse(&document, normalized.clone()).map_err(|error| {
+            RouteFsError::InvalidConsist {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
     }
 
     /// Parse an MSTS .eng/.wag definition using the indexed STF/include resolver.
@@ -918,6 +935,20 @@ mod tests {
             tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0),
             Some(true)
         );
+    }
+
+    #[test]
+    fn parses_consist_definitions_through_route_stf_resolver() {
+        let contents = b"SIMISA@@@@@@@@@@JINX0t1t\nTrain ( TrainCfg ( \"Freight service\" Engine ( UiD ( 1 ) EngineData ( \"GP38\" \"GP38\" ) ) Wagon ( UiD ( 2 ) WagonData ( \"Boxcar\" \"BOXCAR\" ) ) ) )".to_vec();
+        let mut index = RouteFileIndex::new();
+        index.insert("TRAINS/CONSISTS/FREIGHT.CON", contents).unwrap();
+        let consist = index
+            .read_consist("trains/consists/freight.con")
+            .unwrap();
+        assert_eq!(consist.name, "Freight service");
+        assert_eq!(consist.vehicles.len(), 2);
+        assert_eq!(consist.vehicles[0].kind, openrails_consist::ConsistVehicleKind::Engine);
+        assert_eq!(consist.vehicles[1].folder.as_deref(), Some("BOXCAR"));
     }
 
     #[test]
