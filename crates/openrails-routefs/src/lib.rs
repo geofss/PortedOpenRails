@@ -425,6 +425,24 @@ mod tests {
     }
 
     #[test]
+    fn parses_shape_files_from_shared_route_index_buffers() {
+        let mut bytes = b"SIMISA@@@@@@@@@@".to_vec();
+        let mut subheader = [0_u8; 16];
+        subheader[..8].copy_from_slice(b"JINX0b1b");
+        bytes.extend_from_slice(&subheader);
+        bytes.extend_from_slice(&71_u16.to_le_bytes());
+        bytes.extend_from_slice(&0_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u32.to_le_bytes());
+        bytes.push(0);
+
+        let mut index = RouteFileIndex::new();
+        index.insert("SHAPES/fixture.s", bytes).unwrap();
+        let shape = index.read_shape_file("shapes/fixture.s").unwrap();
+        assert!(shape.points.is_empty());
+        assert!(shape.lod_controls.is_empty());
+    }
+
+    #[test]
     fn rejects_absolute_drive_and_root_escape_paths() {
         for path in ["/outside/file", "C:/outside/file", "../../outside/file"] {
             assert!(normalize_route_path(path).is_err(), "{path}");
