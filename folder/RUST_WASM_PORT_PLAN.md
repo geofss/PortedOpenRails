@@ -163,7 +163,7 @@ A system becomes VERIFIED COMPLETE only after implementation, integration, unit 
 
 ## 12. Current Rust implementation milestones — IN PROGRESS
 
-Six Rust crates now form the first route-format, topology and section-resolution foundation. None is marked VERIFIED COMPLETE; real route fixtures, ZIP/OPFS storage, shape/terrain rendering and browser integration remain outstanding.
+Eight Rust crates now form the parser, route package, topology, shape and terrain foundations. All eight remain IN PROGRESS. The implementation has not yet been validated against the authorized Demo Model 1 package end-to-end; browser rendering, simulation and UI integration remain outstanding.
 
 ### 12.1 STF token stream, typed readers and tree — IN PROGRESS
 
@@ -180,25 +180,32 @@ Implemented:
 - Schema-neutral nested STF tree that preserves unknown blocks and scalar order.
 - SIMIS text document header splitting and route-root-safe include handling.
 
-### 12.2 Route virtual filesystem — IN PROGRESS
+Remaining:
+- Differential compatibility checks against native STFReader across real route files and edge-case fixtures.
+- Any native parser behaviours not yet covered by the current fixture suite.
+
+### 12.2 Route virtual filesystem and ZIP package importer — IN PROGRESS
 
 Crate: `crates/openrails-routefs`
 
 Implemented:
 - Case-insensitive route-relative path index with original path preservation.
-- Duplicate case-collision rejection.
-- File count and indexed byte accounting.
+- Duplicate case-collision rejection, file count and indexed byte accounting.
 - Safe path normalization; absolute, drive-prefixed, NUL-containing and root-escaping paths are rejected.
 - UTF-8, UTF-8 BOM, UTF-16LE BOM and UTF-16BE BOM text decoding.
 - STF document loading and nested include resolution through the route index.
-- SBR file opening directly from shared indexed byte buffers.
-- Integrated TrackDB loading, global/route TSECTION loading and resolved track-geometry loading through the same route index.
+- SBR, TrackDB, TSECTION, track-geometry, shape and terrain loading through the shared route index.
+- ZIP central-directory importer for stored and DEFLATE entries.
+- CRC-32 verification, local/central header consistency checks and bounded decompression.
+- Rejects encrypted entries, symlinks, ZIP64, unsupported compression methods, unsafe paths and legacy non-UTF-8 filenames.
+- Limits archive import to 2 GiB total uncompressed data, 512 MiB per entry and 100,000 directory entries.
+- Terrain tile loading follows native Open Rails sidecar naming: required `_y.raw` height buffer and optional `_f.raw` vertex-flag buffer, alongside the `.t` file.
 
-Not yet implemented:
-- ZIP archive streaming/import.
-- OPFS persistence and browser storage recovery.
-- Large-package cancellation, quotas, retry and diagnostics.
-- Full route dependency indexing and real Demo Model 1 validation.
+Remaining:
+- ZIP64 and legacy code-page filename support if required by target route packages.
+- Streaming extraction and cancellation for large packages.
+- OPFS persistence, storage quotas, browser recovery and retry diagnostics.
+- Full route dependency indexing and real Demo Model 1 package validation.
 
 ### 12.3 SIMISA structured binary reader — IN PROGRESS
 
@@ -214,7 +221,7 @@ Implemented from the native Open Rails `SBR.cs` structure:
 - Shared Arc-backed route data.
 - Pure Rust DEFLATE decompression for compressed `SIMISA@F` files with ASCII and UTF-16 headers.
 
-Remaining validation:
+Remaining:
 - Differential comparison against native Open Rails SBR fixtures.
 - Real compressed and uncompressed Demo Model 1 files.
 - Malformed, oversized and adversarial binary-file fixtures.
@@ -265,25 +272,66 @@ Implemented:
 - Emit diagnostics for missing sections, shapes and linked nodes.
 - RouteFileIndex can load TDB + global TSECTION + optional route TSECTION and return the resolved geometry data.
 
-This is route topology and section-metric resolution, not yet 3D mesh generation. Track shape `.s` parsing, terrain meshes, GPU buffers and the Rust/WASM renderer are still outstanding.
+This is route topology and section-metric resolution, not yet 3D mesh generation.
 
-### 12.7 Verified CI evidence
+### 12.7 MSTS binary shape parser — IN PROGRESS
 
-Latest verified workflow run: [51115426113](https://github.com/geofss/PortedOpenRails/actions/runs/51115426113), commit `9018b67f6445f7e0b75b6a193723aa708037a17b`.
+Crate: `crates/openrails-shape`
+
+Implemented:
+- SIMISA binary shape-file opening from shared route buffers.
+- Shape header flags, bounding spheres, shader names and texture-filter names.
+- Points, UV points, normals, matrices and image names.
+- Textures, vertex colors and light-material records.
+- Vertex-state and primitive-state records, including texture indices and shader references.
+- LOD controls, distance levels and matrix hierarchy.
+- Sub-object vertex arrays, vertex sets and indexed triangle lists.
+- Reference diagnostics for matrices, materials, shaders, textures, vertex states, points, normals, UVs and triangle indices.
+- RouteFileIndex shape-file loading.
+
+Remaining:
+- Full light-model UV operation records, sort vectors, animations and other optional shape metadata.
+- Complete sub-object geometry-node mapping and native validation parity.
+- Real Demo Model 1 `.s` fixture validation.
+- Material assembly, mesh transformation and GPU-ready mesh generation.
+
+### 12.8 MSTS terrain tile and sample parser — IN PROGRESS
+
+Crate: `crates/openrails-terrain`
+
+Implemented:
+- Terrain root metadata, sample count, rotation, floor, scale, sample size and named Y/E/N buffers.
+- Terrain shaders, texture slots and UV calculation records.
+- Terrain patch sets, patch counts, patch metadata, water flags and draw-enable flags.
+- Little-endian elevation-grid and vertex-hidden flag-grid readers.
+- Tile-name generation and tile-coordinate snapping.
+- Raw height sample conversion to world elevation using native `raw * resolution + floor` semantics.
+- Missing F-buffer behaviour defaults vertices to visible, matching Open Rails.
+- RouteFileIndex terrain tile loading from `.t`, required `_y.raw` and optional `_f.raw` sibling files.
+
+Remaining:
+- N-buffer and other terrain sample sidecar semantics.
+- Real Demo Model 1 terrain fixture validation.
+- Patch LOD selection, terrain normals, texture/material assembly and terrain mesh generation.
+
+### 12.9 Verified CI evidence
+
+Latest verified workflow run: [51227855355](https://github.com/geofss/PortedOpenRails/actions/runs/51227855355), commit `dc92322561a3424c127992b318305330377b08b1`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets --locked`: passed, 68 tests total (32 STF, 10 route filesystem, 10 SBR, 6 TrackDB, 5 TSECTION, 5 track geometry).
+- `cargo test --workspace --all-targets --locked`: passed, 86 tests total (32 STF, 14 route filesystem, 10 SBR, 6 shape, 8 terrain, 6 TrackDB, 5 TSECTION, 5 track geometry).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
-- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all six crates.
+- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all eight crates.
 
-All six crates remain IN PROGRESS. These tests verify parser and route-topology foundations; they do not establish successful loading of Demo Model 1, rendering, simulation or overall project completion.
+These tests verify the parser, archive, topology, shape and terrain foundations. They do not establish successful loading of Demo Model 1, rendering, simulation or overall project completion.
 
-### 12.8 Next acceptance gates
+### 12.10 Next acceptance gates
 
-- Validate STF, SBR, TDB and TSECTION against genuine Demo Model 1 files and native Open Rails fixtures.
+- Differential-test STF, SBR, TDB, TSECTION, shape and terrain parsing against native Open Rails fixtures.
+- Validate all eight crates against genuine Demo Model 1 route files.
 - Complete derived TrackItem fields and reference validation.
-- Implement ZIP import and a Rust/WASM OPFS-backed route provider.
-- Port MSTS `.s` shape and terrain file parsing.
-- Generate actual track and terrain meshes from real route data.
-- Integrate the Rust/WASM renderer and simulator lifecycle.
+- Implement OPFS persistence, browser storage recovery, package cancellation and diagnostics.
+- Complete shape metadata, terrain sidecar parsing and route world-file parsing.
+- Generate actual track, scenery and terrain meshes from real route data.
+- Integrate the Rust/WASM renderer, camera, train physics and simulator lifecycle.
 - Add browser smoke tests and real-route session acceptance.
