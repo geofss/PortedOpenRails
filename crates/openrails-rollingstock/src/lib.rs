@@ -101,11 +101,7 @@ impl RollingStockDefinition {
             wheel_radius_m: scalar_value(root, "WheelRadius", StfUnits::DistanceM),
             wheel_count: integer_value(root, "NumWheels"),
             max_brake_force_n: scalar_value(root, "MaxBrakeForce", StfUnits::ForceNewtons),
-            max_handbrake_force_n: scalar_value(
-                root,
-                "MaxHandbrakeForce",
-                StfUnits::ForceNewtons,
-            ),
+            max_handbrake_force_n: scalar_value(root, "MaxHandbrakeForce", StfUnits::ForceNewtons),
             brake_system: text_value(root, "BrakeSystem"),
             coupling: text_value(root, "Coupling"),
             engine: engine_block.map(parse_engine),
@@ -172,7 +168,9 @@ fn scalar_value(element: &StfElement, name: &str, units: StfUnits) -> Option<f64
 
 fn vector3_value(element: &StfElement, name: &str, units: StfUnits) -> Option<[f64; 3]> {
     let block = element.block_named(name)?;
-    let mut values = block.atom_values().map(|value| convert_stf_unit(value, units));
+    let mut values = block
+        .atom_values()
+        .map(|value| convert_stf_unit(value, units));
     Some([values.next()??, values.next()??, values.next()??])
 }
 
@@ -259,7 +257,12 @@ mod tests {
         let document = parse("Wagon ( WagonShape ( \"empty.s\" ) )");
         let wagon = RollingStockDefinition::parse(&document, "empty.wag").unwrap();
         assert_eq!(wagon.mass_kg, None);
-        assert!(wagon.warnings.iter().any(|warning| warning.message.contains("Mass")));
+        assert!(
+            wagon
+                .warnings
+                .iter()
+                .any(|warning| warning.message.contains("Mass"))
+        );
     }
 
     #[test]
