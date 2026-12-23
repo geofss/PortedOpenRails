@@ -231,11 +231,14 @@ impl ShapeFile {
                     message: format!("Vertex state {index} references matrix {} out of range", state.matrix_index),
                 });
             }
-            if let Some(matrix2) = state.matrix2
-                && (matrix2 < -1 || (matrix2 >= 0 && matrix2 as usize >= self.matrices.len()))
+            if state.matrix2 < -1
+                || (state.matrix2 >= 0 && state.matrix2 as usize >= self.matrices.len())
             {
                 warnings.push(ShapeWarning {
-                    message: format!("Vertex state {index} references secondary matrix {matrix2} out of range"),
+                    message: format!(
+                        "Vertex state {index} references secondary matrix {} out of range",
+                        state.matrix2
+                    ),
                 });
             }
         }
