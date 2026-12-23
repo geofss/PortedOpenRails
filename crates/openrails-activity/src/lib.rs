@@ -98,7 +98,9 @@ impl ActivityDefinition {
         let header = root
             .block_named("Tr_Activity_Header")
             .ok_or_else(|| error(&source_name, "Tr_Activity has no Tr_Activity_Header"))?;
-        let file = root.block_named("Tr_Activity_File").map(parse_activity_file);
+        let file = root
+            .block_named("Tr_Activity_File")
+            .map(parse_activity_file);
         let mut warnings = Vec::new();
         if file.is_none() {
             warnings.push("Tr_Activity_File is missing; only header data is available.".to_owned());
@@ -134,8 +136,7 @@ fn parse_header(block: &StfElement) -> ActivityHeader {
         season: integer_value(block, "Season").unwrap_or(0),
         weather: integer_value(block, "Weather").unwrap_or(0),
         path_id: text_value(block, "PathID"),
-        starting_speed_mps: scalar_value(block, "StartingSpeed", StfUnits::SpeedMps)
-            .unwrap_or(0.0),
+        starting_speed_mps: scalar_value(block, "StartingSpeed", StfUnits::SpeedMps).unwrap_or(0.0),
         duration_hm,
         difficulty: integer_value(block, "Difficulty").unwrap_or(0),
         animals: integer_value(block, "Animals").unwrap_or(100),
@@ -377,9 +378,7 @@ mod tests {
 
     #[test]
     fn warns_when_activity_file_section_is_absent() {
-        let document = parse(
-            r#"Tr_Activity ( Tr_Activity_Header ( RouteID ( "SCE" ) ) )"#,
-        );
+        let document = parse(r#"Tr_Activity ( Tr_Activity_Header ( RouteID ( "SCE" ) ) )"#);
         let activity = ActivityDefinition::parse(&document, "header-only.act").unwrap();
         assert!(activity.file.is_none());
         assert_eq!(activity.warnings.len(), 1);
