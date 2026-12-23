@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use flate2::read::DeflateDecoder;
+use openrails_activity::ActivityDefinition;
 use openrails_consist::TrainConsist;
 use openrails_rollingstock::RollingStockDefinition;
 use openrails_sbr::SbrFile;
@@ -44,6 +45,7 @@ pub enum RouteFsError {
     InvalidConsist { path: String, message: String },
     InvalidService { path: String, message: String },
     InvalidTraffic { path: String, message: String },
+    InvalidActivity { path: String, message: String },
     SizeOverflow,
 }
 
@@ -104,6 +106,9 @@ impl fmt::Display for RouteFsError {
             }
             Self::InvalidTraffic { path, message } => {
                 write!(f, "Traffic file '{path}' could not be parsed: {message}")
+            }
+            Self::InvalidActivity { path, message } => {
+                write!(f, "Activity file '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -296,6 +301,18 @@ impl RouteFileIndex {
                 message: error.to_string(),
             },
         )
+    }
+
+    /// Parse an MSTS/Open Rails .act activity through the indexed STF resolver.
+    pub fn read_activity(&self, path: &str) -> Result<ActivityDefinition, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let document = self.read_stf_tree(&normalized)?;
+        ActivityDefinition::parse(&document, normalized.clone()).map_err(|error| {
+            RouteFsError::InvalidActivity {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
     }
 
     /// Parse an MSTS .srv service definition through the indexed STF resolver.
@@ -967,6 +984,24 @@ mod tests {
         assert_eq!(
             tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0),
             Some(true)
+        );
+    }
+
+    #[test]
+    fn parses_activity_file_through_route_stf_resolver() {
+        let mut index = RouteFileIndex::new();
+        index
+            .insert(
+                "ACTIVITIES/MORNING.ACT",
+                b"SIMISA@@@@@@@@@@JINX0t1t\nTr_Activity ( Tr_Activity_Header ( RouteID ( \"SCE\" ) Name ( \"Morning\" ) ) Tr_Activity_File ( Player_Service_Definition ( \"Freight.con\" ) ) )".to_vec(),
+            )
+            .unwrap();
+        let activity = index.read_activity("activities/morning.act").unwrap();
+        assert_eq!(activity.header.route_id.as_deref(), Some("SCE"));
+        assert_eq!(activity.header.name.as_deref(), Some("Morning"));
+        assert_eq!(
+            activity.file.unwrap().player_service.unwrap().name,
+            "Freight.con"
         );
     }
 
