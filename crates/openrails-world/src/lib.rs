@@ -346,7 +346,7 @@ fn read_object(
     if object.file_name.is_none() {
         warnings.push(WorldWarning {
             token_id: Some(block.id().unwrap_or_default()),
-            message: "Static world object has no FileName field.".to_owned(),
+            message: "World object has no FileName field.".to_owned(),
         });
     }
     Ok(object)
