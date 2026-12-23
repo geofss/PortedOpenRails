@@ -391,6 +391,11 @@ fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
                 "entry '{normalized}' has an invalid local header"
             )));
         }
+        let local_flags = read_u16_at(archive, local + 6).unwrap();
+        let local_method = read_u16_at(archive, local + 8).unwrap();
+        if local_flags != flags || local_method != method {
+            return Err(fail(format!("entry '{normalized}' local and central headers disagree")));
+        }
         let local_name_len = usize::from(read_u16_at(archive, local + 26).unwrap());
         let local_extra_len = usize::from(read_u16_at(archive, local + 28).unwrap());
         let local_name_start = local + 30;
@@ -424,9 +429,23 @@ fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
             8 => {
                 let mut decoder = DeflateDecoder::new(compressed);
                 let mut decoded = Vec::with_capacity(uncompressed_len);
-                decoder
-                    .read_to_end(&mut decoded)
-                    .map_err(|e| fail(format!("DEFLATE failed for '{normalized}': {e}")))?;
+                let mut chunk = [0_u8; 64 * 1024];
+                loop {
+                    let read = decoder
+                        .read(&mut chunk)
+                        .map_err(|e| fail(format!("DEFLATE failed for '{normalized}': {e}")))?;
+                    if read == 0 {
+                        break;
+                    }
+                    if decoded.len().saturating_add(read) > uncompressed_len
+                        || decoded.len().saturating_add(read) > MAX_ZIP_ENTRY_BYTES
+                    {
+                        return Err(fail(format!(
+                            "entry '{normalized}' expands beyond its declared or permitted size"
+                        )));
+                    }
+                    decoded.extend_from_slice(&chunk[..read]);
+                }
                 decoded
             }
             other => {
