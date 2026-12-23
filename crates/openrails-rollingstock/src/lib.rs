@@ -30,6 +30,7 @@ pub enum RollingStockKind {
 pub struct RollingStockDefinition {
     pub source_name: String,
     pub kind: RollingStockKind,
+    pub name: Option<String>,
     pub type_name: Option<String>,
     pub shape_file: Option<String>,
     pub size_m: Option<[f64; 3]>,
@@ -38,10 +39,13 @@ pub struct RollingStockDefinition {
     pub inertia_tensor_kg_m2: Option<[f64; 3]>,
     pub wheel_radius_m: Option<f64>,
     pub wheel_count: Option<i32>,
+    pub number_of_axles: Option<i32>,
+    pub number_of_wheels: Option<f64>,
     pub max_brake_force_n: Option<f64>,
     pub max_handbrake_force_n: Option<f64>,
     pub brake_system: Option<String>,
-    pub coupling: Option<String>,
+    pub brake_equipment_type: Option<String>,
+    pub min_coupler_strength_n: Option<f64>,
     pub engine: Option<EngineDefinition>,
     pub bogies: Vec<BogieDefinition>,
     pub warnings: Vec<RollingStockWarning>,
@@ -55,6 +59,13 @@ pub struct EngineDefinition {
     pub max_rpm: Option<f64>,
     pub idle_rpm: Option<f64>,
     pub fuel_capacity_litres: Option<f64>,
+    pub max_continuous_force_n: Option<f64>,
+    pub max_dynamic_brake_force_n: Option<f64>,
+    pub transmission_efficiency: Option<f64>,
+    pub number_of_drive_axles: Option<i32>,
+    pub number_of_wheels: Option<f64>,
+    pub description: Option<String>,
+    pub cab_view_file: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct BogieDefinition {
@@ -87,6 +98,7 @@ impl RollingStockDefinition {
         let mut definition = Self {
             source_name,
             kind,
+            name: text_value(root, "Name"),
             type_name: text_value(root, "Type"),
             shape_file: text_value(root, "WagonShape"),
             size_m: vector3_value(root, "Size", StfUnits::DistanceM),
@@ -100,10 +112,16 @@ impl RollingStockDefinition {
             ),
             wheel_radius_m: scalar_value(root, "WheelRadius", StfUnits::DistanceM),
             wheel_count: integer_value(root, "NumWheels"),
+            number_of_axles: integer_value(root, "ORTSNumberAxles"),
+            number_of_wheels: scalar_value(root, "NumWheels", StfUnits::None),
             max_brake_force_n: scalar_value(root, "MaxBrakeForce", StfUnits::ForceNewtons),
             max_handbrake_force_n: scalar_value(root, "MaxHandbrakeForce", StfUnits::ForceNewtons),
-            brake_system: text_value(root, "BrakeSystem"),
-            coupling: text_value(root, "Coupling"),
+            brake_system: text_value(root, "BrakeSystemType")
+                .or_else(|| text_value(root, "BrakeSystem"))
+                .map(|value| value.to_ascii_lowercase()),
+            brake_equipment_type: text_value(root, "BrakeEquipmentType")
+                .map(|value| value.to_ascii_lowercase()),
+            min_coupler_strength_n: coupling_min_strength(root),
             engine: engine_block.map(parse_engine),
             bogies: parse_bogies(root),
             warnings: Vec::new(),
@@ -136,7 +154,36 @@ fn parse_engine(block: &StfElement) -> EngineDefinition {
         max_rpm: scalar_value(block, "MaxRPM", StfUnits::None),
         idle_rpm: scalar_value(block, "IdleRPM", StfUnits::None),
         fuel_capacity_litres: scalar_value(block, "FuelCapacity", StfUnits::VolumeLitres),
+        max_continuous_force_n: scalar_value(block, "MaxContinuousForce", StfUnits::ForceNewtons),
+        max_dynamic_brake_force_n: scalar_value(
+            block,
+            "DynamicBrakesMaximumForce",
+            StfUnits::ForceNewtons,
+        ),
+        transmission_efficiency: scalar_value(
+            block,
+            "ORTSDieselTransmissionEfficiency",
+            StfUnits::None,
+        )
+        .map(|value| value.clamp(0.001, 1.0)),
+        number_of_drive_axles: integer_value(block, "ORTSNumberDriveAxles"),
+        number_of_wheels: scalar_value(block, "NumWheels", StfUnits::None),
+        description: text_value(block, "Description"),
+        cab_view_file: text_value(block, "CabView"),
     }
+}
+
+fn coupling_min_strength(element: &StfElement) -> Option<f64> {
+    let spring = element.block_named("Coupling")?.block_named("Spring")?;
+    let parse_break = |name: &str| {
+        let block = spring.block_named(name)?;
+        block
+            .atom_values()
+            .filter_map(|value| convert_stf_unit(value, StfUnits::ForceNewtons))
+            .filter(|value| *value > 9.9)
+            .reduce(f64::min)
+    };
+    parse_break("ORTSBreak").or_else(|| parse_break("Break"))
 }
 
 fn parse_bogies(root: &StfElement) -> Vec<BogieDefinition> {
@@ -204,9 +251,11 @@ mod tests {
                 CentreOfGravity ( 0m 1.2m 0m )
                 WheelRadius ( 0.46m )
                 NumWheels ( 8 )
+                ORTSNumberAxles ( 4 )
                 MaxBrakeForce ( 120kN )
-                BrakeSystem ( Air_single_pipe )
-                Coupling ( Chain )
+                BrakeSystemType ( Air_single_pipe )
+                BrakeEquipmentType ( Distributor )
+                Coupling ( Spring ( Break ( 200kN 180kN ) ORTSBreak ( 150kN 160kN ) ) )
             )
             "#,
         );
@@ -217,9 +266,12 @@ mod tests {
         assert_eq!(wagon.size_m, Some([2.9, 4.0, 20.0]));
         assert_eq!(wagon.wheel_radius_m, Some(0.46));
         assert_eq!(wagon.wheel_count, Some(8));
+        assert_eq!(wagon.number_of_axles, Some(4));
+        assert_eq!(wagon.number_of_wheels, Some(8.0));
         assert_eq!(wagon.max_brake_force_n, Some(120_000.0));
-        assert_eq!(wagon.brake_system.as_deref(), Some("Air_single_pipe"));
-        assert_eq!(wagon.coupling.as_deref(), Some("Chain"));
+        assert_eq!(wagon.brake_system.as_deref(), Some("air_single_pipe"));
+        assert_eq!(wagon.brake_equipment_type.as_deref(), Some("distributor"));
+        assert_eq!(wagon.min_coupler_strength_n, Some(150_000.0));
     }
 
     #[test]
@@ -237,6 +289,13 @@ mod tests {
                     MaxRPM ( 900 )
                     IdleRPM ( 300 )
                     FuelCapacity ( 4000l )
+                    MaxContinuousForce ( 180kN )
+                    DynamicBrakesMaximumForce ( 100kN )
+                    ORTSDieselTransmissionEfficiency ( 1.2 )
+                    ORTSNumberDriveAxles ( 6 )
+                    NumWheels ( 12 )
+                    Description ( "Road diesel" )
+                    CabView ( "cab.cvf" )
                 )
             )
             "#,
@@ -250,6 +309,13 @@ mod tests {
         assert!((engine.max_velocity_mps.unwrap() - 33.3333336).abs() < 0.001);
         assert_eq!(engine.max_rpm, Some(900.0));
         assert_eq!(engine.fuel_capacity_litres, Some(4000.0));
+        assert_eq!(engine.max_continuous_force_n, Some(180_000.0));
+        assert_eq!(engine.max_dynamic_brake_force_n, Some(100_000.0));
+        assert_eq!(engine.transmission_efficiency, Some(1.0));
+        assert_eq!(engine.number_of_drive_axles, Some(6));
+        assert_eq!(engine.number_of_wheels, Some(12.0));
+        assert_eq!(engine.description.as_deref(), Some("Road diesel"));
+        assert_eq!(engine.cab_view_file.as_deref(), Some("cab.cvf"));
     }
 
     #[test]
