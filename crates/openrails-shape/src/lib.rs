@@ -41,6 +41,11 @@ const PRIMITIVES: u32 = 53;
 const PRIM_STATE_IDX: u32 = 56;
 const INDEXED_TRILIST: u32 = 60;
 const VERTEX_IDXS: u32 = 63;
+const VTX_STATES: u32 = 47;
+const VTX_STATE: u32 = 46;
+const PRIM_STATES: u32 = 55;
+const PRIM_STATE: u32 = 54;
+const TEX_IDXS: u32 = 61;
 const NORMAL_IDXS: u32 = 6;
 const FLAGS: u32 = 64;
 
@@ -69,6 +74,8 @@ pub struct ShapeFile {
     pub matrices: Vec<ShapeMatrix>,
     pub images: Vec<String>,
     pub textures: Vec<ShapeTexture>,
+    pub vertex_states: Vec<ShapeVertexState>,
+    pub primitive_states: Vec<ShapePrimitiveState>,
     pub lod_controls: Vec<LodControl>,
     pub warnings: Vec<ShapeWarning>,
 }
@@ -87,6 +94,27 @@ pub struct ShapeTexture {
     pub filter_mode: i32,
     pub mip_map_lod_bias: f32,
     pub border_color: u32,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ShapeVertexState {
+    pub flags: u32,
+    pub matrix_index: i32,
+    pub light_material_index: i32,
+    pub light_config_index: i32,
+    pub light_flags: u32,
+    pub matrix2: Option<i32>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapePrimitiveState {
+    pub name: Option<String>,
+    pub flags: u32,
+    pub shader_index: i32,
+    pub texture_indices: Vec<i32>,
+    pub z_bias: f32,
+    pub vertex_state_index: i32,
+    pub alpha_test_mode: i32,
+    pub light_config_index: i32,
+    pub z_buffer_mode: i32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct LodControl {
@@ -162,6 +190,8 @@ impl ShapeFile {
             matrices: Vec::new(),
             images: Vec::new(),
             textures: Vec::new(),
+            vertex_states: Vec::new(),
+            primitive_states: Vec::new(),
             lod_controls: Vec::new(),
             warnings: Vec::new(),
         };
@@ -178,6 +208,8 @@ impl ShapeFile {
                 MATRICES => shape.matrices = read_matrices(&file_name, &mut block)?,
                 IMAGES => shape.images = read_images(&file_name, &mut block)?,
                 TEXTURES => shape.textures = read_textures(&file_name, &mut block)?,
+                VTX_STATES => shape.vertex_states = read_vertex_states(&file_name, &mut block)?,
+                PRIM_STATES => shape.primitive_states = read_primitive_states(&file_name, &mut block)?,
                 LOD_CONTROLS => shape.lod_controls = read_lod_controls(&file_name, &mut block)?,
                 _ => {
                     block.skip();
@@ -191,9 +223,59 @@ impl ShapeFile {
     }
 
     pub fn validate_indices(&self, file_name: &str) -> Result<(), ShapeError> {
+        for (index, state) in self.vertex_states.iter().enumerate() {
+            if state.matrix_index < -1
+                || (state.matrix_index >= 0 && state.matrix_index as usize >= self.matrices.len())
+            {
+                warnings.push(ShapeWarning {
+                    message: format!("Vertex state {index} references matrix {} out of range", state.matrix_index),
+                });
+            }
+            if let Some(matrix2) = state.matrix2
+                && (matrix2 < -1 || (matrix2 >= 0 && matrix2 as usize >= self.matrices.len()))
+            {
+                warnings.push(ShapeWarning {
+                    message: format!("Vertex state {index} references secondary matrix {matrix2} out of range"),
+                });
+            }
+        }
+        for (index, state) in self.primitive_states.iter().enumerate() {
+            if state.vertex_state_index < 0
+                || state.vertex_state_index as usize >= self.vertex_states.len()
+            {
+                warnings.push(ShapeWarning {
+                    message: format!("Primitive state {index} references vertex state {} out of range", state.vertex_state_index),
+                });
+            }
+            for texture_index in &state.texture_indices {
+                if *texture_index < 0 || *texture_index as usize >= self.textures.len() {
+                    warnings.push(ShapeWarning {
+                        message: format!("Primitive state {index} references texture {texture_index} out of range"),
+                    });
+                }
+            }
+        }
         for (lod_i, lod) in self.lod_controls.iter().enumerate() {
             for (level_i, level) in lod.distance_levels.iter().enumerate() {
                 for (sub_i, sub) in level.sub_objects.iter().enumerate() {
+                    for (set_i, vertex_set) in sub.vertex_sets.iter().enumerate() {
+                        let end = vertex_set.start_vertex.saturating_add(vertex_set.vertex_count);
+                        if vertex_set.vertex_state_index < 0
+                            || vertex_set.vertex_state_index as usize >= self.vertex_states.len()
+                        {
+                            warnings.push(ShapeWarning {
+                                message: format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex set {set_i}: vertex state {} out of range", vertex_set.vertex_state_index),
+                            });
+                        }
+                        if vertex_set.start_vertex < 0
+                            || vertex_set.vertex_count < 0
+                            || end as usize > sub.vertices.len()
+                        {
+                            warnings.push(ShapeWarning {
+                                message: format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex set {set_i}: vertex range is invalid"),
+                            });
+                        }
+                    }
                     for (v_i, vertex) in sub.vertices.iter().enumerate() {
                         if vertex.point_index < 0
                             || vertex.point_index as usize >= self.points.len()
@@ -232,6 +314,13 @@ impl ShapeFile {
                         }
                     }
                     for (p_i, primitive) in sub.primitives.iter().enumerate() {
+                        if primitive.primitive_state_index < 0
+                            || primitive.primitive_state_index as usize >= self.primitive_states.len()
+                        {
+                            warnings.push(ShapeWarning {
+                                message: format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, primitive {p_i}: primitive state {} out of range", primitive.primitive_state_index),
+                            });
+                        }
                         for tri in &primitive.triangles {
                             for idx in [tri.a, tri.b, tri.c] {
                                 if idx < 0 || idx as usize >= sub.vertices.len() {
@@ -393,6 +482,83 @@ fn read_textures(
     finish(block);
     Ok(out)
 }
+fn read_vertex_states(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<ShapeVertexState>, ShapeError> {
+    expect(file, block, VTX_STATES, "vertex states")?;
+    let count = read_count(file, block)?;
+    let mut states = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut state = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &state, VTX_STATE, "vertex state")?;
+        let flags = state.read_flags().map_err(|e| from_sbr(file, e))?;
+        let matrix_index = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        let light_material_index = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        let light_config_index = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        let light_flags = state.read_flags().map_err(|e| from_sbr(file, e))?;
+        let matrix2 = if state.end_of_block() {
+            None
+        } else {
+            Some(state.read_i32().map_err(|e| from_sbr(file, e))?)
+        };
+        finish(&mut state);
+        states.push(ShapeVertexState {
+            flags,
+            matrix_index,
+            light_material_index,
+            light_config_index,
+            light_flags,
+            matrix2,
+        });
+    }
+    finish(block);
+    Ok(states)
+}
+
+fn read_primitive_states(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<ShapePrimitiveState>, ShapeError> {
+    expect(file, block, PRIM_STATES, "primitive states")?;
+    let count = read_count(file, block)?;
+    let mut states = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut state = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &state, PRIM_STATE, "primitive state")?;
+        let name = state.label().map(str::to_owned);
+        let flags = state.read_flags().map_err(|e| from_sbr(file, e))?;
+        let shader_index = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        let mut texture_block = state.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &texture_block, TEX_IDXS, "primitive texture indices")?;
+        let texture_count = read_count(file, &mut texture_block)?;
+        let mut texture_indices = Vec::with_capacity(texture_count);
+        for _ in 0..texture_count {
+            texture_indices.push(texture_block.read_i32().map_err(|e| from_sbr(file, e))?);
+        }
+        finish(&mut texture_block);
+        let z_bias = state.read_f32().map_err(|e| from_sbr(file, e))?;
+        let vertex_state_index = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        let alpha_test_mode = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        let light_config_index = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        let z_buffer_mode = state.read_i32().map_err(|e| from_sbr(file, e))?;
+        finish(&mut state);
+        states.push(ShapePrimitiveState {
+            name,
+            flags,
+            shader_index,
+            texture_indices,
+            z_bias,
+            vertex_state_index,
+            alpha_test_mode,
+            light_config_index,
+            z_buffer_mode,
+        });
+    }
+    finish(block);
+    Ok(states)
+}
+
 fn read_lod_controls(
     file: &str,
     block: &mut openrails_sbr::BinaryBlockReader,
@@ -634,6 +800,50 @@ mod tests {
         h
     }
     #[test]
+    fn parses_vertex_and_primitive_render_states() {
+        let mut vertex_state_payload = Vec::new();
+        vertex_state_payload.extend(0_u32.to_le_bytes());
+        vertex_state_payload.extend(0_i32.to_le_bytes());
+        vertex_state_payload.extend((-5_i32).to_le_bytes());
+        vertex_state_payload.extend(0_i32.to_le_bytes());
+        vertex_state_payload.extend(2_u32.to_le_bytes());
+        let vertex_state = block(VTX_STATE as u16, "", &vertex_state_payload);
+        let vertex_states = block(
+            VTX_STATES as u16,
+            "",
+            &count_payload(1, vec![vertex_state]),
+        );
+
+        let mut primitive_state_payload = Vec::new();
+        primitive_state_payload.extend(0_u32.to_le_bytes());
+        primitive_state_payload.extend(2_i32.to_le_bytes());
+        primitive_state_payload.extend(block(TEX_IDXS as u16, "", &count_payload(1, vec![0_i32.to_le_bytes().to_vec()])));
+        primitive_state_payload.extend(0.25_f32.to_le_bytes());
+        primitive_state_payload.extend(0_i32.to_le_bytes());
+        primitive_state_payload.extend(1_i32.to_le_bytes());
+        primitive_state_payload.extend(0_i32.to_le_bytes());
+        primitive_state_payload.extend(1_i32.to_le_bytes());
+        let primitive_state = block(PRIM_STATE as u16, "body", &primitive_state_payload);
+        let primitive_states = block(
+            PRIM_STATES as u16,
+            "",
+            &count_payload(1, vec![primitive_state]),
+        );
+
+        let mut payload = vertex_states;
+        payload.extend(primitive_states);
+        let mut bytes = header();
+        bytes.extend(block(SHAPE as u16, "", &payload));
+        let shape = ShapeFile::parse(bytes, "states.s").unwrap();
+        assert_eq!(shape.vertex_states[0].light_material_index, -5);
+        assert_eq!(shape.vertex_states[0].light_flags, 2);
+        assert_eq!(shape.primitive_states[0].name.as_deref(), Some("body"));
+        assert_eq!(shape.primitive_states[0].shader_index, 2);
+        assert_eq!(shape.primitive_states[0].texture_indices, [0]);
+        assert_eq!(shape.primitive_states[0].z_bias, 0.25);
+    }
+
+    #[test]
     fn reads_shape_points_uvs_and_normals() {
         let mut p = Vec::new();
         for v in [1.0f32, 2.0, 3.0] {
@@ -804,6 +1014,8 @@ mod tests {
             matrices: vec![],
             images: vec![],
             textures: vec![],
+            vertex_states: vec![],
+            primitive_states: vec![],
             lod_controls: vec![LodControl {
                 distance_levels: vec![DistanceLevel {
                     selection_distance: 0.0,
