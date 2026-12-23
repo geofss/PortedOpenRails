@@ -163,7 +163,7 @@ A system becomes VERIFIED COMPLETE only after implementation, integration, unit 
 
 ## 12. Current Rust implementation milestones — IN PROGRESS
 
-Eight Rust crates now form the parser, route package, topology, shape and terrain foundations. All eight remain IN PROGRESS. The implementation has not yet been validated against the authorized Demo Model 1 package end-to-end; browser rendering, simulation and UI integration remain outstanding.
+Nine Rust crates now form the parser, route package, topology, shape, terrain and world-tile foundations. All nine remain IN PROGRESS. The implementation has not yet been validated against the authorized Demo Model 1 package end-to-end; browser rendering, simulation and UI integration remain outstanding.
 
 ### 12.1 STF token stream, typed readers and tree — IN PROGRESS
 
@@ -194,12 +194,13 @@ Implemented:
 - Safe path normalization; absolute, drive-prefixed, NUL-containing and root-escaping paths are rejected.
 - UTF-8, UTF-8 BOM, UTF-16LE BOM and UTF-16BE BOM text decoding.
 - STF document loading and nested include resolution through the route index.
-- SBR, TrackDB, TSECTION, track-geometry, shape and terrain loading through the shared route index.
+- SBR, TrackDB, TSECTION, track-geometry, shape, terrain and world-tile loading through the shared route index.
 - ZIP central-directory importer for stored and DEFLATE entries.
 - CRC-32 verification, local/central header consistency checks and bounded decompression.
 - Rejects encrypted entries, symlinks, ZIP64, unsupported compression methods, unsafe paths and legacy non-UTF-8 filenames.
 - Limits archive import to 2 GiB total uncompressed data, 512 MiB per entry and 100,000 directory entries.
 - Terrain tile loading follows native Open Rails sidecar naming: required `_y.raw` height buffer and optional `_f.raw` vertex-flag buffer, alongside the `.t` file.
+- World tile loading accepts explicit tile coordinates and parses from shared indexed buffers.
 
 Remaining:
 - ZIP64 and legacy code-page filename support if required by target route packages.
@@ -314,24 +315,44 @@ Remaining:
 - Real Demo Model 1 terrain fixture validation.
 - Patch LOD selection, terrain normals, texture/material assembly and terrain mesh generation.
 
-### 12.9 Verified CI evidence
+### 12.9 MSTS world tile and scenery placement parser — IN PROGRESS
 
-Latest verified workflow run: [51227855355](https://github.com/geofss/PortedOpenRails/actions/runs/51227855355), commit `dc92322561a3424c127992b318305330377b08b1`.
+Crate: `crates/openrails-world`
+
+Implemented:
+- World-file binary token-offset handling for `JINX0w` files.
+- World tile coordinates supplied by the route caller.
+- Watermark/detail-level changes.
+- Common object placement fields: UiD, FileName, Position, QDirection, Matrix3x3, VDbId and StaticFlags.
+- Common object categories: Static, Collision, Track, Forest, Signal, SpeedPost, LevelCrossing, Platform, Siding, CarSpawner, DynamicTrack, Transfer, Gantry, Pickup and Hazard.
+- Unsupported object-specific fields are retained as diagnostics while the common placement record is loaded.
+- Bounded world block/object counts and per-tile warnings.
+- RouteFileIndex world-tile loading from shared route buffers.
+
+Remaining:
+- Native specialized payloads for signals, track objects, forests, platforms, level crossings, dynamic track and other world objects.
+- Full world-file object ordering and detail-level semantics verified against real route fixtures.
+- Resolving model filenames to route/global shape assets and loading their dependencies.
+- Real Demo Model 1 world-tile validation and scenery instantiation.
+
+### 12.10 Verified CI evidence
+
+Latest verified workflow run: [51228890445](https://github.com/geofss/PortedOpenRails/actions/runs/51228890445), commit `2d9d2002059844958b85053d3e552877aae18ca0`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets --locked`: passed, 86 tests total (32 STF, 14 route filesystem, 10 SBR, 6 shape, 8 terrain, 6 TrackDB, 5 TSECTION, 5 track geometry).
+- `cargo test --workspace --all-targets --locked`: passed, 90 tests total (32 STF, 15 route filesystem, 10 SBR, 6 shape, 8 terrain, 6 TrackDB, 5 TSECTION, 5 track geometry, 3 world).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
-- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all eight crates.
+- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all nine crates.
 
-These tests verify the parser, archive, topology, shape and terrain foundations. They do not establish successful loading of Demo Model 1, rendering, simulation or overall project completion.
+These tests verify parser, archive, topology, shape, terrain and common world-placement foundations. They do not establish successful loading of Demo Model 1, rendering, simulation or overall project completion.
 
-### 12.10 Next acceptance gates
+### 12.11 Next acceptance gates
 
-- Differential-test STF, SBR, TDB, TSECTION, shape and terrain parsing against native Open Rails fixtures.
-- Validate all eight crates against genuine Demo Model 1 route files.
-- Complete derived TrackItem fields and reference validation.
+- Differential-test STF, SBR, TDB, TSECTION, shape, terrain and world parsing against native Open Rails fixtures.
+- Validate all nine crates against genuine Demo Model 1 route files.
+- Complete derived TrackItem fields and specialized world-object payloads.
 - Implement OPFS persistence, browser storage recovery, package cancellation and diagnostics.
-- Complete shape metadata, terrain sidecar parsing and route world-file parsing.
+- Complete shape metadata, terrain sidecar parsing and route/global asset dependency resolution.
 - Generate actual track, scenery and terrain meshes from real route data.
 - Integrate the Rust/WASM renderer, camera, train physics and simulator lifecycle.
 - Add browser smoke tests and real-route session acceptance.
