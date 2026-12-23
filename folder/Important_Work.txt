@@ -873,19 +873,19 @@ CURRENT VERIFIED RESTART STATE — 2026-12-23
 This section supersedes the historical "CURRENT RESTART STATE" paragraph above.
 It does not supersede the user's non-negotiable workflow rules.
 
-- The existing main branch contains a Rust workspace with 12 crates:
+- The existing main branch contains a Rust workspace with 13 crates:
   openrails-stf, openrails-routefs, openrails-sbr, openrails-trackdb,
   openrails-tsection, openrails-trackgeometry, openrails-shape,
   openrails-terrain, openrails-world, openrails-rollingstock,
-  openrails-consist, and openrails-service.
-- The workspace has 104 passing tests in the latest verified CI run.
-- Latest verified run: 51340424650; commit:
-  1529e0429df4c5ffb7164167a4a586ea401a8a25.
+  openrails-consist, openrails-service, and openrails-activity.
+- The workspace has 109 passing tests in the latest verified CI run.
+- Latest verified run: 51341480494; commit:
+  87fefa2992bb83a7bdd5652559cb571e2baf0458.
 - Formatting, native tests, Clippy with warnings denied, and compilation
-  for wasm32-unknown-unknown all passed.
+  for wasm32-unknown-unknown all passed for all 13 crates.
 - The route index can parse STF, SBR, TrackDB, TSECTION, track geometry,
   shapes, terrain, world tiles, rolling-stock definitions, consists,
-  services, and traffic definitions.
+  services, traffic definitions, and core activity/player-service metadata.
 - These are parser/content foundations, not a completed simulator.
   Demo Model 1 end-to-end validation, OPFS/browser integration, renderer,
   mesh generation, train physics, signalling, activities, AI traffic,

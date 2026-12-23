@@ -394,28 +394,51 @@ Remaining:
 - Service-to-consist/path resolution and timetable execution.
 - Real route service/traffic fixture validation and activity integration.
 
-### 12.13 Verified CI evidence
+### 12.13 Activity metadata and player-service parsing — IN PROGRESS
 
-Latest verified workflow run: [51340424650](https://github.com/geofss/PortedOpenRails/actions/runs/51340424650), commit `1529e0429df4c5ffb7164167a4a586ea401a8a25`.
+Crate: `crates/openrails-activity`
+
+Implemented from native `ActivityFile.cs` structures:
+- `Tr_Activity`, serial and required `Tr_Activity_Header` parsing.
+- Route ID, activity name, description, briefing and completion/type/mode values.
+- Start time, season, weather, path ID, starting speed, duration and difficulty.
+- Animal, worker and fuel percentage fields with native header defaults.
+- Load-station population file reference.
+- Activity-file next-service and next-activity-object identifiers.
+- Player service definition and player traffic schedule parsing.
+- Ordered arrival/departure, skip count, distance and platform-start records.
+- Presence diagnostics for activity objects/events and the referenced traffic definition.
+- RouteFileIndex `.act` loading through the shared STF include resolver.
+
+Remaining:
+- Full activity event category/action/time/location parsing and trigger execution.
+- Activity object instantiation, failed signals, restricted speed zones and ORTS extension data.
+- Activity-to-service, consist, path, traffic and route asset resolution.
+- Real Demo Model 1 activity validation and end-to-end activity-mode execution.
+
+### 12.14 Verified CI evidence
+
+Latest verified workflow run: [51341480494](https://github.com/geofss/PortedOpenRails/actions/runs/51341480494), commit `87fefa2992bb83a7bdd5652559cb571e2baf0458`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets --locked`: passed, **104 tests** across all 12 crates.
+- `cargo test --workspace --all-targets --locked`: passed, **109 tests** across all 13 crates.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
-- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all 12 crates.
+- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all 13 crates.
 
-The 104 tests cover STF (32), route filesystem (18), SBR (10), rolling stock (4), consist (4), service/traffic (3), shape (6), terrain (8), TrackDB (6), TSECTION (5), track geometry (5), and world tiles (3).
+The 109 tests cover STF (32), route filesystem (19), SBR (10), rolling stock (4), consist (4), service/traffic (3), activity (4), shape (6), terrain (8), TrackDB (6), TSECTION (5), track geometry (5), and world tiles (3).
 
-These checks verify compilation, static analysis and synthetic/unit fixture behaviour. They do **not** establish successful loading of Demo Model 1, browser rendering, physics, signalling, activities, multiplayer or overall project completion.
+These checks verify compilation, static analysis and synthetic/unit fixture behaviour. They do **not** establish successful loading of Demo Model 1, browser rendering, physics, signalling, full activity execution, multiplayer or overall project completion.
 
-### 12.14 Next acceptance gates
+### 12.15 Next acceptance gates
 
-- Differential-test all 12 crates against native Open Rails and genuine route fixtures.
+- Differential-test all 13 crates against native Open Rails and genuine route fixtures.
 - Validate every indexed asset dependency and real Demo Model 1 package loading.
 - Complete derived TrackItem fields and specialized world-object payloads.
-- Complete rolling-stock parameters, consist references and service/path/traffic integration.
+- Complete rolling-stock parameters, consist references and service/path/traffic/activity integration.
+- Port full activity event systems and activity object execution.
 - Implement OPFS persistence, storage recovery, package cancellation and diagnostics.
 - Complete shape metadata, terrain sidecars, material assembly and asset dependency resolution.
 - Generate actual track, scenery and terrain meshes from real route data.
 - Integrate the Rust/WASM renderer, camera, train physics, braking, traction and simulator lifecycle.
-- Port signals, junction reservations, deadlock handling, activities and AI traffic.
+- Port signals, junction reservations, deadlock handling and AI traffic.
 - Add browser smoke tests and real-route session acceptance.
