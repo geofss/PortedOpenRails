@@ -861,10 +861,10 @@ mod tests {
         let mut index = RouteFileIndex::new();
         index.insert("ROUTE/TILES/TILE.T", tile_bytes).unwrap();
         index
-            .insert("ROUTE/TILES/TILE.Y", vec![1, 0, 2, 0, 3, 0, 4, 0])
+            .insert("ROUTE/TILES/TILE_Y.RAW", vec![1, 0, 2, 0, 3, 0, 4, 0])
             .unwrap();
         index
-            .insert("ROUTE/TILES/TILE.E", vec![0, 4, 1, 4])
+            .insert("ROUTE/TILES/TILE_F.RAW", vec![0, 4, 1, 4])
             .unwrap();
 
         let tile = index.read_terrain_tile("route/tiles/tile.t").unwrap();
