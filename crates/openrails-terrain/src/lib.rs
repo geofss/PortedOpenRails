@@ -648,6 +648,41 @@ mod tests {
     }
 
     #[test]
+    fn parses_patch_set_lod_and_water_flags() {
+        let mut patch_payload = 0xC1_u32.to_le_bytes().to_vec();
+        for value in [32.0_f32, 100.0, 64.0, 1.0, 5.0, 64.0] {
+            patch_payload.extend(value.to_le_bytes());
+        }
+        patch_payload.extend(3_i32.to_le_bytes());
+        for value in [0.1_f32, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7] {
+            patch_payload.extend(value.to_le_bytes());
+        }
+        let patch = block(PATCHSET_PATCH as u16, &patch_payload);
+        let patches = block(PATCHSET_PATCHES as u16, &patch);
+        let distance = block(PATCHSET_DISTANCE as u16, &10_i32.to_le_bytes());
+        let count = block(PATCHSET_NPATCHES as u16, &1_i32.to_le_bytes());
+        let mut patch_set_payload = distance;
+        patch_set_payload.extend(count);
+        patch_set_payload.extend(patches);
+        let patch_set = block(PATCHSET as u16, &patch_set_payload);
+        let mut patch_sets_payload = 1_i32.to_le_bytes().to_vec();
+        patch_sets_payload.extend(patch_set);
+        let patch_sets = block(PATCHSETS as u16, &patch_sets_payload);
+        let terrain_patches = block(PATCHES as u16, &patch_sets);
+        let mut bytes = header();
+        bytes.extend(block(TERRAIN as u16, &terrain_patches));
+
+        let terrain = TerrainFile::parse(bytes, "patches.t").unwrap();
+        let patch_set = &terrain.patch_sets[0];
+        let patch = patch_set.patch(0, 0).unwrap();
+        assert_eq!(patch_set.distance, 10);
+        assert!(patch.water_enabled());
+        assert!(!patch.drawing_enabled());
+        assert_eq!(patch.shader_index, 3);
+        assert_eq!(patch.error_bias, 0.7);
+    }
+
+    #[test]
     fn converts_raw_terrain_samples_to_world_elevation() {
         let metadata = TerrainFile {
             error_threshold_scale: 1.0,
