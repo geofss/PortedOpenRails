@@ -688,12 +688,6 @@ mod tests {
             block(VERTEX as u16, "", &payload)
         }
 
-        let mut points = Vec::new();
-        for point in [[0.0_f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
-            let mut p = Vec::new();
-            for value in point { p.extend(f32_bytes(value)); }
-            points.extend(block(POINT as u16, "", &p));
-        }
         let points = block(POINTS as u16, "", &count_payload(3, vec![
             block(POINT as u16, "", &[0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes()].concat()),
             block(POINT as u16, "", &[1.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes(), 0.0_f32.to_le_bytes()].concat()),
