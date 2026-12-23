@@ -13,6 +13,7 @@ use openrails_stf::{
     split_simis_document,
 };
 use openrails_terrain::{TerrainFile, TerrainTile};
+use openrails_world::WorldTile;
 use openrails_trackdb::TrackDatabase;
 use openrails_trackgeometry::TrackGeometry;
 use openrails_tsection::TrackSectionsFile;
@@ -35,6 +36,7 @@ pub enum RouteFsError {
     InvalidShape { path: String, message: String },
     InvalidArchive { message: String },
     InvalidTerrain { path: String, message: String },
+    InvalidWorld { path: String, message: String },
     SizeOverflow,
 }
 
@@ -77,6 +79,9 @@ impl fmt::Display for RouteFsError {
             }
             Self::InvalidTerrain { path, message } => {
                 write!(f, "Terrain tile '{path}' could not be parsed: {message}")
+            }
+            Self::InvalidWorld { path, message } => {
+                write!(f, "World tile '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -269,6 +274,23 @@ impl RouteFileIndex {
                 message: error.to_string(),
             },
         )
+    }
+
+    /// Parse an MSTS binary world tile, including static scenery placements.
+    pub fn read_world_tile(
+        &self,
+        path: &str,
+        tile_x: i32,
+        tile_z: i32,
+    ) -> Result<WorldTile, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let bytes = self.read_bytes(&normalized)?;
+        WorldTile::parse_shared(bytes, normalized.clone(), tile_x, tile_z).map_err(|error| {
+            RouteFsError::InvalidWorld {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
     }
 
     /// Parse an MSTS binary shape directly from the shared indexed route bytes.
@@ -876,6 +898,27 @@ mod tests {
             tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0),
             Some(true)
         );
+    }
+
+    #[test]
+    fn parses_world_tile_from_shared_route_index_buffers() {
+        let mut bytes = b"SIMISA@@@@@@@@@@".to_vec();
+        let mut subheader = [0_u8; 16];
+        subheader[..8].copy_from_slice(b"JINX0w1b");
+        bytes.extend_from_slice(&subheader);
+        bytes.extend(75_u16.to_le_bytes());
+        bytes.extend(0_u16.to_le_bytes());
+        bytes.extend(1_u32.to_le_bytes());
+        bytes.push(0);
+
+        let mut index = RouteFileIndex::new();
+        index.insert("ROUTE/WORLD/W-000000+000000.W", bytes).unwrap();
+        let tile = index
+            .read_world_tile("route/world/w-000000+000000.w", 0, 0)
+            .unwrap();
+        assert_eq!(tile.tile_x, 0);
+        assert_eq!(tile.tile_z, 0);
+        assert!(tile.objects.is_empty());
     }
 
     #[test]
