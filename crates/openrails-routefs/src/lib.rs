@@ -8,8 +8,8 @@
 use flate2::read::DeflateDecoder;
 use openrails_consist::TrainConsist;
 use openrails_rollingstock::RollingStockDefinition;
-use openrails_service::{ServiceDefinition, TrafficDefinition};
 use openrails_sbr::SbrFile;
+use openrails_service::{ServiceDefinition, TrafficDefinition};
 use openrails_shape::ShapeFile;
 use openrails_stf::{
     IncludeResolver, ResolvedStfSource, SimisDocument, StfDocument, StfError, StfReader,
