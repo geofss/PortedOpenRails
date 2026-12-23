@@ -86,7 +86,10 @@ impl fmt::Display for RouteFsError {
                 write!(f, "World tile '{path}' could not be parsed: {message}")
             }
             Self::InvalidRollingStock { path, message } => {
-                write!(f, "Rolling-stock file '{path}' could not be parsed: {message}")
+                write!(
+                    f,
+                    "Rolling-stock file '{path}' could not be parsed: {message}"
+                )
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -282,10 +285,7 @@ impl RouteFileIndex {
     }
 
     /// Parse an MSTS .eng/.wag definition using the indexed STF/include resolver.
-    pub fn read_rolling_stock(
-        &self,
-        path: &str,
-    ) -> Result<RollingStockDefinition, RouteFsError> {
+    pub fn read_rolling_stock(&self, path: &str) -> Result<RollingStockDefinition, RouteFsError> {
         let normalized = normalize_route_path(path)?;
         let document = self.read_stf_tree(&normalized)?;
         RollingStockDefinition::parse(&document, normalized.clone()).map_err(|error| {
@@ -922,11 +922,11 @@ mod tests {
 
     #[test]
     fn parses_rolling_stock_definitions_through_route_stf_resolver() {
-        let contents = b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( WagonShape ( \"freight.s\" ) Mass ( 80t ) )".to_vec();
+        let contents =
+            b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( WagonShape ( \"freight.s\" ) Mass ( 80t ) )"
+                .to_vec();
         let mut index = RouteFileIndex::new();
-        index
-            .insert("ROUTE/TRAINS/FREIGHT.WAG", contents)
-            .unwrap();
+        index.insert("ROUTE/TRAINS/FREIGHT.WAG", contents).unwrap();
         let wagon = index
             .read_rolling_stock("route/trains/freight.wag")
             .unwrap();
