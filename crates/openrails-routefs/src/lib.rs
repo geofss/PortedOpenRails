@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use openrails_sbr::SbrFile;
+use openrails_shape::ShapeFile;
 use openrails_stf::{
     IncludeResolver, ResolvedStfSource, SimisDocument, StfDocument, StfError, StfReader,
     split_simis_document,
@@ -28,6 +29,7 @@ pub enum RouteFsError {
     InvalidStf { path: String, message: String },
     InvalidTrackDatabase { path: String, message: String },
     InvalidTrackSections { path: String, message: String },
+    InvalidShape { path: String, message: String },
     SizeOverflow,
 }
 
@@ -61,6 +63,9 @@ impl fmt::Display for RouteFsError {
             }
             Self::InvalidTrackSections { path, message } => {
                 write!(f, "Track sections '{path}' could not be parsed: {message}")
+            }
+            Self::InvalidShape { path, message } => {
+                write!(f, "Shape file '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -194,6 +199,18 @@ impl RouteFileIndex {
             })?;
         }
         Ok(sections)
+    }
+
+    /// Parse an MSTS binary shape directly from the shared indexed route bytes.
+    pub fn read_shape_file(&self, path: &str) -> Result<ShapeFile, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let bytes = self.read_bytes(&normalized)?;
+        ShapeFile::parse_shared(bytes, normalized.clone()).map_err(|error| {
+            RouteFsError::InvalidShape {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
     }
 
     /// Resolve the TrackDB graph against global and route TSECTION data.

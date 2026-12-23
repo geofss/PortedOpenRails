@@ -48,6 +48,7 @@ name = "openrails-routefs"
 version = "0.1.0"
 dependencies = [
  "openrails-sbr",
+ "openrails-shape",
  "openrails-stf",
  "openrails-trackdb",
  "openrails-tsection",

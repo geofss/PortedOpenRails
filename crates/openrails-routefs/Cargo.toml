@@ -8,6 +8,7 @@ description = "Route-rooted virtual file index and STF include adapter for Open 
 [dependencies]
 openrails-stf = { path = "../openrails-stf" }
 openrails-sbr = { path = "../openrails-sbr" }
+openrails-shape = { path = "../openrails-shape" }
 openrails-trackdb = { path = "../openrails-trackdb" }
 openrails-tsection = { path = "../openrails-tsection" }
 openrails-trackgeometry = { path = "../openrails-trackgeometry" }
