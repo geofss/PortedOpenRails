@@ -335,24 +335,87 @@ Remaining:
 - Resolving model filenames to route/global shape assets and loading their dependencies.
 - Real Demo Model 1 world-tile validation and scenery instantiation.
 
-### 12.10 Verified CI evidence
+### 12.10 MSTS rolling-stock definitions — IN PROGRESS
 
-Latest verified workflow run: [51228890445](https://github.com/geofss/PortedOpenRails/actions/runs/51228890445), commit `2d9d2002059844958b85053d3e552877aae18ca0`.
+Crate: `crates/openrails-rollingstock`
+
+Implemented from native `WagonFile.cs` and `EngineFile.cs` field definitions:
+- Wagon/locomotive kind detection and STF-root validation.
+- Wagon name/type, mass, dimensions, centre of gravity and inertia tensor.
+- Wheel count, axle count and wheel radius.
+- Brake system and equipment type, maximum brake force and handbrake force.
+- Native coupling spring break-strength selection, preferring ORTSBreak over Break.
+- Engine type, maximum power, tractive force, continuous force, dynamic brake force and maximum speed.
+- Engine transmission efficiency clamped to the native 0.001–1.0 range.
+- Drive axle and wheel counts, fuel capacity, RPM, description and cab-view reference.
+- Bogie shape/pivot records and diagnostics for missing or incomplete data.
+- RouteFileIndex `.eng`/`.wag` loading using the shared STF include resolver.
+
+Remaining:
+- Differential validation against real `.eng` and `.wag` files.
+- Complete native locomotive subsystem parameters and all optional wagon/engine tokens.
+- Full shape, cab, sound, freight-animation and dependency resolution.
+- Native defaults and edge-case semantics verified field by field.
+
+### 12.11 Train consist definitions — IN PROGRESS
+
+Crate: `crates/openrails-consist`
+
+Implemented from native `ConsistFile.cs` and `ActivityFile.cs` Train_Config/TrainCfg/Wagon structures:
+- `Train` and `TrainCfg` root validation.
+- Consist name, serial, max velocity, next wagon UID, durability and TCS parameter filename.
+- Ordered Engine, Wagon and ORTSEOT vehicle entries.
+- Vehicle UiD, EngineData/WagonData/EOTData name and folder references.
+- Flip flags and repeated LoadData entries (name, folder, position and state).
+- Duplicate/missing UiD and incomplete vehicle-reference diagnostics.
+- Native TrainCfg defaults for serial, next UID and durability.
+- RouteFileIndex `.con` loading through the shared STF include resolver.
+
+Remaining:
+- Native duplicate-check options and every optional consist token.
+- Resolve consist vehicle references to actual rolling-stock definitions and shape assets.
+- Validate consist ordering, orientation and loading against real route trainsets.
+
+### 12.12 Service and traffic definitions — IN PROGRESS
+
+Crate: `crates/openrails-service`
+
+Implemented from native `ServiceFile.cs` and `TrafficFile.cs`:
+- Service serial, name, train-config and path references.
+- Maximum wheel acceleration and efficiency.
+- Timetable initial speed.
+- Traffic definition name and serial.
+- Ordered traffic service entries, start times and repeated stop/platform records.
+- Arrival/departure times, skip counts, distance-down-path and platform-start IDs.
+- RouteFileIndex `.srv` and `.trf` loading through the shared STF include resolver.
+
+Remaining:
+- Exact `UNITS.Any` suffix semantics and all native defaults.
+- Service-to-consist/path resolution and timetable execution.
+- Real route service/traffic fixture validation and activity integration.
+
+### 12.13 Verified CI evidence
+
+Latest verified workflow run: [51340424650](https://github.com/geofss/PortedOpenRails/actions/runs/51340424650), commit `1529e0429df4c5ffb7164167a4a586ea401a8a25`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets --locked`: passed, 90 tests total (32 STF, 15 route filesystem, 10 SBR, 6 shape, 8 terrain, 6 TrackDB, 5 TSECTION, 5 track geometry, 3 world).
+- `cargo test --workspace --all-targets --locked`: passed, **104 tests** across all 12 crates.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
-- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all nine crates.
+- `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all 12 crates.
 
-These tests verify parser, archive, topology, shape, terrain and common world-placement foundations. They do not establish successful loading of Demo Model 1, rendering, simulation or overall project completion.
+The 104 tests cover STF (32), route filesystem (18), SBR (10), rolling stock (4), consist (4), service/traffic (3), shape (6), terrain (8), TrackDB (6), TSECTION (5), track geometry (5), and world tiles (3).
 
-### 12.11 Next acceptance gates
+These checks verify compilation, static analysis and synthetic/unit fixture behaviour. They do **not** establish successful loading of Demo Model 1, browser rendering, physics, signalling, activities, multiplayer or overall project completion.
 
-- Differential-test STF, SBR, TDB, TSECTION, shape, terrain and world parsing against native Open Rails fixtures.
-- Validate all nine crates against genuine Demo Model 1 route files.
+### 12.14 Next acceptance gates
+
+- Differential-test all 12 crates against native Open Rails and genuine route fixtures.
+- Validate every indexed asset dependency and real Demo Model 1 package loading.
 - Complete derived TrackItem fields and specialized world-object payloads.
-- Implement OPFS persistence, browser storage recovery, package cancellation and diagnostics.
-- Complete shape metadata, terrain sidecar parsing and route/global asset dependency resolution.
+- Complete rolling-stock parameters, consist references and service/path/traffic integration.
+- Implement OPFS persistence, storage recovery, package cancellation and diagnostics.
+- Complete shape metadata, terrain sidecars, material assembly and asset dependency resolution.
 - Generate actual track, scenery and terrain meshes from real route data.
-- Integrate the Rust/WASM renderer, camera, train physics and simulator lifecycle.
+- Integrate the Rust/WASM renderer, camera, train physics, braking, traction and simulator lifecycle.
+- Port signals, junction reservations, deadlock handling, activities and AI traffic.
 - Add browser smoke tests and real-route session acceptance.

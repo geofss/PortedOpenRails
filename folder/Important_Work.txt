@@ -865,3 +865,34 @@ CURRENT RESTART STATE:
 - First build a source-backed Rust/WASM implementation plan and dependency map. Then port real subsystems in dependency order with tests. Do not create an empty scaffold or visual prototype and call it a restart.
 
 This section is an explicit overriding rule. If any earlier section conflicts with it, follow this section and the user's latest direction.
+
+======================================================================
+CURRENT VERIFIED RESTART STATE — 2026-12-23
+======================================================================
+
+This section supersedes the historical "CURRENT RESTART STATE" paragraph above.
+It does not supersede the user's non-negotiable workflow rules.
+
+- The existing main branch contains a Rust workspace with 12 crates:
+  openrails-stf, openrails-routefs, openrails-sbr, openrails-trackdb,
+  openrails-tsection, openrails-trackgeometry, openrails-shape,
+  openrails-terrain, openrails-world, openrails-rollingstock,
+  openrails-consist, and openrails-service.
+- The workspace has 104 passing tests in the latest verified CI run.
+- Latest verified run: 51340424650; commit:
+  1529e0429df4c5ffb7164167a4a586ea401a8a25.
+- Formatting, native tests, Clippy with warnings denied, and compilation
+  for wasm32-unknown-unknown all passed.
+- The route index can parse STF, SBR, TrackDB, TSECTION, track geometry,
+  shapes, terrain, world tiles, rolling-stock definitions, consists,
+  services, and traffic definitions.
+- These are parser/content foundations, not a completed simulator.
+  Demo Model 1 end-to-end validation, OPFS/browser integration, renderer,
+  mesh generation, train physics, signalling, activities, AI traffic,
+  multiplayer and browser acceptance remain incomplete.
+- Continue only on main. Do not create branches or PRs.
+- README.md is explicitly off-limits and must not be edited.
+- Rust + WebAssembly remains the required implementation architecture.
+- Do not claim any project-wide completion percentage without an explicit,
+  evidence-backed denominator and acceptance criteria.
+
