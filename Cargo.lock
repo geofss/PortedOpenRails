@@ -84,6 +84,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openrails-shape"
+version = "0.1.0"
+dependencies = [
+ "openrails-sbr",
+]
+
+[[package]]
 name = "openrails-stf"
 version = "0.1.0"
 
