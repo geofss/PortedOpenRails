@@ -13,10 +13,10 @@ use openrails_stf::{
     split_simis_document,
 };
 use openrails_terrain::{TerrainFile, TerrainTile};
-use openrails_world::WorldTile;
 use openrails_trackdb::TrackDatabase;
 use openrails_trackgeometry::TrackGeometry;
 use openrails_tsection::TrackSectionsFile;
+use openrails_world::WorldTile;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -912,7 +912,9 @@ mod tests {
         bytes.push(0);
 
         let mut index = RouteFileIndex::new();
-        index.insert("ROUTE/WORLD/W-000000+000000.W", bytes).unwrap();
+        index
+            .insert("ROUTE/WORLD/W-000000+000000.W", bytes)
+            .unwrap();
         let tile = index
             .read_world_tile("route/world/w-000000+000000.w", 0, 0)
             .unwrap();
