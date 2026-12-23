@@ -52,7 +52,11 @@ pub struct ShapeError {
 }
 impl fmt::Display for ShapeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:byte {}: {}", self.file_name, self.byte_offset, self.message)
+        write!(
+            f,
+            "{}:byte {}: {}",
+            self.file_name, self.byte_offset, self.message
+        )
     }
 }
 impl Error for ShapeError {}
@@ -68,11 +72,21 @@ pub struct ShapeFile {
     pub lod_controls: Vec<LodControl>,
 }
 #[derive(Clone, Debug, PartialEq)]
-pub struct ShapeMatrix { pub name: Option<String>, pub rows: [[f32; 3]; 4] }
+pub struct ShapeMatrix {
+    pub name: Option<String>,
+    pub rows: [[f32; 3]; 4],
+}
 #[derive(Clone, Debug, PartialEq)]
-pub struct ShapeTexture { pub image_index: i32, pub filter_mode: i32, pub mip_map_lod_bias: f32, pub border_color: u32 }
+pub struct ShapeTexture {
+    pub image_index: i32,
+    pub filter_mode: i32,
+    pub mip_map_lod_bias: f32,
+    pub border_color: u32,
+}
 #[derive(Clone, Debug, PartialEq)]
-pub struct LodControl { pub distance_levels: Vec<DistanceLevel> }
+pub struct LodControl {
+    pub distance_levels: Vec<DistanceLevel>,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct DistanceLevel {
     pub selection_distance: f32,
@@ -87,45 +101,81 @@ pub struct ShapeSubObject {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeVertex {
-    pub flags: u32, pub point_index: i32, pub normal_index: i32,
-    pub color1: u32, pub color2: u32, pub uv_indices: Vec<i32>,
+    pub flags: u32,
+    pub point_index: i32,
+    pub normal_index: i32,
+    pub color1: u32,
+    pub color2: u32,
+    pub uv_indices: Vec<i32>,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct VertexSet { pub vertex_state_index: i32, pub start_vertex: i32, pub vertex_count: i32 }
+pub struct VertexSet {
+    pub vertex_state_index: i32,
+    pub start_vertex: i32,
+    pub vertex_count: i32,
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Triangle { pub a: i32, pub b: i32, pub c: i32 }
+pub struct Triangle {
+    pub a: i32,
+    pub b: i32,
+    pub c: i32,
+}
 #[derive(Clone, Debug, PartialEq)]
-pub struct ShapePrimitive { pub primitive_state_index: i32, pub triangles: Vec<Triangle> }
+pub struct ShapePrimitive {
+    pub primitive_state_index: i32,
+    pub triangles: Vec<Triangle>,
+}
 
 impl ShapeFile {
-    pub fn parse(bytes: impl Into<Vec<u8>>, file_name: impl Into<String>) -> Result<Self, ShapeError> {
+    pub fn parse(
+        bytes: impl Into<Vec<u8>>,
+        file_name: impl Into<String>,
+    ) -> Result<Self, ShapeError> {
         Self::parse_shared(std::sync::Arc::from(bytes.into()), file_name)
     }
 
-    pub fn parse_shared(bytes: std::sync::Arc<[u8]>, file_name: impl Into<String>) -> Result<Self, ShapeError> {
+    pub fn parse_shared(
+        bytes: std::sync::Arc<[u8]>,
+        file_name: impl Into<String>,
+    ) -> Result<Self, ShapeError> {
         let file_name = file_name.into();
-        let file = SbrFile::open_shared(bytes, file_name.clone()).map_err(|e| from_sbr(&file_name, e))?;
+        let file =
+            SbrFile::open_shared(bytes, file_name.clone()).map_err(|e| from_sbr(&file_name, e))?;
         let SbrPayload::Binary(mut root) = file.payload else {
-            return Err(error(&file_name, 0, "shape file has text content; expected SIMISA binary"));
+            return Err(error(
+                &file_name,
+                0,
+                "shape file has text content; expected SIMISA binary",
+            ));
         };
         let mut shape_block = root.read_sub_block().map_err(|e| from_sbr(&file_name, e))?;
         expect(&file_name, &shape_block, SHAPE, "shape")?;
         let mut shape = Self {
-            points: Vec::new(), uv_points: Vec::new(), normals: Vec::new(),
-            matrices: Vec::new(), images: Vec::new(), textures: Vec::new(),
+            points: Vec::new(),
+            uv_points: Vec::new(),
+            normals: Vec::new(),
+            matrices: Vec::new(),
+            images: Vec::new(),
+            textures: Vec::new(),
             lod_controls: Vec::new(),
         };
         while !shape_block.end_of_block() {
-            let mut block = shape_block.read_sub_block().map_err(|e| from_sbr(&file_name, e))?;
+            let mut block = shape_block
+                .read_sub_block()
+                .map_err(|e| from_sbr(&file_name, e))?;
             match block.id().unwrap_or(u32::MAX) {
                 POINTS => shape.points = read_vec3_list(&file_name, &mut block, POINTS, POINT)?,
-                UV_POINTS => shape.uv_points = read_vec2_list(&file_name, &mut block, UV_POINTS, UV_POINT)?,
+                UV_POINTS => {
+                    shape.uv_points = read_vec2_list(&file_name, &mut block, UV_POINTS, UV_POINT)?
+                }
                 NORMALS => shape.normals = read_vec3_list(&file_name, &mut block, NORMALS, VECTOR)?,
                 MATRICES => shape.matrices = read_matrices(&file_name, &mut block)?,
                 IMAGES => shape.images = read_images(&file_name, &mut block)?,
                 TEXTURES => shape.textures = read_textures(&file_name, &mut block)?,
                 LOD_CONTROLS => shape.lod_controls = read_lod_controls(&file_name, &mut block)?,
-                _ => { block.skip(); }
+                _ => {
+                    block.skip();
+                }
             }
         }
         shape_block.verify_end_of_block();
@@ -139,15 +189,39 @@ impl ShapeFile {
             for (level_i, level) in lod.distance_levels.iter().enumerate() {
                 for (sub_i, sub) in level.sub_objects.iter().enumerate() {
                     for (v_i, vertex) in sub.vertices.iter().enumerate() {
-                        if vertex.point_index < 0 || vertex.point_index as usize >= self.points.len() {
-                            return Err(error(file_name, 0, format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: point index {} out of range", vertex.point_index)));
+                        if vertex.point_index < 0
+                            || vertex.point_index as usize >= self.points.len()
+                        {
+                            return Err(error(
+                                file_name,
+                                0,
+                                format!(
+                                    "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: point index {} out of range",
+                                    vertex.point_index
+                                ),
+                            ));
                         }
-                        if vertex.normal_index < 0 || vertex.normal_index as usize >= self.normals.len() {
-                            return Err(error(file_name, 0, format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: normal index {} out of range", vertex.normal_index)));
+                        if vertex.normal_index < 0
+                            || vertex.normal_index as usize >= self.normals.len()
+                        {
+                            return Err(error(
+                                file_name,
+                                0,
+                                format!(
+                                    "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: normal index {} out of range",
+                                    vertex.normal_index
+                                ),
+                            ));
                         }
                         if let Some(&uv) = vertex.uv_indices.first() {
                             if uv < 0 || uv as usize >= self.uv_points.len() {
-                                return Err(error(file_name, 0, format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: UV index {uv} out of range")));
+                                return Err(error(
+                                    file_name,
+                                    0,
+                                    format!(
+                                        "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: UV index {uv} out of range"
+                                    ),
+                                ));
                             }
                         }
                     }
@@ -155,7 +229,13 @@ impl ShapeFile {
                         for tri in &primitive.triangles {
                             for idx in [tri.a, tri.b, tri.c] {
                                 if idx < 0 || idx as usize >= sub.vertices.len() {
-                                    return Err(error(file_name, 0, format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, primitive {p_i}: vertex index {idx} out of range")));
+                                    return Err(error(
+                                        file_name,
+                                        0,
+                                        format!(
+                                            "LOD {lod_i}, level {level_i}, sub-object {sub_i}, primitive {p_i}: vertex index {idx} out of range"
+                                        ),
+                                    ));
                                 }
                             }
                         }
@@ -167,80 +247,466 @@ impl ShapeFile {
     }
 }
 
-fn read_count(file: &str, block: &mut openrails_sbr::BinaryBlockReader) -> Result<usize, ShapeError> {
+fn read_count(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<usize, ShapeError> {
     let offset = block.position();
     let n = block.read_i32().map_err(|e| from_sbr(file, e))?;
     if n < 0 || n as usize > MAX_RECORDS {
-        return Err(error(file, offset, format!("invalid record count {n}; maximum is {MAX_RECORDS}")));
+        return Err(error(
+            file,
+            offset,
+            format!("invalid record count {n}; maximum is {MAX_RECORDS}"),
+        ));
     }
     Ok(n as usize)
 }
-fn expect(file: &str, block: &openrails_sbr::BinaryBlockReader, id: u32, name: &str) -> Result<(), ShapeError> {
-    if block.id() != Some(id) { return Err(error(file, block.position(), format!("expected {name} token {id}, got {:?}", block.id()))); }
+fn expect(
+    file: &str,
+    block: &openrails_sbr::BinaryBlockReader,
+    id: u32,
+    name: &str,
+) -> Result<(), ShapeError> {
+    if block.id() != Some(id) {
+        return Err(error(
+            file,
+            block.position(),
+            format!("expected {name} token {id}, got {:?}", block.id()),
+        ));
+    }
     Ok(())
 }
-fn finish(block: &mut openrails_sbr::BinaryBlockReader) { block.verify_end_of_block(); }
-fn read_vec3_list(file: &str, block: &mut openrails_sbr::BinaryBlockReader, parent: u32, child: u32) -> Result<Vec<[f32;3]>, ShapeError> {
+fn finish(block: &mut openrails_sbr::BinaryBlockReader) {
+    block.verify_end_of_block();
+}
+fn read_vec3_list(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+    parent: u32,
+    child: u32,
+) -> Result<Vec<[f32; 3]>, ShapeError> {
     expect(file, block, parent, "vector list")?;
-    let count = read_count(file, block)?; let mut out = Vec::with_capacity(count);
-    for _ in 0..count { let mut item=block.read_sub_block().map_err(|e|from_sbr(file,e))?; expect(file,&item,child,"3D point")?; out.push(item.read_vector3().map_err(|e|from_sbr(file,e))?); finish(&mut item); }
-    finish(block); Ok(out)
+    let count = read_count(file, block)?;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut item = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &item, child, "3D point")?;
+        out.push(item.read_vector3().map_err(|e| from_sbr(file, e))?);
+        finish(&mut item);
+    }
+    finish(block);
+    Ok(out)
 }
-fn read_vec2_list(file: &str, block: &mut openrails_sbr::BinaryBlockReader, parent: u32, child: u32) -> Result<Vec<[f32;2]>, ShapeError> {
+fn read_vec2_list(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+    parent: u32,
+    child: u32,
+) -> Result<Vec<[f32; 2]>, ShapeError> {
     expect(file, block, parent, "UV list")?;
-    let count=read_count(file,block)?; let mut out=Vec::with_capacity(count);
-    for _ in 0..count { let mut item=block.read_sub_block().map_err(|e|from_sbr(file,e))?; expect(file,&item,child,"UV point")?; out.push([item.read_f32().map_err(|e|from_sbr(file,e))?,item.read_f32().map_err(|e|from_sbr(file,e))?]); finish(&mut item); }
-    finish(block); Ok(out)
+    let count = read_count(file, block)?;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut item = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &item, child, "UV point")?;
+        out.push([
+            item.read_f32().map_err(|e| from_sbr(file, e))?,
+            item.read_f32().map_err(|e| from_sbr(file, e))?,
+        ]);
+        finish(&mut item);
+    }
+    finish(block);
+    Ok(out)
 }
-fn read_matrices(file:&str,block:&mut openrails_sbr::BinaryBlockReader)->Result<Vec<ShapeMatrix>,ShapeError>{
-    expect(file,block,MATRICES,"matrices")?;let n=read_count(file,block)?;let mut out=Vec::with_capacity(n);
-    for _ in 0..n {let mut b=block.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&b,MATRIX,"matrix")?;let name=b.label().map(str::to_owned);let mut rows=[[0.0;3];4];for row in &mut rows{for v in row{*v=b.read_f32().map_err(|e|from_sbr(file,e))?;}}finish(&mut b);out.push(ShapeMatrix{name,rows});}
-    finish(block);Ok(out)
+fn read_matrices(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<ShapeMatrix>, ShapeError> {
+    expect(file, block, MATRICES, "matrices")?;
+    let n = read_count(file, block)?;
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        let mut b = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &b, MATRIX, "matrix")?;
+        let name = b.label().map(str::to_owned);
+        let mut rows = [[0.0; 3]; 4];
+        for row in &mut rows {
+            for v in row {
+                *v = b.read_f32().map_err(|e| from_sbr(file, e))?;
+            }
+        }
+        finish(&mut b);
+        out.push(ShapeMatrix { name, rows });
+    }
+    finish(block);
+    Ok(out)
 }
-fn read_images(file:&str,block:&mut openrails_sbr::BinaryBlockReader)->Result<Vec<String>,ShapeError>{
-    expect(file,block,IMAGES,"images")?;let n=read_count(file,block)?;let mut out=Vec::with_capacity(n);
-    for _ in 0..n{let mut b=block.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&b,IMAGE,"image")?;out.push(b.read_string().map_err(|e|from_sbr(file,e))?);finish(&mut b);}
-    finish(block);Ok(out)
+fn read_images(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<String>, ShapeError> {
+    expect(file, block, IMAGES, "images")?;
+    let n = read_count(file, block)?;
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        let mut b = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &b, IMAGE, "image")?;
+        out.push(b.read_string().map_err(|e| from_sbr(file, e))?);
+        finish(&mut b);
+    }
+    finish(block);
+    Ok(out)
 }
-fn read_textures(file:&str,block:&mut openrails_sbr::BinaryBlockReader)->Result<Vec<ShapeTexture>,ShapeError>{
-    expect(file,block,TEXTURES,"textures")?;let n=read_count(file,block)?;let mut out=Vec::with_capacity(n);
-    for _ in 0..n{let mut b=block.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&b,TEXTURE,"texture")?;let image_index=b.read_i32().map_err(|e|from_sbr(file,e))?;let filter_mode=b.read_i32().map_err(|e|from_sbr(file,e))?;let mip_map_lod_bias=b.read_f32().map_err(|e|from_sbr(file,e))?;let border_color=if b.end_of_block(){0xff000000}else{b.read_flags().map_err(|e|from_sbr(file,e))?};finish(&mut b);out.push(ShapeTexture{image_index,filter_mode,mip_map_lod_bias,border_color});}
-    finish(block);Ok(out)
+fn read_textures(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<ShapeTexture>, ShapeError> {
+    expect(file, block, TEXTURES, "textures")?;
+    let n = read_count(file, block)?;
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        let mut b = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &b, TEXTURE, "texture")?;
+        let image_index = b.read_i32().map_err(|e| from_sbr(file, e))?;
+        let filter_mode = b.read_i32().map_err(|e| from_sbr(file, e))?;
+        let mip_map_lod_bias = b.read_f32().map_err(|e| from_sbr(file, e))?;
+        let border_color = if b.end_of_block() {
+            0xff000000
+        } else {
+            b.read_flags().map_err(|e| from_sbr(file, e))?
+        };
+        finish(&mut b);
+        out.push(ShapeTexture {
+            image_index,
+            filter_mode,
+            mip_map_lod_bias,
+            border_color,
+        });
+    }
+    finish(block);
+    Ok(out)
 }
-fn read_lod_controls(file:&str,block:&mut openrails_sbr::BinaryBlockReader)->Result<Vec<LodControl>,ShapeError>{
-    expect(file,block,LOD_CONTROLS,"LOD controls")?;let n=read_count(file,block)?;let mut out=Vec::with_capacity(n);
-    for _ in 0..n{let mut lod=block.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&lod,LOD_CONTROL,"LOD control")?;let mut header=lod.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&header,DISTANCE_LEVELS_HEADER,"distance levels header")?;finish(&mut header);let mut levels=lod.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&levels,DISTANCE_LEVELS,"distance levels")?;let mut distance_levels=Vec::new();let m=read_count(file,&mut levels)?;for _ in 0..m{distance_levels.push(read_distance_level(file,&mut levels)?);}finish(&mut levels);finish(&mut lod);out.push(LodControl{distance_levels});}
-    finish(block);Ok(out)
+fn read_lod_controls(
+    file: &str,
+    block: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<Vec<LodControl>, ShapeError> {
+    expect(file, block, LOD_CONTROLS, "LOD controls")?;
+    let n = read_count(file, block)?;
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        let mut lod = block.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &lod, LOD_CONTROL, "LOD control")?;
+        let mut header = lod.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(
+            file,
+            &header,
+            DISTANCE_LEVELS_HEADER,
+            "distance levels header",
+        )?;
+        finish(&mut header);
+        let mut levels = lod.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &levels, DISTANCE_LEVELS, "distance levels")?;
+        let mut distance_levels = Vec::new();
+        let m = read_count(file, &mut levels)?;
+        for _ in 0..m {
+            distance_levels.push(read_distance_level(file, &mut levels)?);
+        }
+        finish(&mut levels);
+        finish(&mut lod);
+        out.push(LodControl { distance_levels });
+    }
+    finish(block);
+    Ok(out)
 }
-fn read_distance_level(file:&str,parent:&mut openrails_sbr::BinaryBlockReader)->Result<DistanceLevel,ShapeError>{
-    let mut level=parent.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&level,DISTANCE_LEVEL,"distance level")?;
-    let mut header=level.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&header,DISTANCE_LEVEL_HEADER,"distance level header")?;
-    let mut selection=header.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&selection,DLEVEL_SELECTION,"LOD selection")?;let selection_distance=selection.read_f32().map_err(|e|from_sbr(file,e))?;finish(&mut selection);
-    let mut hierarchy_block=header.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&hierarchy_block,HIERARCHY,"hierarchy")?;let hn=read_count(file,&mut hierarchy_block)?;let mut hierarchy=Vec::with_capacity(hn);for _ in 0..hn{hierarchy.push(hierarchy_block.read_i32().map_err(|e|from_sbr(file,e))?);}finish(&mut hierarchy_block);finish(&mut header);
-    let mut subs=level.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&subs,SUB_OBJECTS,"sub-objects")?;let sn=read_count(file,&mut subs)?;let mut sub_objects=Vec::with_capacity(sn);for _ in 0..sn{sub_objects.push(read_sub_object(file,&mut subs)?);}finish(&mut subs);finish(&mut level);
-    Ok(DistanceLevel{selection_distance,hierarchy,sub_objects})
+fn read_distance_level(
+    file: &str,
+    parent: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<DistanceLevel, ShapeError> {
+    let mut level = parent.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &level, DISTANCE_LEVEL, "distance level")?;
+    let mut header = level.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(
+        file,
+        &header,
+        DISTANCE_LEVEL_HEADER,
+        "distance level header",
+    )?;
+    let mut selection = header.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &selection, DLEVEL_SELECTION, "LOD selection")?;
+    let selection_distance = selection.read_f32().map_err(|e| from_sbr(file, e))?;
+    finish(&mut selection);
+    let mut hierarchy_block = header.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &hierarchy_block, HIERARCHY, "hierarchy")?;
+    let hn = read_count(file, &mut hierarchy_block)?;
+    let mut hierarchy = Vec::with_capacity(hn);
+    for _ in 0..hn {
+        hierarchy.push(hierarchy_block.read_i32().map_err(|e| from_sbr(file, e))?);
+    }
+    finish(&mut hierarchy_block);
+    finish(&mut header);
+    let mut subs = level.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &subs, SUB_OBJECTS, "sub-objects")?;
+    let sn = read_count(file, &mut subs)?;
+    let mut sub_objects = Vec::with_capacity(sn);
+    for _ in 0..sn {
+        sub_objects.push(read_sub_object(file, &mut subs)?);
+    }
+    finish(&mut subs);
+    finish(&mut level);
+    Ok(DistanceLevel {
+        selection_distance,
+        hierarchy,
+        sub_objects,
+    })
 }
-fn read_sub_object(file:&str,parent:&mut openrails_sbr::BinaryBlockReader)->Result<ShapeSubObject,ShapeError>{
-    let mut b=parent.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&b,SUB_OBJECT,"sub-object")?;
-    let mut header=b.read_sub_block().map_err(|e|from_sbr(file,e))?;header.skip();
-    let mut vb=b.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&vb,VERTICES,"vertices")?;let n=read_count(file,&mut vb)?;let mut vertices=Vec::with_capacity(n);
-    for _ in 0..n{let mut v=vb.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&v,VERTEX,"vertex")?;let flags=v.read_flags().map_err(|e|from_sbr(file,e))?;let point_index=v.read_i32().map_err(|e|from_sbr(file,e))?;let normal_index=v.read_i32().map_err(|e|from_sbr(file,e))?;let color1=v.read_flags().map_err(|e|from_sbr(file,e))?;let color2=v.read_flags().map_err(|e|from_sbr(file,e))?;let mut uv=v.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&uv,VERTEX_UVS,"vertex UV indices")?;let un=read_count(file,&mut uv)?;let mut uv_indices=Vec::with_capacity(un);for _ in 0..un{uv_indices.push(uv.read_i32().map_err(|e|from_sbr(file,e))?);}finish(&mut uv);finish(&mut v);vertices.push(ShapeVertex{flags,point_index,normal_index,color1,color2,uv_indices});}
+fn read_sub_object(
+    file: &str,
+    parent: &mut openrails_sbr::BinaryBlockReader,
+) -> Result<ShapeSubObject, ShapeError> {
+    let mut b = parent.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &b, SUB_OBJECT, "sub-object")?;
+    let mut header = b.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    header.skip();
+    let mut vb = b.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &vb, VERTICES, "vertices")?;
+    let n = read_count(file, &mut vb)?;
+    let mut vertices = Vec::with_capacity(n);
+    for _ in 0..n {
+        let mut v = vb.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &v, VERTEX, "vertex")?;
+        let flags = v.read_flags().map_err(|e| from_sbr(file, e))?;
+        let point_index = v.read_i32().map_err(|e| from_sbr(file, e))?;
+        let normal_index = v.read_i32().map_err(|e| from_sbr(file, e))?;
+        let color1 = v.read_flags().map_err(|e| from_sbr(file, e))?;
+        let color2 = v.read_flags().map_err(|e| from_sbr(file, e))?;
+        let mut uv = v.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &uv, VERTEX_UVS, "vertex UV indices")?;
+        let un = read_count(file, &mut uv)?;
+        let mut uv_indices = Vec::with_capacity(un);
+        for _ in 0..un {
+            uv_indices.push(uv.read_i32().map_err(|e| from_sbr(file, e))?);
+        }
+        finish(&mut uv);
+        finish(&mut v);
+        vertices.push(ShapeVertex {
+            flags,
+            point_index,
+            normal_index,
+            color1,
+            color2,
+            uv_indices,
+        });
+    }
     finish(&mut vb);
-    let mut vs=b.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&vs,VERTEX_SETS,"vertex sets")?;let vn=read_count(file,&mut vs)?;let mut vertex_sets=Vec::with_capacity(vn);for _ in 0..vn{let mut v=vs.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&v,VERTEX_SET,"vertex set")?;vertex_sets.push(VertexSet{vertex_state_index:v.read_i32().map_err(|e|from_sbr(file,e))?,start_vertex:v.read_i32().map_err(|e|from_sbr(file,e))?,vertex_count:v.read_i32().map_err(|e|from_sbr(file,e))?});finish(&mut v);}finish(&mut vs);
-    let mut ps=b.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&ps,PRIMITIVES,"primitives")?;let pn=read_count(file,&mut ps)?;let mut primitives=Vec::new();let mut state=0;
-    for _ in 0..pn{let mut p=ps.read_sub_block().map_err(|e|from_sbr(file,e))?;match p.id(){Some(PRIM_STATE_IDX)=>{state=p.read_i32().map_err(|e|from_sbr(file,e))?;finish(&mut p);},Some(INDEXED_TRILIST)=>{let mut idx=p.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&idx,VERTEX_IDXS,"vertex indices")?;let raw=read_count(file,&mut idx)?;if raw%3!=0{return Err(error(file,idx.position(),format!("triangle index count {raw} is not divisible by 3")));}let mut triangles=Vec::with_capacity(raw/3);for _ in 0..raw/3{triangles.push(Triangle{a:idx.read_i32().map_err(|e|from_sbr(file,e))?,b:idx.read_i32().map_err(|e|from_sbr(file,e))?,c:idx.read_i32().map_err(|e|from_sbr(file,e))?});}finish(&mut idx);let mut ni=p.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&ni,NORMAL_IDXS,"normal indices")?;let nn=read_count(file,&mut ni)?;for _ in 0..nn{let _=ni.read_i32().map_err(|e|from_sbr(file,e))?;let _=ni.read_i32().map_err(|e|from_sbr(file,e))?;}finish(&mut ni);let mut fl=p.read_sub_block().map_err(|e|from_sbr(file,e))?;expect(file,&fl,FLAGS,"primitive flags")?;let fnn=read_count(file,&mut fl)?;for _ in 0..fnn{let _=fl.read_flags().map_err(|e|from_sbr(file,e))?;}finish(&mut fl);finish(&mut p);primitives.push(ShapePrimitive{primitive_state_index:state,triangles});},other=>return Err(error(file,p.position(),format!("unexpected primitive token {other:?}")))}}
-    finish(&mut ps);finish(&mut b);Ok(ShapeSubObject{vertices,vertex_sets,primitives})
+    let mut vs = b.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &vs, VERTEX_SETS, "vertex sets")?;
+    let vn = read_count(file, &mut vs)?;
+    let mut vertex_sets = Vec::with_capacity(vn);
+    for _ in 0..vn {
+        let mut v = vs.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        expect(file, &v, VERTEX_SET, "vertex set")?;
+        vertex_sets.push(VertexSet {
+            vertex_state_index: v.read_i32().map_err(|e| from_sbr(file, e))?,
+            start_vertex: v.read_i32().map_err(|e| from_sbr(file, e))?,
+            vertex_count: v.read_i32().map_err(|e| from_sbr(file, e))?,
+        });
+        finish(&mut v);
+    }
+    finish(&mut vs);
+    let mut ps = b.read_sub_block().map_err(|e| from_sbr(file, e))?;
+    expect(file, &ps, PRIMITIVES, "primitives")?;
+    let pn = read_count(file, &mut ps)?;
+    let mut primitives = Vec::new();
+    let mut state = 0;
+    for _ in 0..pn {
+        let mut p = ps.read_sub_block().map_err(|e| from_sbr(file, e))?;
+        match p.id() {
+            Some(PRIM_STATE_IDX) => {
+                state = p.read_i32().map_err(|e| from_sbr(file, e))?;
+                finish(&mut p);
+            }
+            Some(INDEXED_TRILIST) => {
+                let mut idx = p.read_sub_block().map_err(|e| from_sbr(file, e))?;
+                expect(file, &idx, VERTEX_IDXS, "vertex indices")?;
+                let raw = read_count(file, &mut idx)?;
+                if raw % 3 != 0 {
+                    return Err(error(
+                        file,
+                        idx.position(),
+                        format!("triangle index count {raw} is not divisible by 3"),
+                    ));
+                }
+                let mut triangles = Vec::with_capacity(raw / 3);
+                for _ in 0..raw / 3 {
+                    triangles.push(Triangle {
+                        a: idx.read_i32().map_err(|e| from_sbr(file, e))?,
+                        b: idx.read_i32().map_err(|e| from_sbr(file, e))?,
+                        c: idx.read_i32().map_err(|e| from_sbr(file, e))?,
+                    });
+                }
+                finish(&mut idx);
+                let mut ni = p.read_sub_block().map_err(|e| from_sbr(file, e))?;
+                expect(file, &ni, NORMAL_IDXS, "normal indices")?;
+                let nn = read_count(file, &mut ni)?;
+                for _ in 0..nn {
+                    let _ = ni.read_i32().map_err(|e| from_sbr(file, e))?;
+                    let _ = ni.read_i32().map_err(|e| from_sbr(file, e))?;
+                }
+                finish(&mut ni);
+                let mut fl = p.read_sub_block().map_err(|e| from_sbr(file, e))?;
+                expect(file, &fl, FLAGS, "primitive flags")?;
+                let fnn = read_count(file, &mut fl)?;
+                for _ in 0..fnn {
+                    let _ = fl.read_flags().map_err(|e| from_sbr(file, e))?;
+                }
+                finish(&mut fl);
+                finish(&mut p);
+                primitives.push(ShapePrimitive {
+                    primitive_state_index: state,
+                    triangles,
+                });
+            }
+            other => {
+                return Err(error(
+                    file,
+                    p.position(),
+                    format!("unexpected primitive token {other:?}"),
+                ));
+            }
+        }
+    }
+    finish(&mut ps);
+    finish(&mut b);
+    Ok(ShapeSubObject {
+        vertices,
+        vertex_sets,
+        primitives,
+    })
 }
-fn error(file:&str,offset:usize,message:impl Into<String>)->ShapeError{ShapeError{file_name:file.to_owned(),byte_offset:offset,message:message.into()}}
-fn from_sbr(file:&str,e:openrails_sbr::SbrError)->ShapeError{error(file,e.byte_offset,e.message)}
+fn error(file: &str, offset: usize, message: impl Into<String>) -> ShapeError {
+    ShapeError {
+        file_name: file.to_owned(),
+        byte_offset: offset,
+        message: message.into(),
+    }
+}
+fn from_sbr(file: &str, e: openrails_sbr::SbrError) -> ShapeError {
+    error(file, e.byte_offset, e.message)
+}
 
 #[cfg(test)]
-mod tests{
- use super::*;
- fn block(id:u16,label:&str,payload:&[u8])->Vec<u8>{let units:Vec<u16>=label.encode_utf16().collect();let mut out=Vec::new();out.extend_from_slice(&id.to_le_bytes());out.extend_from_slice(&0u16.to_le_bytes());out.extend_from_slice(&(1u32+units.len() as u32*2+payload.len() as u32).to_le_bytes());out.push(units.len() as u8);for u in units{out.extend_from_slice(&u.to_le_bytes());}out.extend_from_slice(payload);out}
- fn count_payload(n:i32,items:Vec<Vec<u8>>)->Vec<u8>{let mut p=n.to_le_bytes().to_vec();for i in items{p.extend(i);}p}
- fn header()->Vec<u8>{let mut h=b"SIMISA@@@@@@@@@@".to_vec();let mut sh=[0u8;16];sh[..8].copy_from_slice(b"JINX0b1b");h.extend(sh);h}
- #[test]fn reads_shape_points_uvs_and_normals(){let mut p=Vec::new();for v in [1.0f32,2.0,3.0]{p.extend(v.to_le_bytes());}let pts=block(POINTS as u16,"",&count_payload(1,vec![block(POINT as u16,"",&p)]));let mut uv=Vec::new();uv.extend(0.25f32.to_le_bytes());uv.extend(0.75f32.to_le_bytes());let uvs=block(UV_POINTS as u16,"",&count_payload(1,vec![block(UV_POINT as u16,"",&uv)]));let mut no=Vec::new();for v in [0.0f32,1.0,0.0]{no.extend(v.to_le_bytes());}let norms=block(NORMALS as u16,"",&count_payload(1,vec![block(VECTOR as u16,"",&no)]));let mut payload=pts;payload.extend(uvs);payload.extend(norms);let mut bytes=header();bytes.extend(block(SHAPE as u16,"",&payload));let shape=ShapeFile::parse(bytes,"fixture.s").unwrap();assert_eq!(shape.points,vec![[1.0,2.0,3.0]]);assert_eq!(shape.uv_points,vec![[0.25,0.75]]);assert_eq!(shape.normals,vec![[0.0,1.0,0.0]]);}
- #[test]fn rejects_unreasonable_counts(){let pts=block(POINTS as u16,"",&(-1i32).to_le_bytes());let mut bytes=header();bytes.extend(block(SHAPE as u16,"",&pts));let e=ShapeFile::parse(bytes,"bad.s").unwrap_err();assert!(e.message.contains("invalid record count"));}
- #[test]fn rejects_invalid_mesh_indices(){let shape=ShapeFile{points:vec![],uv_points:vec![],normals:vec![],matrices:vec![],images:vec![],textures:vec![],lod_controls:vec![LodControl{distance_levels:vec![DistanceLevel{selection_distance:0.0,hierarchy:vec![],sub_objects:vec![ShapeSubObject{vertices:vec![ShapeVertex{flags:0,point_index:4,normal_index:0,color1:0,color2:0,uv_indices:vec![]}],vertex_sets:vec![],primitives:vec![]}]}]}]};assert!(shape.validate_indices("invalid.s").unwrap_err().message.contains("point index"));}
+mod tests {
+    use super::*;
+    fn block(id: u16, label: &str, payload: &[u8]) -> Vec<u8> {
+        let units: Vec<u16> = label.encode_utf16().collect();
+        let mut out = Vec::new();
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(
+            &(1u32 + units.len() as u32 * 2 + payload.len() as u32).to_le_bytes(),
+        );
+        out.push(units.len() as u8);
+        for u in units {
+            out.extend_from_slice(&u.to_le_bytes());
+        }
+        out.extend_from_slice(payload);
+        out
+    }
+    fn count_payload(n: i32, items: Vec<Vec<u8>>) -> Vec<u8> {
+        let mut p = n.to_le_bytes().to_vec();
+        for i in items {
+            p.extend(i);
+        }
+        p
+    }
+    fn header() -> Vec<u8> {
+        let mut h = b"SIMISA@@@@@@@@@@".to_vec();
+        let mut sh = [0u8; 16];
+        sh[..8].copy_from_slice(b"JINX0b1b");
+        h.extend(sh);
+        h
+    }
+    #[test]
+    fn reads_shape_points_uvs_and_normals() {
+        let mut p = Vec::new();
+        for v in [1.0f32, 2.0, 3.0] {
+            p.extend(v.to_le_bytes());
+        }
+        let pts = block(
+            POINTS as u16,
+            "",
+            &count_payload(1, vec![block(POINT as u16, "", &p)]),
+        );
+        let mut uv = Vec::new();
+        uv.extend(0.25f32.to_le_bytes());
+        uv.extend(0.75f32.to_le_bytes());
+        let uvs = block(
+            UV_POINTS as u16,
+            "",
+            &count_payload(1, vec![block(UV_POINT as u16, "", &uv)]),
+        );
+        let mut no = Vec::new();
+        for v in [0.0f32, 1.0, 0.0] {
+            no.extend(v.to_le_bytes());
+        }
+        let norms = block(
+            NORMALS as u16,
+            "",
+            &count_payload(1, vec![block(VECTOR as u16, "", &no)]),
+        );
+        let mut payload = pts;
+        payload.extend(uvs);
+        payload.extend(norms);
+        let mut bytes = header();
+        bytes.extend(block(SHAPE as u16, "", &payload));
+        let shape = ShapeFile::parse(bytes, "fixture.s").unwrap();
+        assert_eq!(shape.points, vec![[1.0, 2.0, 3.0]]);
+        assert_eq!(shape.uv_points, vec![[0.25, 0.75]]);
+        assert_eq!(shape.normals, vec![[0.0, 1.0, 0.0]]);
+    }
+    #[test]
+    fn rejects_unreasonable_counts() {
+        let pts = block(POINTS as u16, "", &(-1i32).to_le_bytes());
+        let mut bytes = header();
+        bytes.extend(block(SHAPE as u16, "", &pts));
+        let e = ShapeFile::parse(bytes, "bad.s").unwrap_err();
+        assert!(e.message.contains("invalid record count"));
+    }
+    #[test]
+    fn rejects_invalid_mesh_indices() {
+        let shape = ShapeFile {
+            points: vec![],
+            uv_points: vec![],
+            normals: vec![],
+            matrices: vec![],
+            images: vec![],
+            textures: vec![],
+            lod_controls: vec![LodControl {
+                distance_levels: vec![DistanceLevel {
+                    selection_distance: 0.0,
+                    hierarchy: vec![],
+                    sub_objects: vec![ShapeSubObject {
+                        vertices: vec![ShapeVertex {
+                            flags: 0,
+                            point_index: 4,
+                            normal_index: 0,
+                            color1: 0,
+                            color2: 0,
+                            uv_indices: vec![],
+                        }],
+                        vertex_sets: vec![],
+                        primitives: vec![],
+                    }],
+                }],
+            }],
+        };
+        assert!(
+            shape
+                .validate_indices("invalid.s")
+                .unwrap_err()
+                .message
+                .contains("point index")
+        );
+    }
 }
