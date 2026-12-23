@@ -121,7 +121,9 @@ impl TrainConsist {
             }
             if vehicle.name.is_none() || vehicle.folder.is_none() {
                 warnings.push(ConsistWarning {
-                    message: "A consist vehicle has no complete EngineData/WagonData/EOTData reference.".to_owned(),
+                    message:
+                        "A consist vehicle has no complete EngineData/WagonData/EOTData reference."
+                            .to_owned(),
                 });
             }
         }
@@ -133,10 +135,7 @@ impl TrainConsist {
             max_velocity_mps: vector2_value(config, "MaxVelocity", StfUnits::SpeedMps),
             next_wagon_uid: integer_value(config, "NextWagonUID").unwrap_or(0),
             durability: scalar_value(config, "Durability", StfUnits::None).unwrap_or(1.0),
-            tcs_parameters_file_name: text_value(
-                config,
-                "ORTSTrainControlSystemParameters",
-            ),
+            tcs_parameters_file_name: text_value(config, "ORTSTrainControlSystemParameters"),
             vehicles,
             warnings,
         })
@@ -197,11 +196,7 @@ fn scalar_value(element: &StfElement, name: &str, units: StfUnits) -> Option<f64
     convert_stf_unit(value, units)
 }
 
-fn vector2_value(
-    element: &StfElement,
-    name: &str,
-    units: StfUnits,
-) -> Option<[f64; 2]> {
+fn vector2_value(element: &StfElement, name: &str, units: StfUnits) -> Option<[f64; 2]> {
     let block = element.block_named(name)?;
     let mut values = block
         .atom_values()
@@ -280,7 +275,12 @@ mod tests {
             "#,
         );
         let consist = TrainConsist::parse(&document, "duplicate.con").unwrap();
-        assert!(consist.warnings.iter().any(|warning| warning.message.contains("Duplicate")));
+        assert!(
+            consist
+                .warnings
+                .iter()
+                .any(|warning| warning.message.contains("Duplicate"))
+        );
     }
 
     #[test]
