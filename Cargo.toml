@@ -1,3 +1,3 @@
 [workspace]
-members = ["crates/openrails-stf", "crates/openrails-routefs", "crates/openrails-sbr", "crates/openrails-trackdb", "crates/openrails-tsection", "crates/openrails-trackgeometry", "crates/openrails-shape", "crates/openrails-terrain", "crates/openrails-world", "crates/openrails-rollingstock", "crates/openrails-consist", "crates/openrails-service"]
+members = ["crates/openrails-stf", "crates/openrails-routefs", "crates/openrails-sbr", "crates/openrails-trackdb", "crates/openrails-tsection", "crates/openrails-trackgeometry", "crates/openrails-shape", "crates/openrails-terrain", "crates/openrails-world", "crates/openrails-rollingstock", "crates/openrails-consist", "crates/openrails-service", "crates/openrails-activity"]
 resolver = "2"
