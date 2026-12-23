@@ -90,7 +90,7 @@ impl TrainConsist {
             name = explicit_name;
         }
 
-        let vehicles = config
+        let vehicles: Vec<ConsistVehicle> = config
             .children()
             .into_iter()
             .flatten()
