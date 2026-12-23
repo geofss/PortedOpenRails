@@ -8,6 +8,7 @@
 use flate2::read::DeflateDecoder;
 use openrails_consist::TrainConsist;
 use openrails_rollingstock::RollingStockDefinition;
+use openrails_service::{ServiceDefinition, TrafficDefinition};
 use openrails_sbr::SbrFile;
 use openrails_shape::ShapeFile;
 use openrails_stf::{
@@ -41,6 +42,8 @@ pub enum RouteFsError {
     InvalidWorld { path: String, message: String },
     InvalidRollingStock { path: String, message: String },
     InvalidConsist { path: String, message: String },
+    InvalidService { path: String, message: String },
+    InvalidTraffic { path: String, message: String },
     SizeOverflow,
 }
 
@@ -95,6 +98,12 @@ impl fmt::Display for RouteFsError {
             }
             Self::InvalidConsist { path, message } => {
                 write!(f, "Consist file '{path}' could not be parsed: {message}")
+            }
+            Self::InvalidService { path, message } => {
+                write!(f, "Service file '{path}' could not be parsed: {message}")
+            }
+            Self::InvalidTraffic { path, message } => {
+                write!(f, "Traffic file '{path}' could not be parsed: {message}")
             }
             Self::SizeOverflow => {
                 write!(f, "Route file index size overflowed its supported range.")
@@ -287,6 +296,30 @@ impl RouteFileIndex {
                 message: error.to_string(),
             },
         )
+    }
+
+    /// Parse an MSTS .srv service definition through the indexed STF resolver.
+    pub fn read_service(&self, path: &str) -> Result<ServiceDefinition, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let document = self.read_stf_tree(&normalized)?;
+        ServiceDefinition::parse(&document, normalized.clone()).map_err(|error| {
+            RouteFsError::InvalidService {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
+    }
+
+    /// Parse an MSTS .trf traffic definition through the indexed STF resolver.
+    pub fn read_traffic(&self, path: &str) -> Result<TrafficDefinition, RouteFsError> {
+        let normalized = normalize_route_path(path)?;
+        let document = self.read_stf_tree(&normalized)?;
+        TrafficDefinition::parse(&document, normalized.clone()).map_err(|error| {
+            RouteFsError::InvalidTraffic {
+                path: normalized,
+                message: error.to_string(),
+            }
+        })
     }
 
     /// Parse an MSTS/Open Rails .con train consist through the indexed STF resolver.
@@ -935,6 +968,29 @@ mod tests {
             tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0),
             Some(true)
         );
+    }
+
+    #[test]
+    fn parses_service_and_traffic_files_through_route_stf_resolver() {
+        let mut index = RouteFileIndex::new();
+        index
+            .insert(
+                "SERVICES/FREIGHT.SRV",
+                b"SIMISA@@@@@@@@@@JINX0t1t\nService_Definition ( Serial ( 2 ) Name ( \"Freight\" ) Train_Config ( \"Freight.con\" ) PathID ( \"Main.pat\" ) Efficiency ( 0.9 ) )".to_vec(),
+            )
+            .unwrap();
+        index
+            .insert(
+                "TRAFFIC/WEEKDAY.TRF",
+                b"SIMISA@@@@@@@@@@JINX0t1t\nTraffic_Definition ( \"Weekday\" Serial ( 1 ) Service_Definition ( \"Freight.srv\" 3600 PlatformStartID ( 55 ) ) )".to_vec(),
+            )
+            .unwrap();
+        let service = index.read_service("services/freight.srv").unwrap();
+        assert_eq!(service.name.as_deref(), Some("Freight"));
+        assert_eq!(service.efficiency, Some(0.9));
+        let traffic = index.read_traffic("traffic/weekday.trf").unwrap();
+        assert_eq!(traffic.name, "Weekday");
+        assert_eq!(traffic.services[0].items[0].platform_start_id, 55);
     }
 
     #[test]

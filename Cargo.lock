@@ -48,6 +48,7 @@ name = "openrails-routefs"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "openrails-service",
  "openrails-consist",
  "openrails-sbr",
  "openrails-shape",

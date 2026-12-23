@@ -6,6 +6,7 @@ license = "GPL-3.0-or-later"
 description = "Route-rooted virtual file index and STF include adapter for Open Rails"
 
 [dependencies]
+openrails-service = { path = "../openrails-service" }
 openrails-consist = { path = "../openrails-consist" }
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 openrails-stf = { path = "../openrails-stf" }
