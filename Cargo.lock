@@ -65,6 +65,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openrails-world"
+version = "0.1.0"
+dependencies = [
+ "openrails-sbr",
+]
+
+[[package]]
 name = "openrails-tsection"
 version = "0.1.0"
 dependencies = [

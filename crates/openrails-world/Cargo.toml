@@ -1,0 +1,9 @@
+[package]
+name = "openrails-world"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "MSTS world tile and static scenery object parser"
+
+[dependencies]
+openrails-sbr = { path = "../openrails-sbr" }
