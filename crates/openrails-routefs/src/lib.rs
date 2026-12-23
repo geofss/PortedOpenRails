@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use flate2::read::DeflateDecoder;
 use openrails_sbr::SbrFile;
 use openrails_shape::ShapeFile;
 use openrails_stf::{
@@ -18,7 +19,6 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::io::Read;
-use flate2::read::DeflateDecoder;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -107,7 +107,6 @@ impl RouteFileIndex {
     pub fn from_zip_bytes(archive: &[u8]) -> Result<Self, RouteFsError> {
         import_zip_archive(archive)
     }
-
 
     pub fn insert(
         &mut self,
@@ -271,7 +270,9 @@ const MAX_ZIP_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
     let fail = |message: String| RouteFsError::InvalidArchive { message };
     if archive.len() < 22 {
-        return Err(fail("archive is shorter than an end-of-central-directory record".into()));
+        return Err(fail(
+            "archive is shorter than an end-of-central-directory record".into(),
+        ));
     }
     let search_start = archive.len().saturating_sub(65_557);
     let eocd = (search_start..=archive.len() - 22)
@@ -292,21 +293,25 @@ fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
     if disk != 0 || central_disk != 0 || disk_entries != total_entries {
         return Err(fail("multi-disk ZIP archives are unsupported".into()));
     }
-    if total_entries == u16::MAX
-        || central_size == u32::MAX
-        || central_offset == u32::MAX
-    {
-        return Err(fail("ZIP64 archives are not supported by this route importer".into()));
+    if total_entries == u16::MAX || central_size == u32::MAX || central_offset == u32::MAX {
+        return Err(fail(
+            "ZIP64 archives are not supported by this route importer".into(),
+        ));
     }
     let entry_count = usize::from(total_entries);
     if entry_count > MAX_ZIP_ENTRIES {
-        return Err(fail(format!("archive has {entry_count} entries; limit is {MAX_ZIP_ENTRIES}")));
+        return Err(fail(format!(
+            "archive has {entry_count} entries; limit is {MAX_ZIP_ENTRIES}"
+        )));
     }
     let cd_start = central_offset as usize;
-    let cd_end = cd_start.checked_add(central_size as usize)
+    let cd_end = cd_start
+        .checked_add(central_size as usize)
         .ok_or_else(|| fail("central directory range overflow".into()))?;
     if cd_end > eocd || cd_end > archive.len() {
-        return Err(fail("central directory extends beyond the archive boundary".into()));
+        return Err(fail(
+            "central directory extends beyond the archive boundary".into(),
+        ));
     }
 
     let mut index = RouteFileIndex::new();
@@ -315,7 +320,9 @@ fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
         if cursor.checked_add(46).is_none_or(|end| end > cd_end)
             || read_u32_at(archive, cursor) != Some(0x0201_4b50)
         {
-            return Err(fail(format!("invalid central directory record {entry_number}")));
+            return Err(fail(format!(
+                "invalid central directory record {entry_number}"
+            )));
         }
         let flags = read_u16_at(archive, cursor + 8).unwrap();
         let method = read_u16_at(archive, cursor + 10).unwrap();
@@ -327,26 +334,39 @@ fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
         let comment_len = usize::from(read_u16_at(archive, cursor + 32).unwrap());
         let external_attributes = read_u32_at(archive, cursor + 38).unwrap();
         let local_offset = read_u32_at(archive, cursor + 42).unwrap();
-        let record_end = cursor.checked_add(46 + name_len + extra_len + comment_len)
+        let record_end = cursor
+            .checked_add(46 + name_len + extra_len + comment_len)
             .ok_or_else(|| fail("central directory record length overflow".into()))?;
         if record_end > cd_end {
-            return Err(fail(format!("central directory record {entry_number} is truncated")));
+            return Err(fail(format!(
+                "central directory record {entry_number} is truncated"
+            )));
         }
         if flags & 0x0001 != 0 {
-            return Err(fail(format!("encrypted ZIP entry {entry_number} is unsupported")));
+            return Err(fail(format!(
+                "encrypted ZIP entry {entry_number} is unsupported"
+            )));
         }
         if flags & 0x0040 != 0 || flags & 0x2000 != 0 {
-            return Err(fail(format!("strongly encrypted ZIP entry {entry_number} is unsupported")));
+            return Err(fail(format!(
+                "strongly encrypted ZIP entry {entry_number} is unsupported"
+            )));
         }
-        if compressed_size == u32::MAX || uncompressed_size == u32::MAX || local_offset == u32::MAX {
+        if compressed_size == u32::MAX || uncompressed_size == u32::MAX || local_offset == u32::MAX
+        {
             return Err(fail("ZIP64 entry metadata is unsupported".into()));
         }
         let raw_name = &archive[cursor + 46..cursor + 46 + name_len];
         let name = if flags & 0x0800 != 0 || raw_name.is_ascii() {
-            std::str::from_utf8(raw_name)
-                .map_err(|_| fail(format!("ZIP entry {entry_number} has an invalid UTF-8 name")))?
+            std::str::from_utf8(raw_name).map_err(|_| {
+                fail(format!(
+                    "ZIP entry {entry_number} has an invalid UTF-8 name"
+                ))
+            })?
         } else {
-            return Err(fail(format!("ZIP entry {entry_number} uses a non-UTF-8 legacy filename")));
+            return Err(fail(format!(
+                "ZIP entry {entry_number} uses a non-UTF-8 legacy filename"
+            )));
         };
         let unix_mode = external_attributes >> 16;
         if unix_mode & 0o170000 == 0o120000 {
@@ -359,73 +379,109 @@ fn import_zip_archive(archive: &[u8]) -> Result<RouteFileIndex, RouteFsError> {
         let normalized = normalize_route_path(name).map_err(|e| fail(e.to_string()))?;
         let uncompressed_len = uncompressed_size as usize;
         if uncompressed_len > MAX_ZIP_ENTRY_BYTES {
-            return Err(fail(format!("entry '{normalized}' exceeds the per-file size limit")));
+            return Err(fail(format!(
+                "entry '{normalized}' exceeds the per-file size limit"
+            )));
         }
         let local = local_offset as usize;
         if local.checked_add(30).is_none_or(|end| end > archive.len())
             || read_u32_at(archive, local) != Some(0x0403_4b50)
         {
-            return Err(fail(format!("entry '{normalized}' has an invalid local header")));
+            return Err(fail(format!(
+                "entry '{normalized}' has an invalid local header"
+            )));
         }
         let local_name_len = usize::from(read_u16_at(archive, local + 26).unwrap());
         let local_extra_len = usize::from(read_u16_at(archive, local + 28).unwrap());
         let local_name_start = local + 30;
-        let local_name_end = local_name_start.checked_add(local_name_len)
+        let local_name_end = local_name_start
+            .checked_add(local_name_len)
             .ok_or_else(|| fail("local filename length overflow".into()))?;
-        let data_start = local_name_end.checked_add(local_extra_len)
+        let data_start = local_name_end
+            .checked_add(local_extra_len)
             .ok_or_else(|| fail("local extra-field length overflow".into()))?;
-        let data_end = data_start.checked_add(compressed_size as usize)
+        let data_end = data_start
+            .checked_add(compressed_size as usize)
             .ok_or_else(|| fail("compressed entry length overflow".into()))?;
-        if local_name_end > archive.len() || data_end > archive.len()
+        if local_name_end > archive.len()
+            || data_end > archive.len()
             || &archive[local_name_start..local_name_end] != raw_name
         {
-            return Err(fail(format!("entry '{normalized}' local header does not match its central record")));
+            return Err(fail(format!(
+                "entry '{normalized}' local header does not match its central record"
+            )));
         }
         let compressed = &archive[data_start..data_end];
         let data = match method {
             0 => {
                 if compressed_size != uncompressed_size {
-                    return Err(fail(format!("stored entry '{normalized}' has inconsistent sizes")));
+                    return Err(fail(format!(
+                        "stored entry '{normalized}' has inconsistent sizes"
+                    )));
                 }
                 compressed.to_vec()
             }
             8 => {
                 let mut decoder = DeflateDecoder::new(compressed);
                 let mut decoded = Vec::with_capacity(uncompressed_len);
-                decoder.read_to_end(&mut decoded)
+                decoder
+                    .read_to_end(&mut decoded)
                     .map_err(|e| fail(format!("DEFLATE failed for '{normalized}': {e}")))?;
                 decoded
             }
-            other => return Err(fail(format!("entry '{normalized}' uses unsupported compression method {other}"))),
+            other => {
+                return Err(fail(format!(
+                    "entry '{normalized}' uses unsupported compression method {other}"
+                )));
+            }
         };
         if data.len() != uncompressed_len {
-            return Err(fail(format!("entry '{normalized}' decompressed to {} bytes, expected {uncompressed_len}", data.len())));
+            return Err(fail(format!(
+                "entry '{normalized}' decompressed to {} bytes, expected {uncompressed_len}",
+                data.len()
+            )));
         }
         if crc32(&data) != expected_crc {
-            return Err(fail(format!("CRC-32 verification failed for '{normalized}'")));
+            return Err(fail(format!(
+                "CRC-32 verification failed for '{normalized}'"
+            )));
         }
-        let next_total = index.total_bytes.checked_add(data.len() as u64)
+        let next_total = index
+            .total_bytes
+            .checked_add(data.len() as u64)
             .ok_or_else(|| fail("total uncompressed size overflow".into()))?;
         if next_total > MAX_ZIP_TOTAL_BYTES {
-            return Err(fail("archive exceeds the 2 GiB uncompressed route limit".into()));
+            return Err(fail(
+                "archive exceeds the 2 GiB uncompressed route limit".into(),
+            ));
         }
-        index.insert(&normalized, data).map_err(|e| fail(e.to_string()))?;
+        index
+            .insert(&normalized, data)
+            .map_err(|e| fail(e.to_string()))?;
     }
     Ok(index)
 }
 
 fn read_u16_at(bytes: &[u8], offset: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(bytes.get(offset..offset.checked_add(2)?)?.try_into().ok()?))
+    Some(u16::from_le_bytes(
+        bytes.get(offset..offset.checked_add(2)?)?.try_into().ok()?,
+    ))
 }
 fn read_u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0_u32;
     for &byte in bytes {
         crc ^= u32::from(byte);
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
