@@ -71,6 +71,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openrails-terrain"
+version = "0.1.0"
+dependencies = [
+ "openrails-sbr",
+]
+
+[[package]]
 name = "openrails-trackgeometry"
 version = "0.1.0"
 dependencies = [
