@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use flate2::read::DeflateDecoder;
+use openrails_rollingstock::RollingStockDefinition;
 use openrails_sbr::SbrFile;
 use openrails_shape::ShapeFile;
 use openrails_stf::{
@@ -17,7 +18,6 @@ use openrails_trackdb::TrackDatabase;
 use openrails_trackgeometry::TrackGeometry;
 use openrails_tsection::TrackSectionsFile;
 use openrails_world::WorldTile;
-use openrails_rollingstock::RollingStockDefinition;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
