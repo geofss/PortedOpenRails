@@ -163,6 +163,7 @@ impl ShapeFile {
             images: Vec::new(),
             textures: Vec::new(),
             lod_controls: Vec::new(),
+            warnings: Vec::new(),
         };
         while !shape_block.end_of_block() {
             let mut block = shape_block
