@@ -213,16 +213,16 @@ impl ShapeFile {
                                 ),
                             ));
                         }
-                        if let Some(&uv) = vertex.uv_indices.first() {
-                            if uv < 0 || uv as usize >= self.uv_points.len() {
-                                return Err(error(
-                                    file_name,
-                                    0,
-                                    format!(
-                                        "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: UV index {uv} out of range"
-                                    ),
-                                ));
-                            }
+                        if let Some(&uv) = vertex.uv_indices.first()
+                            && (uv < 0 || uv as usize >= self.uv_points.len())
+                        {
+                            return Err(error(
+                                file_name,
+                                0,
+                                format!(
+                                    "LOD {lod_i}, level {level_i}, sub-object {sub_i}, vertex {v_i}: UV index {uv} out of range"
+                                ),
+                            ));
                         }
                     }
                     for (p_i, primitive) in sub.primitives.iter().enumerate() {
