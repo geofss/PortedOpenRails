@@ -70,6 +70,11 @@ pub struct ShapeFile {
     pub images: Vec<String>,
     pub textures: Vec<ShapeTexture>,
     pub lod_controls: Vec<LodControl>,
+    pub warnings: Vec<ShapeWarning>,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ShapeWarning {
+    pub message: String,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeMatrix {
