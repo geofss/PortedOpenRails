@@ -207,6 +207,21 @@ pub struct TerrainTile {
     pub flags: Option<TerrainFlagsGrid>,
 }
 impl TerrainTile {
+    /// Convert a raw Y-buffer sample to world-space elevation in metres.
+    pub fn elevation_meters(&self, x: usize, z: usize) -> Option<f32> {
+        let raw = self.elevation.as_ref()?.get(x, z)?;
+        let samples = self.metadata.samples.as_ref()?;
+        Some(f32::from(raw) * samples.scale + samples.floor)
+    }
+
+    /// Missing F-buffers mean all vertices remain visible, matching Open Rails.
+    pub fn is_vertex_hidden(&self, x: usize, z: usize) -> bool {
+        self.flags
+            .as_ref()
+            .and_then(|flags| flags.is_vertex_hidden(x, z))
+            .unwrap_or(false)
+    }
+
     pub fn from_buffers(
         metadata: TerrainFile,
         y_buffer: Option<&[u8]>,
@@ -630,6 +645,35 @@ mod tests {
         assert_eq!(sample.floor, 100.0);
         assert_eq!(sample.y_buffer.as_deref(), Some("tile.y"));
         assert_eq!(sample.e_buffer.as_deref(), Some("tile.e"));
+    }
+
+    #[test]
+    fn converts_raw_terrain_samples_to_world_elevation() {
+        let metadata = TerrainFile {
+            error_threshold_scale: 1.0,
+            water_height_offset: None,
+            always_select_max_distance: 0.0,
+            samples: Some(TerrainSamples {
+                sample_count: 2,
+                rotation: 0.0,
+                floor: 100.0,
+                scale: 0.5,
+                size: 1.0,
+                y_buffer: None,
+                e_buffer: None,
+                n_buffer: None,
+            }),
+            shaders: Vec::new(),
+            patch_sets: Vec::new(),
+        };
+        let tile = TerrainTile::from_buffers(
+            metadata,
+            Some(&[2, 0, 4, 0, 6, 0, 8, 0]),
+            None,
+        )
+        .unwrap();
+        assert_eq!(tile.elevation_meters(1, 1), Some(104.0));
+        assert!(!tile.is_vertex_hidden(1, 1));
     }
 
     #[test]
