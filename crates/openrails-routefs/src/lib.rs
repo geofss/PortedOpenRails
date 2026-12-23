@@ -223,7 +223,7 @@ impl RouteFileIndex {
     pub fn read_terrain_file(&self, path: &str) -> Result<TerrainFile, RouteFsError> {
         let normalized = normalize_route_path(path)?;
         let bytes = self.read_bytes(&normalized)?;
-        TerrainFile::parse(bytes.as_ref().to_vec(), normalized.clone()).map_err(|error| {
+        TerrainFile::parse_shared(bytes, normalized.clone()).map_err(|error| {
             RouteFsError::InvalidTerrain {
                 path: normalized,
                 message: error.to_string(),
@@ -816,6 +816,44 @@ mod tests {
         assert!(index.contains("Global/TSection.Dat").unwrap());
         assert_eq!(index.file_count(), 1);
         assert_eq!(index.total_bytes(), 8);
+    }
+
+    #[test]
+    fn loads_terrain_height_and_flags_from_sibling_route_files() {
+        fn binary_block(id: u16, payload: &[u8]) -> Vec<u8> {
+            let mut block = Vec::new();
+            block.extend(id.to_le_bytes());
+            block.extend(0_u16.to_le_bytes());
+            block.extend((payload.len() as u32 + 1).to_le_bytes());
+            block.push(0);
+            block.extend(payload);
+            block
+        }
+        fn stf_string(value: &str) -> Vec<u8> {
+            let units: Vec<u16> = value.encode_utf16().collect();
+            let mut bytes = (units.len() as u16).to_le_bytes().to_vec();
+            for unit in units { bytes.extend(unit.to_le_bytes()); }
+            bytes
+        }
+
+        let mut samples = binary_block(140, &2_i32.to_le_bytes());
+        samples.extend(binary_block(146, &stf_string("tile.y")));
+        samples.extend(binary_block(147, &stf_string("tile.e")));
+        let terrain_block = binary_block(139, &samples);
+        let mut tile_bytes = b"SIMISA@@@@@@@@@@".to_vec();
+        let mut subheader = [0_u8; 16];
+        subheader[..8].copy_from_slice(b"JINX0b1b");
+        tile_bytes.extend(subheader);
+        tile_bytes.extend(binary_block(136, &terrain_block));
+
+        let mut index = RouteFileIndex::new();
+        index.insert("ROUTE/TILES/TILE.T", tile_bytes).unwrap();
+        index.insert("ROUTE/TILES/TILE.Y", vec![1, 0, 2, 0, 3, 0, 4, 0]).unwrap();
+        index.insert("ROUTE/TILES/TILE.E", vec![0, 4, 1, 4]).unwrap();
+
+        let tile = index.read_terrain_tile("route/tiles/tile.t").unwrap();
+        assert_eq!(tile.elevation.as_ref().unwrap().get(0, 1), Some(3));
+        assert_eq!(tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0), Some(true));
     }
 
     #[test]
