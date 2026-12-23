@@ -209,7 +209,9 @@ impl ShapeFile {
                 IMAGES => shape.images = read_images(&file_name, &mut block)?,
                 TEXTURES => shape.textures = read_textures(&file_name, &mut block)?,
                 VTX_STATES => shape.vertex_states = read_vertex_states(&file_name, &mut block)?,
-                PRIM_STATES => shape.primitive_states = read_primitive_states(&file_name, &mut block)?,
+                PRIM_STATES => {
+                    shape.primitive_states = read_primitive_states(&file_name, &mut block)?
+                }
                 LOD_CONTROLS => shape.lod_controls = read_lod_controls(&file_name, &mut block)?,
                 _ => {
                     block.skip();
@@ -247,7 +249,10 @@ impl ShapeFile {
                 || state.vertex_state_index as usize >= self.vertex_states.len()
             {
                 warnings.push(ShapeWarning {
-                    message: format!("Primitive state {index} references vertex state {} out of range", state.vertex_state_index),
+                    message: format!(
+                        "Primitive state {index} references vertex state {} out of range",
+                        state.vertex_state_index
+                    ),
                 });
             }
             for texture_index in &state.texture_indices {
@@ -262,7 +267,9 @@ impl ShapeFile {
             for (level_i, level) in lod.distance_levels.iter().enumerate() {
                 for (sub_i, sub) in level.sub_objects.iter().enumerate() {
                     for (set_i, vertex_set) in sub.vertex_sets.iter().enumerate() {
-                        let end = vertex_set.start_vertex.saturating_add(vertex_set.vertex_count);
+                        let end = vertex_set
+                            .start_vertex
+                            .saturating_add(vertex_set.vertex_count);
                         if vertex_set.vertex_state_index < 0
                             || vertex_set.vertex_state_index as usize >= self.vertex_states.len()
                         {
@@ -318,7 +325,8 @@ impl ShapeFile {
                     }
                     for (p_i, primitive) in sub.primitives.iter().enumerate() {
                         if primitive.primitive_state_index < 0
-                            || primitive.primitive_state_index as usize >= self.primitive_states.len()
+                            || primitive.primitive_state_index as usize
+                                >= self.primitive_states.len()
                         {
                             warnings.push(ShapeWarning {
                                 message: format!("LOD {lod_i}, level {level_i}, sub-object {sub_i}, primitive {p_i}: primitive state {} out of range", primitive.primitive_state_index),
@@ -811,16 +819,16 @@ mod tests {
         vertex_state_payload.extend(0_i32.to_le_bytes());
         vertex_state_payload.extend(2_u32.to_le_bytes());
         let vertex_state = block(VTX_STATE as u16, "", &vertex_state_payload);
-        let vertex_states = block(
-            VTX_STATES as u16,
-            "",
-            &count_payload(1, vec![vertex_state]),
-        );
+        let vertex_states = block(VTX_STATES as u16, "", &count_payload(1, vec![vertex_state]));
 
         let mut primitive_state_payload = Vec::new();
         primitive_state_payload.extend(0_u32.to_le_bytes());
         primitive_state_payload.extend(2_i32.to_le_bytes());
-        primitive_state_payload.extend(block(TEX_IDXS as u16, "", &count_payload(1, vec![0_i32.to_le_bytes().to_vec()])));
+        primitive_state_payload.extend(block(
+            TEX_IDXS as u16,
+            "",
+            &count_payload(1, vec![0_i32.to_le_bytes().to_vec()]),
+        ));
         primitive_state_payload.extend(0.25_f32.to_le_bytes());
         primitive_state_payload.extend(0_i32.to_le_bytes());
         primitive_state_payload.extend(1_i32.to_le_bytes());
