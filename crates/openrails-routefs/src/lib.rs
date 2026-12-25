@@ -127,6 +127,17 @@ struct IndexedFile {
 
 /// In-memory metadata/content index. A browser storage adapter can stream
 /// verified archive entries into this type; the index itself has no JS logic.
+/// Service metadata linked to its consist and path files through the route index.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolvedService {
+    pub service: ServiceDefinition,
+    pub consist_path: Option<String>,
+    pub consist: Option<ResolvedConsist>,
+    pub path_file_path: Option<String>,
+    pub path_file_exists: Option<bool>,
+    pub unresolved_references: Vec<String>,
+}
+
 /// A consist whose Engine/Wagon references have been resolved against the
 /// conventional MSTS TRAINSET directory layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -337,6 +348,54 @@ impl RouteFileIndex {
                 message: error.to_string(),
             },
         )
+    }
+
+    /// Resolve a service's train configuration and path references, then
+    /// resolve every consist vehicle and its shape dependencies.
+    pub fn resolve_service(&self, path: &str) -> Result<ResolvedService, RouteFsError> {
+        let service = self.read_service(path)?;
+        let mut unresolved_references = Vec::new();
+
+        let (consist_path, consist) = if let Some(reference) = service.train_config.as_deref() {
+            let resolved_path = resolve_asset_reference(
+                "TRAINS/CONSISTS/service.srv",
+                reference,
+            )?;
+            if self.contains(&resolved_path)? {
+                (Some(resolved_path.clone()), Some(self.resolve_consist(&resolved_path)?))
+            } else {
+                unresolved_references.push(format!(
+                    "Train configuration '{resolved_path}' referenced by service is missing."
+                ));
+                (Some(resolved_path), None)
+            }
+        } else {
+            unresolved_references.push("Service does not specify Train_Config.".to_owned());
+            (None, None)
+        };
+
+        let (path_file_path, path_file_exists) = if let Some(reference) = service.path_id.as_deref() {
+            let resolved_path = resolve_asset_reference("PATHS/service.pat", reference)?;
+            let exists = self.contains(&resolved_path)?;
+            if !exists {
+                unresolved_references.push(format!(
+                    "Path file '{resolved_path}' referenced by service is missing."
+                ));
+            }
+            (Some(resolved_path), Some(exists))
+        } else {
+            unresolved_references.push("Service does not specify PathID.".to_owned());
+            (None, None)
+        };
+
+        Ok(ResolvedService {
+            service,
+            consist_path,
+            consist,
+            path_file_path,
+            path_file_exists,
+            unresolved_references,
+        })
     }
 
     /// Resolve a parsed consist's EngineData/WagonData references through
@@ -1143,6 +1202,46 @@ mod tests {
             tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0),
             Some(true)
         );
+    }
+
+    #[test]
+    fn resolves_service_to_consist_rolling_stock_and_path() {
+        let mut index = RouteFileIndex::new();
+        index.insert(
+            "SERVICES/FREIGHT.SRV",
+            b"SIMISA@@@@@@@@@@JINX0t1t\nService_Definition ( Name ( \"Freight service\" ) Train_Config ( \"Freight.con\" ) PathID ( \"MainLine.pat\" ) )".to_vec(),
+        ).unwrap();
+        index.insert(
+            "TRAINS/CONSISTS/FREIGHT.CON",
+            b"SIMISA@@@@@@@@@@JINX0t1t\nTrain ( TrainCfg ( \"Freight\" Engine ( UiD ( 1 ) EngineData ( \"GP38\" \"GP38\" ) ) ) )".to_vec(),
+        ).unwrap();
+        index.insert(
+            "TRAINS/TRAINSET/GP38/GP38.ENG",
+            b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( Engine ( Type ( Diesel ) ) WagonShape ( \"gp38.s\" ) )".to_vec(),
+        ).unwrap();
+        index.insert("TRAINS/TRAINSET/GP38/gp38.s", vec![0; 0]).unwrap();
+        index.insert("PATHS/MAINLINE.PAT", b"placeholder path fixture".to_vec()).unwrap();
+
+        let resolved = index.resolve_service("services/freight.srv").unwrap();
+        assert_eq!(resolved.service.name.as_deref(), Some("Freight service"));
+        assert_eq!(resolved.consist_path.as_deref(), Some("TRAINS/CONSISTS/Freight.con"));
+        assert_eq!(resolved.consist.as_ref().unwrap().vehicles.len(), 1);
+        assert_eq!(resolved.consist.as_ref().unwrap().unresolved_vehicles.len(), 0);
+        assert_eq!(resolved.path_file_exists, Some(true));
+        assert!(resolved.unresolved_references.is_empty());
+    }
+
+    #[test]
+    fn service_resolution_reports_missing_references_without_panicking() {
+        let mut index = RouteFileIndex::new();
+        index.insert(
+            "SERVICES/BROKEN.SRV",
+            b"SIMISA@@@@@@@@@@JINX0t1t\nService_Definition ( Train_Config ( \"Missing.con\" ) PathID ( \"Missing.pat\" ) )".to_vec(),
+        ).unwrap();
+        let resolved = index.resolve_service("SERVICES/BROKEN.SRV").unwrap();
+        assert!(resolved.consist.is_none());
+        assert_eq!(resolved.path_file_exists, Some(false));
+        assert_eq!(resolved.unresolved_references.len(), 2);
     }
 
     #[test]
