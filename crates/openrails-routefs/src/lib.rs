@@ -849,7 +849,7 @@ pub fn normalize_route_path(path: &str) -> Result<String, RouteFsError> {
 
 fn resolve_asset_reference(source_file: &str, asset_path: &str) -> Result<String, RouteFsError> {
     let asset_path = asset_path.replace('\\', "/");
-    if asset_path.starts_with('/') || asset_path.contains(':') || asset_path.contains('\\0') {
+    if asset_path.starts_with('/') || asset_path.contains(':') || asset_path.contains('\0') {
         return Err(RouteFsError::InvalidPath {
             path: asset_path,
             reason: "absolute, drive-prefixed, or NUL-containing asset references are forbidden"
