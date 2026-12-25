@@ -379,9 +379,8 @@ impl RouteFileIndex {
                     continue;
                 }
             };
-            let definition_path = normalize_route_path(&format!(
-                "TRAINS/TRAINSET/{folder}/{name}.{extension}"
-            ))?;
+            let definition_path =
+                normalize_route_path(&format!("TRAINS/TRAINSET/{folder}/{name}.{extension}"))?;
             if !self.contains(&definition_path)? {
                 unresolved_vehicles.push(UnresolvedConsistVehicle {
                     consist_index,
@@ -856,7 +855,9 @@ fn resolve_asset_reference(source_file: &str, asset_path: &str) -> Result<String
                 .to_owned(),
         });
     }
-    let parent = source_file.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let parent = source_file
+        .rsplit_once('/')
+        .map_or("", |(parent, _)| parent);
     let joined = if parent.is_empty() {
         asset_path
     } else {
@@ -1155,19 +1156,25 @@ mod tests {
             "TRAINS/TRAINSET/GP38/GP38.ENG",
             b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( Engine ( Type ( Diesel ) ) WagonShape ( \"gp38.s\" ) )".to_vec(),
         ).unwrap();
-        index.insert(
-            "TRAINS/TRAINSET/GP38/gp38.s",
-            vec![0; 0],
-        ).unwrap();
-        index.insert(
-            "TRAINS/TRAINSET/BOXCAR/BOXCAR.WAG",
-            b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( WagonShape ( \"boxcar.s\" ) )".to_vec(),
-        ).unwrap();
+        index
+            .insert("TRAINS/TRAINSET/GP38/gp38.s", vec![0; 0])
+            .unwrap();
+        index
+            .insert(
+                "TRAINS/TRAINSET/BOXCAR/BOXCAR.WAG",
+                b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( WagonShape ( \"boxcar.s\" ) )".to_vec(),
+            )
+            .unwrap();
 
-        let resolved = index.resolve_consist("trains/consists/freight.con").unwrap();
+        let resolved = index
+            .resolve_consist("trains/consists/freight.con")
+            .unwrap();
         assert_eq!(resolved.vehicles.len(), 2);
         assert_eq!(resolved.unresolved_vehicles.len(), 1);
-        assert_eq!(resolved.vehicles[0].definition.kind, openrails_rollingstock::RollingStockKind::Locomotive);
+        assert_eq!(
+            resolved.vehicles[0].definition.kind,
+            openrails_rollingstock::RollingStockKind::Locomotive
+        );
         assert!(resolved.vehicles[0].shape_dependencies[0].exists);
         assert!(!resolved.vehicles[1].shape_dependencies[0].exists);
         assert_eq!(resolved.unresolved_vehicles[0].uid, Some(3));
@@ -1175,14 +1182,11 @@ mod tests {
 
     #[test]
     fn rejects_asset_references_that_escape_the_route_root() {
-        assert!(resolve_asset_reference(
-            "TRAINS/TRAINSET/GP38/GP38.ENG",
-            "../../../../../outside.s"
-        ).is_err());
-        assert!(resolve_asset_reference(
-            "TRAINS/TRAINSET/GP38/GP38.ENG",
-            "C:/outside.s"
-        ).is_err());
+        assert!(
+            resolve_asset_reference("TRAINS/TRAINSET/GP38/GP38.ENG", "../../../../../outside.s")
+                .is_err()
+        );
+        assert!(resolve_asset_reference("TRAINS/TRAINSET/GP38/GP38.ENG", "C:/outside.s").is_err());
     }
 
     #[test]
