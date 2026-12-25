@@ -357,12 +357,12 @@ impl RouteFileIndex {
         let mut unresolved_references = Vec::new();
 
         let (consist_path, consist) = if let Some(reference) = service.train_config.as_deref() {
-            let resolved_path = resolve_asset_reference(
-                "TRAINS/CONSISTS/service.srv",
-                reference,
-            )?;
+            let resolved_path = resolve_asset_reference("TRAINS/CONSISTS/service.srv", reference)?;
             if self.contains(&resolved_path)? {
-                (Some(resolved_path.clone()), Some(self.resolve_consist(&resolved_path)?))
+                (
+                    Some(resolved_path.clone()),
+                    Some(self.resolve_consist(&resolved_path)?),
+                )
             } else {
                 unresolved_references.push(format!(
                     "Train configuration '{resolved_path}' referenced by service is missing."
@@ -374,7 +374,8 @@ impl RouteFileIndex {
             (None, None)
         };
 
-        let (path_file_path, path_file_exists) = if let Some(reference) = service.path_id.as_deref() {
+        let (path_file_path, path_file_exists) = if let Some(reference) = service.path_id.as_deref()
+        {
             let resolved_path = resolve_asset_reference("PATHS/service.pat", reference)?;
             let exists = self.contains(&resolved_path)?;
             if !exists {
@@ -1219,14 +1220,24 @@ mod tests {
             "TRAINS/TRAINSET/GP38/GP38.ENG",
             b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( Engine ( Type ( Diesel ) ) WagonShape ( \"gp38.s\" ) )".to_vec(),
         ).unwrap();
-        index.insert("TRAINS/TRAINSET/GP38/gp38.s", vec![0; 0]).unwrap();
-        index.insert("PATHS/MAINLINE.PAT", b"placeholder path fixture".to_vec()).unwrap();
+        index
+            .insert("TRAINS/TRAINSET/GP38/gp38.s", vec![0; 0])
+            .unwrap();
+        index
+            .insert("PATHS/MAINLINE.PAT", b"placeholder path fixture".to_vec())
+            .unwrap();
 
         let resolved = index.resolve_service("services/freight.srv").unwrap();
         assert_eq!(resolved.service.name.as_deref(), Some("Freight service"));
-        assert_eq!(resolved.consist_path.as_deref(), Some("TRAINS/CONSISTS/Freight.con"));
+        assert_eq!(
+            resolved.consist_path.as_deref(),
+            Some("TRAINS/CONSISTS/Freight.con")
+        );
         assert_eq!(resolved.consist.as_ref().unwrap().vehicles.len(), 1);
-        assert_eq!(resolved.consist.as_ref().unwrap().unresolved_vehicles.len(), 0);
+        assert_eq!(
+            resolved.consist.as_ref().unwrap().unresolved_vehicles.len(),
+            0
+        );
         assert_eq!(resolved.path_file_exists, Some(true));
         assert!(resolved.unresolved_references.is_empty());
     }
