@@ -7,7 +7,7 @@
 
 use flate2::read::DeflateDecoder;
 use openrails_activity::ActivityDefinition;
-use openrails_consist::TrainConsist;
+use openrails_consist::{ConsistVehicleKind, TrainConsist};
 use openrails_rollingstock::RollingStockDefinition;
 use openrails_sbr::SbrFile;
 use openrails_service::{ServiceDefinition, TrafficDefinition};
@@ -127,6 +127,42 @@ struct IndexedFile {
 
 /// In-memory metadata/content index. A browser storage adapter can stream
 /// verified archive entries into this type; the index itself has no JS logic.
+/// A consist whose Engine/Wagon references have been resolved against the
+/// conventional MSTS TRAINSET directory layout.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolvedConsist {
+    pub consist: TrainConsist,
+    pub vehicles: Vec<ResolvedConsistVehicle>,
+    pub unresolved_vehicles: Vec<UnresolvedConsistVehicle>,
+}
+
+/// One successfully resolved engine or wagon and its referenced shape files.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolvedConsistVehicle {
+    pub consist_index: usize,
+    pub uid: Option<i32>,
+    pub definition_path: String,
+    pub definition: RollingStockDefinition,
+    pub shape_dependencies: Vec<ResolvedShapeDependency>,
+}
+
+/// Shape references are recorded separately from parsed shape geometry so the
+/// caller can schedule loading and report missing assets without losing the train.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedShapeDependency {
+    pub path: String,
+    pub exists: bool,
+}
+
+/// A consist vehicle that could not be resolved; other vehicles remain usable.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnresolvedConsistVehicle {
+    pub consist_index: usize,
+    pub uid: Option<i32>,
+    pub reference: String,
+    pub reason: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct RouteFileIndex {
     files: BTreeMap<String, IndexedFile>,
@@ -301,6 +337,109 @@ impl RouteFileIndex {
                 message: error.to_string(),
             },
         )
+    }
+
+    /// Resolve a parsed consist's EngineData/WagonData references through
+    /// TRAINS/TRAINSET, retaining missing-reference diagnostics per vehicle.
+    pub fn resolve_consist(&self, path: &str) -> Result<ResolvedConsist, RouteFsError> {
+        let consist = self.read_consist(path)?;
+        let mut vehicles = Vec::new();
+        let mut unresolved_vehicles = Vec::new();
+
+        for (consist_index, vehicle) in consist.vehicles.iter().enumerate() {
+            let Some(name) = vehicle.name.as_deref() else {
+                unresolved_vehicles.push(UnresolvedConsistVehicle {
+                    consist_index,
+                    uid: vehicle.uid,
+                    reference: vehicle.folder.clone().unwrap_or_default(),
+                    reason: "vehicle definition name is missing".to_owned(),
+                });
+                continue;
+            };
+            let Some(folder) = vehicle.folder.as_deref() else {
+                unresolved_vehicles.push(UnresolvedConsistVehicle {
+                    consist_index,
+                    uid: vehicle.uid,
+                    reference: name.to_owned(),
+                    reason: "vehicle trainset folder is missing".to_owned(),
+                });
+                continue;
+            };
+
+            let extension = match vehicle.kind {
+                ConsistVehicleKind::Engine => "eng",
+                ConsistVehicleKind::Wagon => "wag",
+                ConsistVehicleKind::EndOfTrain => {
+                    unresolved_vehicles.push(UnresolvedConsistVehicle {
+                        consist_index,
+                        uid: vehicle.uid,
+                        reference: format!("{folder}/{name}"),
+                        reason: "end-of-train devices require their native EOT resolver".to_owned(),
+                    });
+                    continue;
+                }
+            };
+            let definition_path = normalize_route_path(&format!(
+                "TRAINS/TRAINSET/{folder}/{name}.{extension}"
+            ))?;
+            if !self.contains(&definition_path)? {
+                unresolved_vehicles.push(UnresolvedConsistVehicle {
+                    consist_index,
+                    uid: vehicle.uid,
+                    reference: definition_path,
+                    reason: "rolling-stock definition file is missing".to_owned(),
+                });
+                continue;
+            }
+
+            let definition = self.read_rolling_stock(&definition_path)?;
+            let expected_kind = match vehicle.kind {
+                ConsistVehicleKind::Engine => openrails_rollingstock::RollingStockKind::Locomotive,
+                ConsistVehicleKind::Wagon => openrails_rollingstock::RollingStockKind::Wagon,
+                ConsistVehicleKind::EndOfTrain => unreachable!(),
+            };
+            if definition.kind != expected_kind {
+                unresolved_vehicles.push(UnresolvedConsistVehicle {
+                    consist_index,
+                    uid: vehicle.uid,
+                    reference: definition_path,
+                    reason: "definition kind does not match the consist vehicle kind".to_owned(),
+                });
+                continue;
+            }
+
+            let mut shape_references = std::collections::BTreeSet::new();
+            if let Some(shape) = definition.shape_file.as_deref() {
+                shape_references.insert(shape.to_owned());
+            }
+            for bogie in &definition.bogies {
+                if let Some(shape) = bogie.shape_file.as_deref() {
+                    shape_references.insert(shape.to_owned());
+                }
+            }
+            let mut shape_dependencies = Vec::new();
+            for reference in shape_references {
+                let shape_path = resolve_asset_reference(&definition_path, &reference)?;
+                shape_dependencies.push(ResolvedShapeDependency {
+                    exists: self.contains(&shape_path)?,
+                    path: shape_path,
+                });
+            }
+
+            vehicles.push(ResolvedConsistVehicle {
+                consist_index,
+                uid: vehicle.uid,
+                definition_path,
+                definition,
+                shape_dependencies,
+            });
+        }
+
+        Ok(ResolvedConsist {
+            consist,
+            vehicles,
+            unresolved_vehicles,
+        })
     }
 
     /// Parse an MSTS/Open Rails .act activity through the indexed STF resolver.
@@ -708,6 +847,24 @@ pub fn normalize_route_path(path: &str) -> Result<String, RouteFsError> {
     Ok(parts.join("/"))
 }
 
+fn resolve_asset_reference(source_file: &str, asset_path: &str) -> Result<String, RouteFsError> {
+    let asset_path = asset_path.replace('\\', "/");
+    if asset_path.starts_with('/') || asset_path.contains(':') || asset_path.contains('\\0') {
+        return Err(RouteFsError::InvalidPath {
+            path: asset_path,
+            reason: "absolute, drive-prefixed, or NUL-containing asset references are forbidden"
+                .to_owned(),
+        });
+    }
+    let parent = source_file.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let joined = if parent.is_empty() {
+        asset_path
+    } else {
+        format!("{parent}/{asset_path}")
+    };
+    normalize_route_path(&joined)
+}
+
 fn resolve_include_path(
     including_source: &str,
     include_path: &str,
@@ -985,6 +1142,47 @@ mod tests {
             tile.flags.as_ref().unwrap().is_vertex_hidden(1, 0),
             Some(true)
         );
+    }
+
+    #[test]
+    fn resolves_consist_rolling_stock_and_shape_dependencies() {
+        let mut index = RouteFileIndex::new();
+        index.insert(
+            "TRAINS/CONSISTS/FREIGHT.CON",
+            b"SIMISA@@@@@@@@@@JINX0t1t\nTrain ( TrainCfg ( \"Freight\" Engine ( UiD ( 1 ) EngineData ( \"GP38\" \"GP38\" ) ) Wagon ( UiD ( 2 ) WagonData ( \"BOXCAR\" \"BOXCAR\" ) ) Wagon ( UiD ( 3 ) WagonData ( \"MISSING\" \"MISSING\" ) ) ) )".to_vec(),
+        ).unwrap();
+        index.insert(
+            "TRAINS/TRAINSET/GP38/GP38.ENG",
+            b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( Engine ( Type ( Diesel ) ) WagonShape ( \"gp38.s\" ) )".to_vec(),
+        ).unwrap();
+        index.insert(
+            "TRAINS/TRAINSET/GP38/gp38.s",
+            vec![0; 0],
+        ).unwrap();
+        index.insert(
+            "TRAINS/TRAINSET/BOXCAR/BOXCAR.WAG",
+            b"SIMISA@@@@@@@@@@JINX0t1t\nWagon ( WagonShape ( \"boxcar.s\" ) )".to_vec(),
+        ).unwrap();
+
+        let resolved = index.resolve_consist("trains/consists/freight.con").unwrap();
+        assert_eq!(resolved.vehicles.len(), 2);
+        assert_eq!(resolved.unresolved_vehicles.len(), 1);
+        assert_eq!(resolved.vehicles[0].definition.kind, openrails_rollingstock::RollingStockKind::Locomotive);
+        assert!(resolved.vehicles[0].shape_dependencies[0].exists);
+        assert!(!resolved.vehicles[1].shape_dependencies[0].exists);
+        assert_eq!(resolved.unresolved_vehicles[0].uid, Some(3));
+    }
+
+    #[test]
+    fn rejects_asset_references_that_escape_the_route_root() {
+        assert!(resolve_asset_reference(
+            "TRAINS/TRAINSET/GP38/GP38.ENG",
+            "../../../../../outside.s"
+        ).is_err());
+        assert!(resolve_asset_reference(
+            "TRAINS/TRAINSET/GP38/GP38.ENG",
+            "C:/outside.s"
+        ).is_err());
     }
 
     #[test]
