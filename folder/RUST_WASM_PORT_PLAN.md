@@ -418,17 +418,44 @@ Remaining:
 
 ### 12.14 Verified CI evidence
 
-Latest verified workflow run: [51341480494](https://github.com/geofss/PortedOpenRails/actions/runs/51341480494), commit `87fefa2992bb83a7bdd5652559cb571e2baf0458`.
+Latest verified workflow run: [51734795409](https://github.com/geofss/PortedOpenRails/actions/runs/51734795409), commit `c13d5d6bc3129371f601d097c1e47b655e7679dc`.
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --all-targets --locked`: passed, **109 tests** across all 13 crates.
+- `cargo test --workspace --all-targets --locked`: passed, **113 tests** across all 13 crates.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - `cargo check --workspace --target wasm32-unknown-unknown --locked`: passed for all 13 crates.
 
-The 109 tests cover STF (32), route filesystem (19), SBR (10), rolling stock (4), consist (4), service/traffic (3), activity (4), shape (6), terrain (8), TrackDB (6), TSECTION (5), track geometry (5), and world tiles (3).
+The 113 tests cover STF (32), route filesystem (23), SBR (10), rolling stock (4), consist (4), service/traffic (3), activity (4), shape (6), terrain (8), TrackDB (6), TSECTION (5), track geometry (5), and world tiles (3).
 
 These checks verify compilation, static analysis and synthetic/unit fixture behaviour. They do **not** establish successful loading of Demo Model 1, browser rendering, physics, signalling, full activity execution, multiplayer or overall project completion.
 
+### 12.15 Consist and service dependency resolution — IN PROGRESS
+
+The route-file index now has explicit dependency-resolution operations:
+
+- `resolve_consist` reads a consist, resolves EngineData/WagonData references using the conventional `TRAINS/TRAINSET/{folder}/{name}.eng|wag` layout, parses the matching rolling-stock definitions and checks the main and bogie shape references.
+- Missing vehicle definitions, missing folders/names, kind mismatches and unsupported EOT resolution are returned as per-vehicle diagnostics. A missing vehicle does not discard successfully resolved vehicles.
+- `ResolvedConsist` retains source consist order, resolved definitions and shape dependency paths/existence.
+- `resolve_service` reads a service, resolves its train configuration under `TRAINS/CONSISTS`, delegates consist resolution, and checks the referenced path under `PATHS`.
+- Missing train configurations and path files are returned as service diagnostics rather than causing a panic.
+- Asset references are normalized and reject absolute/drive-prefixed/NUL-containing paths and traversal beyond the route root.
+- Synthetic tests cover mixed resolved/missing vehicles, shape presence, service-to-consist-to-rolling-stock linking, path lookup and unsafe references.
+
+This is dependency discovery and parsing, not full native Open Rails service/consist runtime semantics. Real route package validation, EOT device support, path parsing and service execution remain incomplete.
+
+### 12.16 Next acceptance gates
+
+- Differential-test all 13 crates against native Open Rails and genuine route fixtures.
+- Validate every indexed asset dependency and real Demo Model 1 package loading.
+- Complete derived TrackItem fields and specialized world-object payloads.
+- Complete rolling-stock parameters, consist references and service/path/traffic/activity integration.
+- Port full activity event systems and activity object execution.
+- Implement OPFS persistence, storage recovery, package cancellation and diagnostics.
+- Complete shape metadata, terrain sidecars, material assembly and asset dependency resolution.
+- Generate actual track, scenery and terrain meshes from real route data.
+- Integrate the Rust/WASM renderer, camera, train physics, braking, traction and simulator lifecycle.
+- Port signals, junction reservations, deadlock handling and AI traffic.
+- Add browser smoke tests and real-route session acceptance.
 ### 12.15 Next acceptance gates
 
 - Differential-test all 13 crates against native Open Rails and genuine route fixtures.
